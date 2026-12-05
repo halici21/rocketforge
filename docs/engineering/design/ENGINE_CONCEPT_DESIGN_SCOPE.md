@@ -1,0 +1,177 @@
+# Engine concept design — scope and order of work
+
+**Status: PROPOSED (2026-12-05). Nothing is implemented. Nine decisions wait
+for the owner (§9).**
+
+This document sets the scope of the next phase: turning the liquid-engine
+design chain into an engine concept. It names what a concept is, which
+missing models are needed, in what order, and what stays out. It proposes
+no equation in detail. Each phase it lists gets its own design document,
+like LIQ-2 to LIQ-6, before any code is written.
+
+## 1. Where the chain stands
+
+The application already has two design chains. Each step reads an accepted
+upstream result and states what it does not do.
+
+| Step | Page | What it gives | Design document |
+| --- | --- | --- | --- |
+| LIQ-2 | Engine Requirement | thrust, environment, burn time, pair, Pc, O/F, feed, cycle as **intent** | [LIQ2](LIQ2_ENGINE_REQUIREMENT.md) |
+| LIQ-3 | Propellant Trade | the pairs side by side at one operating point; one chosen | [LIQ3](LIQ3_PROPELLANT_TRADE.md) |
+| LIQ-4 | Thrust Chamber Sizing | ideal flows, throat and exit areas | [LIQ4](LIQ4_THRUST_CHAMBER_SIZING.md) |
+| LIQ-5 | Combustion Chamber Geometry | chamber volume, diameter, L\* | [LIQ5](LIQ5_COMBUSTION_CHAMBER_GEOMETRY.md) |
+| LIQ-6 | Injector & Feed Pressure | injector areas and velocities, pressure ledger | [LIQ6](LIQ6_INJECTOR_FEED_PRESSURE.md) |
+| SYS-1 | Propellant Inventory | loaded mass per branch | [SYS1](SYS1_PROPELLANT_INVENTORY.md) |
+| SYS-2 | Tank Geometry & Packaging | tank volumes and internal geometry | [SYS2](SYS2_TANK_GEOMETRY_PACKAGING.md) |
+| SYS-3 | Propellant Management | outlet-management intent, volume books | [SYS3](SYS3_PROPELLANT_MANAGEMENT.md) |
+| SYS-4 | Tank Pressurization | regulated and blowdown pressurant | [SYS4](SYS4_TANK_PRESSURIZATION.md) |
+| SYS-5 | Feed Network | tank-to-injector hydraulics, closed on LIQ-6 and SYS-4 | [SYS5](SYS5_FEED_NETWORK.md) |
+
+What every step lists as *not* done is the same short list. It is the gap
+between a chain of results and an engine concept:
+
+1. **The power cycle.** LIQ-2 records gas generator, expander, staged
+   combustion and full-flow staged combustion as intent. No cycle has a
+   model, no pump or turbine power is computed, and no gas-generator or
+   preburner flow exists. SYS-1 and SYS-4 leave cycle flows and warm-gas
+   pressurization open for the same reason.
+2. **Cooling.** No heat flux, no coolant temperature rise and no
+   cooling-jacket pressure drop is computed. LIQ-6 and SYS-5 carry the jacket
+   loss as a stated or unresolved term.
+3. **Mass and envelope.** No engine mass, length or diameter beyond the
+   thrust chamber's own throat, exit and chamber dimensions.
+4. **A concept record.** Nothing reads the accepted steps together and
+   says what this engine is, which terms are computed, which are stated and
+   which are open.
+
+## 2. What an engine concept is here
+
+A concept is **one closed record** of a liquid engine at its design point.
+It references the accepted results of the chain, adds the cycle, cooling
+and mass terms, and keeps one ledger in which every term is in exactly one
+of four states:
+
+| State | Meaning |
+| --- | --- |
+| Computed | a model in this build produced it, from inputs that are current |
+| Stated | the designer entered it; the record says so |
+| Unresolved | needed and not known; never shown as zero |
+| Not applicable | the architecture has no such term (a pressure-fed engine has no turbine) |
+
+A concept is not an optimisation, a recommendation or a ranking. It makes
+no claim that the engine can be built. It shows what follows from the
+inputs and what is still open. This is the rule LIQ-6 already follows:
+"Unresolved is never zero."
+
+## 3. Proposed phases
+
+The order follows dependencies. A phase starts only when the owner accepts
+its own design document.
+
+| Phase | Name | Needs | Gives |
+| --- | --- | --- | --- |
+| **LIQ-7** | Engine concept record | LIQ-2…LIQ-6, SYS-5 if present | one ledger; cycle, cooling and mass as explicit open terms; staleness from every upstream record |
+| **LIQ-8** | Power balance: pressure-fed and gas generator | LIQ-7, LIQ-6 pressure ledger | pump head and power per branch, turbine power, GG flow, the GG's share of the total flow, and the delivered-Isp penalty of dumping it |
+| **LIQ-9** | Regenerative cooling, first order | LIQ-4, LIQ-5, CEA transport properties | throat and chamber heat flux by one stated correlation, total heat load, coolant temperature rise, a check against a stated coolant limit |
+| **LIQ-10** | Expander and staged-combustion balance | LIQ-8, LIQ-9 | expander turbine drive from the LIQ-9 heat load; preburner flow and pressure for staged combustion |
+| **LIQ-11** | Mass and envelope | LIQ-7…LIQ-10 | engine length and diameter from the sized geometry; mass as stated or by a chosen source (decision D6) |
+
+LIQ-7 comes first on purpose. It needs no new physics. It shows a complete
+concept at once, with the missing terms marked Unresolved, and every later
+phase fills terms in an existing ledger instead of adding a new page.
+
+## 4. Models: what each phase is allowed to use
+
+Every relation is cited to an edition, chapter and equation number in the
+phase's own design document. The project's textbook source is Sutton &
+Biblarz, *Rocket Propulsion Elements*, 9th ed., already used by LIQ-1 to
+LIQ-6 and SYS-4. Chapter numbers below are where the topic is treated. The
+phase documents must confirm the equation numbers from the book.
+
+| Topic | Source | Rule |
+| --- | --- | --- |
+| Pump power, head | Sutton & Biblarz 9th ed., ch. 10 | pump efficiency is **stated**, never defaulted |
+| Turbine power from gas expansion | same | turbine efficiency and pressure ratio are **stated** |
+| Turbine-drive gas (GG, preburner) | NASA CEA through the existing thermochemistry gateway | at a stated GG or preburner O/F and pressure; the turbine-inlet temperature limit is stated |
+| Heat flux | one named correlation (Bartz is the usual one), with its stated scope | labelled a correlation; no "accuracy" claim |
+| Coolant properties | CoolProp through the existing fluid-property gateway | the coolant state is shown with its source |
+| Delivered performance | the LIQ-4 ideal result | see decision D7 |
+
+No model is tuned against a reference engine. The DB-4A result still
+holds: the database's delivered engine ratings cannot check an ideal
+model.
+
+## 5. The role of the Propulsion Database
+
+The database holds 22 configurations and 195 assertions. Counted from
+`rocketforge/data/evidence/engines/reference_engines.json` on 2026-12-05:
+
+| Field | Assertions | Configurations or subjects |
+| --- | --- | --- |
+| `performance.chamber_pressure` | 13 | 10 |
+| `nozzle.area_ratio` | 13 | 12 |
+| `performance.thrust_vac` | 10 | 10 |
+| `architecture.cycle` | 8 | 8 |
+| `mechanical.mass` | 6 | 6 |
+| `mechanical.mass_dry_basic` | 3 | 3 |
+| `cooling.thrust_chamber` | 3 | 3 |
+| `pumps.*.speed_rpm` | 2 + 2 | 2 |
+
+Six masses are too few to fit anything, and they are not on one basis (wet,
+dry, dry with accessories). The database can therefore give a concept
+**context, never a value**: the reference engines that share the concept's
+declared cycle and propellant pair, with their recorded chamber pressure,
+thrust and area ratio, each with its locator. No reference value becomes a
+default, an input or a check (decision D5).
+
+## 6. The Engine Design canvas
+
+The application's **Engine Design** mode is a topology editor. The R1
+audit (`docs/engineering/implementation/CAD_CAE_WORKBENCH_R1_ENGINE_DESIGN_INTEGRATION.md`)
+classifies its Injector and Nozzle workspaces as presentation only, driven
+by `MockEngineData.qml`, and its other 14 component types as not
+implemented. A concept must not appear beside mock data that looks like
+results. Decision D8 asks whether the canvas stays apart for this phase.
+
+## 7. Out of scope for the whole concept phase
+
+- Transients: start, shutdown, throttling, water hammer.
+- Combustion efficiency, stability, atomization, injector element design.
+- Nozzle contour, length optimisation, film or ablative cooling.
+- Structural design, wall thickness, materials, life.
+- Cavitation and NPSH closure (SYS-5 already excludes them).
+- Optimisation or automatic choice of any kind, including cycle choice.
+- Vehicle-level work: Δv, staging, trajectory.
+
+## 8. Verification, the same for every phase
+
+- Hand-checked cases from the cited textbook's worked examples, with the
+  example's inputs and printed results. Where the book prints rounded
+  values, the test states the rounding.
+- A negative control for every check: a changed input must change the
+  checked output.
+- No physics in QML; the existing architecture tests apply.
+- Browsing a page computes nothing; the runtime test counts solver calls,
+  as the LIQ-2 runtime test does.
+- No computed value pinned against a reference engine.
+
+## 9. Decisions for the owner
+
+| # | Question | Recommendation | Alternative |
+| --- | --- | --- | --- |
+| D1 | What is a concept? | One closed record with a four-state ledger (§2) | A summary page that only lists the chain's results |
+| D2 | First phase | LIQ-7, the concept record, with no new physics | Start with the power balance (LIQ-8) |
+| D3 | First cycles to compute | Pressure-fed (no cycle) and gas generator; expander and staged combustion stay intent until LIQ-9 and LIQ-10 | All four cycles in one phase |
+| D4 | Turbine-drive gas | NASA CEA at a stated GG O/F and pressure | Stated gas properties only |
+| D5 | Role of the database | Context only: matching engines with locators; no defaults, no checks, no ranking | No database link in this phase |
+| D6 | Engine mass | Stated, or Unresolved, until a published mass relation with its stated range of validity is chosen by the owner | Choose a published thrust-to-weight relation now |
+| D7 | Delivered performance | Ideal values only, as LIQ-4 gives them; correction factors only as stated, labelled inputs shown beside the ideal value | No correction factors at all |
+| D8 | Engine Design canvas | Stays apart; no concept data on it in this phase | Generate its topology from the concept |
+| D9 | Where the concept lives | A sixth step on the **Liquid Engine** chain strip | A separate **Concept** family |
+
+## 10. What happens after acceptance
+
+1. Write the LIQ-7 design document with the accepted decisions.
+2. Wait for the owner to accept it.
+3. Implement LIQ-7 on its own branch, with tests and screenshots.
+4. Repeat for LIQ-8 onward, one phase at a time.
