@@ -2,7 +2,7 @@
 
 **Status: PROPOSED (2026-12-05). Nothing is implemented. The owner reviews
 the nine decisions (§9) one at a time; §11 records each answer. Decided:
-D1, D2. Open: D3–D9.**
+D1–D3. Open: D4–D9.**
 
 This document sets the scope of the next phase: turning the liquid-engine
 design chain into an engine concept. It names what a concept is, which
@@ -226,3 +226,34 @@ Reason: the results of LIQ-8 need a home, and that home is the LIQ-7
 record. Building it first makes each later phase a physics-only change that
 the owner can review on its own, and avoids a temporary page that would be
 rewritten.
+
+### D3 — First cycles to compute (decided 2026-12-13)
+
+**Answer: A.** LIQ-8 computes the pressure-fed engine (no cycle) and the
+gas-generator cycle. Expander, staged combustion and full-flow staged
+combustion stay intent until LIQ-10. Computing all four in one phase is
+rejected.
+
+Settled with it:
+
+1. **"Auto" is not resolved by the program.** When LIQ-2 records the feed
+   or the cycle as Auto, the concept's cycle row is Unresolved. The program
+   does not choose a cycle (LIQ-2 already excludes automatic selection).
+2. **A cycle without a model is Unresolved, not Not applicable.** For an
+   expander, staged-combustion or full-flow engine, the power rows are
+   Unresolved with the reason "no model in this build". Those terms exist
+   in such an engine; Not applicable is kept for terms the architecture
+   does not have.
+3. **The gas-generator flow passes through the pumps.** LIQ-8 computes pump
+   flow as chamber flow plus gas-generator flow, explicitly. The coupling
+   is not neglected.
+
+Also recorded: for a pressure-fed engine LIQ-8 adds little. The required
+tank-outlet pressure already exists in LIQ-6 and SYS-5; LIQ-8 marks the
+pump and turbine rows Not applicable.
+
+Reason: in the gas-generator cycle the turbine exhaust is dumped, so the
+turbine does not depend on chamber pressure and the balance solves
+directly. The expander cycle needs the LIQ-9 heat load. Staged combustion
+closes a pressure loop through the main chamber. Taking them one at a
+time keeps each phase to one new subject.
