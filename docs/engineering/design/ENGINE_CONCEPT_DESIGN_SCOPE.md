@@ -1,7 +1,8 @@
 # Engine concept design — scope and order of work
 
-**Status: PROPOSED (2026-12-05). Nothing is implemented. Nine decisions wait
-for the owner (§9).**
+**Status: PROPOSED (2026-12-05). Nothing is implemented. The owner reviews
+the nine decisions (§9) one at a time; §11 records each answer. Decided:
+D1. Open: D2–D9.**
 
 This document sets the scope of the next phase: turning the liquid-engine
 design chain into an engine concept. It names what a concept is, which
@@ -175,3 +176,32 @@ results. Decision D8 asks whether the canvas stays apart for this phase.
 2. Wait for the owner to accept it.
 3. Implement LIQ-7 on its own branch, with tests and screenshots.
 4. Repeat for LIQ-8 onward, one phase at a time.
+
+## 11. Decision record
+
+The owner reviews the decisions one at a time, so that each choice is
+understood and open to criticism before the next. Each entry records the
+answer, the sub-questions settled with it, and the reason.
+
+### D1 — What is a concept? (decided 2026-12-13)
+
+**Answer: A.** A concept is one closed record with the four-state ledger of
+§2 (Computed, Stated, Unresolved, Not applicable). The summary-page
+alternative is rejected.
+
+Settled with it:
+
+1. **Four states, no fifth.** There is no "Assumed" state. A value the
+   program would supply by default is a hidden input; it is either Stated by
+   the designer or Unresolved.
+2. **One operating point.** A concept describes the engine at its design
+   point only. Throttle points or off-design operation are out of scope (§7).
+3. **Closed means bound to upstream records.** The concept refers to the
+   accepted results of the steps it reads. When any of them changes, the
+   concept is marked stale: its values stay visible under an explicit stale
+   warning and are not recomputed silently.
+
+Reason: LIQ-6 already keeps "Unresolved is never zero" for its pressure
+ledger. The concept extends that rule to the whole engine, so a missing
+term can never enter a total as zero. LIQ-8 to LIQ-11 then fill rows of one
+existing ledger instead of opening new pages.
