@@ -2,7 +2,7 @@
 
 **Status: PROPOSED (2026-12-05). Nothing is implemented. The owner reviews
 the nine decisions (§9) one at a time; §11 records each answer. Decided:
-D1–D4. Open: D5–D9.**
+D1–D5. Open: D6–D9.**
 
 This document sets the scope of the next phase: turning the liquid-engine
 design chain into an engine concept. It names what a concept is, which
@@ -290,3 +290,28 @@ Recorded limits, to be handled in the LIQ-8 document:
 Reason: the program can already derive gas properties from the chosen
 propellant pair, with full input provenance. That is more traceable than a
 hand-entered value, and the override keeps a measured value usable.
+
+### D5 — Role of the database (decided 2026-12-13)
+
+**Answer: A.** The Propulsion Database gives a concept context only: the
+reference engines that match it, each value with its locator. No value
+becomes a default, an input or a check, and the list is not ranked. Having
+no database link in this phase is rejected.
+
+Settled with it:
+
+1. **Matching rule.** An engine matches when it has the same propellant pair
+   and the same cycle as the concept. There is no "nearest engine" by
+   thrust or any other quantity, because that would be a ranking. A concept
+   with no match shows "no matching engine", not an error.
+2. **Place and phase.** The list appears in LIQ-7, in a separate collapsed
+   section below the ledger, labelled "Context, not a check". It never
+   enters a ledger row.
+3. **No difference or percentage.** Concept and reference values sit in
+   separate columns. The page computes no difference, ratio or percentage
+   between them, since that would read as a check.
+
+Reason: the data already exists with locators and helps the designer see
+where a concept sits among flown engines. Showing it, labelled, does not
+break the DB-4A result that delivered engine ratings cannot check an ideal
+model.
