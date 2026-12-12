@@ -2,8 +2,8 @@
 
 **Status: DRAFT (2026-12-13). Nothing is implemented.** The owner reviews
 this document one section at a time, as with the scope decisions. §1–§3 are
-accepted (2026-12-13). §4 is written for review. §5–§9 are headings with
-their planned content.
+accepted (2026-12-13). §4 is accepted (2026-12-13). §5 is written for
+review. §6–§9 are headings with their planned content.
 
 LIQ-7 reads the accepted results of the Liquid Engine chain and records them
 as one engine concept at its design point. It keeps one ledger in which every
@@ -222,11 +222,67 @@ arithmetic (D2).
 with its basis (this section) and the two correction factors (§5). Every
 other value comes from an upstream record.
 
-## 5. Correction factors (planned)
+## 5. Correction factors
 
-η_c\* and η_CF as stated inputs (D7), their definitions confirmed from
-Sutton & Biblarz 9th ed. with chapter and equation, the "Isp with stated
-corrections" row, and the stated under-sizing note.
+### 5.1 Definitions
+
+The ideal values come from LIQ-4. A real engine delivers less, and two
+stated factors express that (D7):
+
+    η_c*  = c*_real / c*_ideal        (combustion: the chamber)
+    η_CF  = CF_real / CF_ideal        (expansion: the nozzle)
+
+    Isp with stated corrections = η_c* · η_CF · Isp_ideal
+
+The product follows from Isp = c\*·CF/g0, which LIQ-4 already uses.
+
+**Source status: to confirm.** D7 requires the definitions to be confirmed
+from Sutton & Biblarz, 9th ed., with chapter and equation. That has not been
+done: no copy of the book was available when this section was written.
+Sutton's own treatment of real nozzles uses correction factors written ζ
+(velocity, discharge and thrust corrections) rather than the η_c\*/η_CF
+split; the mapping between the two, if it holds, would make
+η_c\*·η_CF the velocity correction factor. Both the chapter and equation
+numbers and that mapping are unconfirmed here and must be confirmed before
+implementation. Until then this subsection states the definitions above as
+the project's own, not as quotations.
+
+### 5.2 Inputs and rows
+
+| Input | Domain | Default |
+| --- | --- | --- |
+| η_c\* | 0 < η ≤ 1 | none |
+| η_CF | 0 < η ≤ 1 | none |
+
+| Row | State |
+| --- | --- |
+| η_c\* | Stated, or Unresolved: "not stated" |
+| η_CF | Stated, or Unresolved: "not stated" |
+| Isp with stated corrections | Computed when both factors are stated; otherwise Unresolved, naming the missing factor |
+
+- **A missing factor is never 1.** "Unresolved is never zero" applies in
+  the same way: one stated factor does not produce a corrected value with
+  the other taken as ideal.
+- **One row only.** Only the specific impulse is corrected. No corrected
+  c\*, Cf, thrust or flow is shown.
+- **The ideal row stays.** The ideal Isp in §4.2 is never replaced or
+  hidden; the corrected row sits beside it.
+- **Name.** "Isp with stated corrections", never "delivered" or "actual"
+  Isp (D7).
+
+### 5.3 The under-sizing note
+
+LIQ-4 sizes the flow with the ideal Isp. A real engine at the same thrust
+needs more flow, by the factor 1/(η_c\*·η_CF). The page states this in
+words whenever the corrected row is shown. It does not compute a corrected
+flow, because feeding the factors into sizing would change accepted LIQ-4
+and needs its own owner decision (D7).
+
+### 5.4 The one exception to "no new arithmetic"
+
+D2 says LIQ-7 adds no arithmetic. The corrected Isp is a product, so it is
+the single, declared exception, decided by D7. It is computed in the
+service, never in QML, and its record states the three operands.
 
 ## 6. Database context (planned)
 
