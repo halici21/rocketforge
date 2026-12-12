@@ -2,8 +2,8 @@
 
 **Status: DRAFT (2026-12-13). Nothing is implemented.** The owner reviews
 this document one section at a time, as with the scope decisions. §1–§3 are
-written for review. §4–§9 are headings with their planned content and are
-written after §1–§3 are accepted.
+accepted (2026-12-13). §4 is written for review. §5–§9 are headings with
+their planned content.
 
 LIQ-7 reads the accepted results of the Liquid Engine chain and records them
 as one engine concept at its design point. It keeps one ledger in which every
@@ -117,15 +117,110 @@ pressure. The concept records that row as Unresolved with LIQ-6's reason.
 The rows are not hidden in any of these states, and no other input fills
 them.
 
-## 4. The ledger rows (planned)
+## 4. The ledger rows
 
-The complete row list, grouped: requirement and choice, chamber and
-nozzle, injector and feed pressure, cycle and power, cooling, mass and
-envelope. For every row: its source, its possible states, and the reason
-text for Unresolved and Not applicable. Cycle rules from D3: Auto stays
-Unresolved, a cycle without a model is Unresolved with "no model in this
-build", and a pressure-fed engine's pump and turbine rows are Not
-applicable.
+The ledger has six groups. Every row has a value or a reason, a unit, a
+state and a source gate. Per-branch rows have an oxidiser column and a fuel
+column. The row keys are the upstream quantity keys, so a row can be traced
+to the record it came from.
+
+**Design quantities only.** The concept carries the quantities that define
+the engine. It does not carry an upstream page's closures and diagnostics
+(for example `thrust_closure`, `mass_flow_closure`, `hole_area_closure`) or
+its injector hole layout (`hole_count`, `hole_diameter`, whole-hole values).
+Those stay on their own page, and each group links to it.
+
+### 4.1 Requirement and choice
+
+| Row | Source | State |
+| --- | --- | --- |
+| Target thrust | LIQ-2 (trade snapshot) | Stated |
+| Design ambient pressure | LIQ-2 (trade snapshot) | Stated |
+| Burn time | LIQ-2 (trade snapshot) | Stated, or Unresolved: "burn time not stated in LIQ-2" |
+| Feed architecture | LIQ-2 (trade snapshot) | Stated, or Unresolved when Auto: "feed architecture open in LIQ-2" |
+| Power cycle | LIQ-2 (trade snapshot) | Stated; Unresolved when Auto: "cycle open in LIQ-2"; Not applicable for a pressure-fed engine |
+| Design priority | LIQ-2 (trade snapshot) | Stated, or Not applicable when not stated |
+| Propellant pair | LIQ-3 selection | Stated |
+| O/F, and its source | LIQ-3 selection | Stated |
+| Chamber pressure p1, and its source | LIQ-3 selection | Stated |
+| Oxidiser and fuel inlet temperature | LIQ-3 selection | Stated |
+| Gamma basis | LIQ-3 selection | Stated |
+| Chamber temperature T0 | LIQ-3 metric (NASA CEA) | Computed |
+| Molar mass | LIQ-3 metric (NASA CEA) | Computed |
+
+### 4.2 Thrust chamber and nozzle
+
+| Row | Source | State |
+| --- | --- | --- |
+| Propellant, oxidiser and fuel mass flow | LIQ-4 | Computed |
+| Throat area and diameter | LIQ-4 | Computed |
+| Expansion ratio Ae/At, and its source | LIQ-4 | Stated |
+| Exit area and diameter | LIQ-4 | Computed |
+| c\*, Cf, c_eff, Isp at the design ambient | LIQ-4 | Computed (ideal; §5) |
+| Exit pressure, Mach, temperature | LIQ-4 | Computed |
+| Flow regime at the design ambient | LIQ-4 | Computed |
+| L\*, Ac/At, convergent half-angle | LIQ-5 | Stated |
+| Chamber volume, diameter | LIQ-5 | Computed |
+| Cylinder length, convergent length, injector-to-throat length | LIQ-5 | Computed |
+
+### 4.3 Injector and feed pressure (per branch)
+
+| Row | Source | State |
+| --- | --- | --- |
+| Injector Δp, Cd | LIQ-6 | Stated |
+| Density, and its source | LIQ-6 | Stated, or Computed (CoolProp) |
+| Total orifice area, injection velocity, Δp/p1 | LIQ-6 | Computed |
+| Each pressure-ledger term (feed line, valves, cooling jacket, dynamic head, other, margin) | LIQ-6 | as LIQ-6 recorded it: Stated, Not applicable or Unresolved |
+| Minimum known upstream pressure | LIQ-6 | Computed |
+| Required upstream pressure | LIQ-6 | Computed, or Unresolved with LIQ-6's list of unresolved terms |
+| Network pressure drop | SYS-5 | Computed, or Unresolved (§3) |
+| Required tank pressure | SYS-5 | Computed, or Unresolved (§3) |
+| Tank-pressure margin (regulated; or blowdown start and end) | SYS-5 | Computed, or Unresolved (§3) |
+
+### 4.4 Cycle and power
+
+These rows are filled by LIQ-8 (gas generator) and LIQ-10 (expander,
+staged combustion). In LIQ-7 none is Computed.
+
+Rows: pump pressure rise (per branch), pump power (per branch), turbine
+power, turbine-drive flow, turbine-drive flow as a share of the total,
+turbine-drive gas temperature, turbine pressure ratio, and the Isp penalty
+of dumped turbine exhaust.
+
+| Feed | Cycle | State of every cycle row |
+| --- | --- | --- |
+| pressure-fed | none | Not applicable |
+| Auto | — | Unresolved: "feed architecture open in LIQ-2" |
+| pump-fed | Auto | Unresolved: "cycle open in LIQ-2" |
+| pump-fed | gas generator, expander, staged, full-flow staged | Unresolved: "no cycle model in this build" |
+
+One exception: the **dumped-exhaust penalty** is Not applicable for staged
+and full-flow staged combustion, whose turbine exhaust enters the main
+chamber. It stays Unresolved for the gas generator and for the expander,
+because LIQ-2 does not record whether an expander is closed or bleed.
+
+### 4.5 Cooling
+
+Rows: throat heat flux, total heat load, coolant, coolant temperature rise.
+All are Unresolved: "no cooling model in this build". LIQ-9 fills them. The
+cooling-jacket pressure loss is already a LIQ-6 ledger term (§4.3) and is
+not repeated here.
+
+### 4.6 Mass and envelope
+
+| Row | State |
+| --- | --- |
+| Engine mass, and its basis | Stated (dry, wet, or dry with accessories; the basis is mandatory, D6), or Unresolved: "no mass stated" |
+| Engine length | Unresolved: "engine length rule not chosen (LIQ-11)" |
+| Envelope diameter | Unresolved: "engine envelope not modelled (LIQ-11)" |
+
+The chamber and exit diameters in §4.2 are component dimensions, not the
+engine envelope. No ratio such as thrust-to-weight is formed: LIQ-7 adds no
+arithmetic (D2).
+
+**New inputs on the LIQ-7 page.** Only two kinds: the stated engine mass
+with its basis (this section) and the two correction factors (§5). Every
+other value comes from an upstream record.
 
 ## 5. Correction factors (planned)
 
