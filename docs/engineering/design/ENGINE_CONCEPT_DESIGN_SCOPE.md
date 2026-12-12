@@ -1,8 +1,9 @@
 # Engine concept design — scope and order of work
 
-**Status: PROPOSED (2026-12-05). Nothing is implemented. The owner reviews
-the nine decisions (§9) one at a time; §11 records each answer. Decided:
-D1–D8. Open: D9.**
+**Status: ACCEPTED (2026-12-13). Proposed 2026-12-05; the owner reviewed
+the nine decisions (§9) one at a time and accepted all nine; §11 records
+each answer with its settled sub-questions. Nothing is implemented. The
+next step is the LIQ-7 design document (§10).**
 
 This document sets the scope of the next phase: turning the liquid-engine
 design chain into an engine concept. It names what a concept is, which
@@ -391,3 +392,25 @@ Settled with it:
 Reason: linking the canvas is meaningful only when its components have
 real models behind them, which starts with LIQ-8. Until then a concept
 result must not appear beside sample numbers that look like results.
+
+### D9 — Where the concept lives (decided 2026-12-13)
+
+**Answer: A.** The concept is a sixth step on the **Liquid Engine** chain
+strip, after Injector & Feed Pressure. A separate Concept family is
+rejected.
+
+Settled with it:
+
+1. **Explicit action.** The concept is built only by an explicit "Record
+   concept" action, as every other chain step computes only on its own
+   action. Recording takes a snapshot bound to the upstream results it
+   read; a later upstream change marks it Stale (D1). The page is not
+   updated live.
+2. **Name.** The page and the chain step are called "Engine Concept".
+3. **No link from the Propulsion System strip.** That strip keeps its own
+   five steps. The concept page shows SYS-5 as an input row, with a link to
+   the Feed Network page.
+
+Reason: the concept's required inputs are LIQ-2 to LIQ-6 (D2) and SYS-5 is
+optional, so the concept ends the Liquid Engine chain. The chain strip
+then shows its state the same way it shows every other step.
