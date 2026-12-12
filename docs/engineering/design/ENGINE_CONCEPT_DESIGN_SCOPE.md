@@ -2,7 +2,7 @@
 
 **Status: PROPOSED (2026-12-05). Nothing is implemented. The owner reviews
 the nine decisions (§9) one at a time; §11 records each answer. Decided:
-D1–D6. Open: D7–D9.**
+D1–D7. Open: D8–D9.**
 
 This document sets the scope of the next phase: turning the liquid-engine
 design chain into an engine concept. It names what a concept is, which
@@ -340,3 +340,32 @@ Reason: six database masses on mixed bases cannot support a fitted
 relation. An external relation is only meaningful inside the range of
 engines it was derived from, so choosing it is an owner decision made with
 its sources in view, not a default.
+
+### D7 — Delivered performance (decided 2026-12-13)
+
+**Answer: A.** The concept shows the ideal values as LIQ-4 gives them.
+Correction factors enter only as stated, labelled inputs, and the corrected
+value is shown beside the ideal one. The program supplies no default
+factor. Having no correction factors at all is rejected.
+
+Settled with it:
+
+1. **Two factors only:** the c\* efficiency η_c\* and the thrust-coefficient
+   efficiency η_CF. The LIQ-7 design document confirms their definitions
+   from Sutton & Biblarz with chapter and equation.
+2. **Name.** The corrected value is called "Isp with stated corrections".
+   It is never called "delivered Isp" or "actual Isp", which would read as
+   a measured value.
+3. **Display only; no feedback into sizing.** The corrected value does not
+   change LIQ-4. LIQ-4 sizes the flow with the ideal Isp, so the sized flow
+   is lower than a corrected sizing would give, by the product of the
+   factors (about 5 % with η_c\* = 0.97 and η_CF = 0.98, an illustrative
+   pair). The page states this. Feeding the factors back into sizing would
+   change accepted LIQ-4 and needs its own owner decision.
+
+The gas-generator exhaust penalty is not a correction factor. LIQ-8
+computes it (D3).
+
+Reason: designers apply these factors in preliminary design anyway. Inside
+the program they are visible as Stated inputs in the ledger, which is more
+traceable than an outside calculation.
