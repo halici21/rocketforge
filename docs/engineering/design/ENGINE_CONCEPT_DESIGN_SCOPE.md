@@ -2,7 +2,7 @@
 
 **Status: PROPOSED (2026-12-05). Nothing is implemented. The owner reviews
 the nine decisions (§9) one at a time; §11 records each answer. Decided:
-D1–D7. Open: D8–D9.**
+D1–D8. Open: D9.**
 
 This document sets the scope of the next phase: turning the liquid-engine
 design chain into an engine concept. It names what a concept is, which
@@ -369,3 +369,25 @@ computes it (D3).
 Reason: designers apply these factors in preliminary design anyway. Inside
 the program they are visible as Stated inputs in the ledger, which is more
 traceable than an outside calculation.
+
+### D8 — Engine Design canvas (decided 2026-12-13)
+
+**Answer: A.** The Engine Design canvas stays apart in this phase. The
+concept sends it no data and the canvas does not change. Generating its
+topology from the concept is rejected for now.
+
+Settled with it:
+
+1. **Revisit after LIQ-8.** Once pumps and turbines have a model, linking
+   the canvas to the concept comes back as a separate owner decision. That
+   decision includes removing `MockEngineData.qml` from any view that
+   would show concept data.
+2. **No new note on the canvas.** The R1 work already labels its sample
+   values as placeholders; no further change is made.
+3. **No schematic in the first LIQ-7 release.** LIQ-7 shows the ledger
+   table only. A cycle schematic is put to the owner in the LIQ-8 design
+   document, where the cycle is first computed.
+
+Reason: linking the canvas is meaningful only when its components have
+real models behind them, which starts with LIQ-8. Until then a concept
+result must not appear beside sample numbers that look like results.
