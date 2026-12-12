@@ -2,7 +2,7 @@
 
 **Status: PROPOSED (2026-12-05). Nothing is implemented. The owner reviews
 the nine decisions (§9) one at a time; §11 records each answer. Decided:
-D1–D3. Open: D4–D9.**
+D1–D4. Open: D5–D9.**
 
 This document sets the scope of the next phase: turning the liquid-engine
 design chain into an engine concept. It names what a concept is, which
@@ -257,3 +257,36 @@ turbine does not depend on chamber pressure and the balance solves
 directly. The expander cycle needs the LIQ-9 heat load. Staged combustion
 closes a pressure loop through the main chamber. Taking them one at a
 time keeps each phase to one new subject.
+
+### D4 — Turbine-drive gas (decided 2026-12-13)
+
+**Answer: A.** The gas-generator gas properties (T0, γ, cp, R) come from
+NASA CEA through the existing thermochemistry gateway, at a gas-generator
+O/F and pressure stated by the designer. Stated gas properties as the only
+source are rejected.
+
+Settled with it:
+
+1. **Designer override.** The designer may enter T, γ and cp instead. The
+   row is then Stated, and the CEA value, when available, is shown beside it.
+2. **Turbine-inlet temperature limit is stated.** The designer enters the
+   limit; the program compares the gas temperature with it and warns when it
+   is exceeded. There is no default limit.
+3. **Frozen or equilibrium γ and cp** for the turbine expansion is chosen in
+   the LIQ-8 design document with its source. The page always shows which
+   one is used.
+
+Recorded limits, to be handled in the LIQ-8 document:
+
+- CEA assumes chemical equilibrium. A fuel-rich gas-generator gas may not be
+  in equilibrium, most of all with hydrocarbon fuels. The size of that
+  difference is unknown here and is not claimed; the page states the
+  assumption.
+- CEA runs only in the `.venv-cea` environment. Without it the gas rows are
+  Unresolved with that reason, unless the designer states them.
+- Whether the CEA adapter accepts and converges at gas-generator O/F values
+  is untested. LIQ-8 must test it before relying on it.
+
+Reason: the program can already derive gas properties from the chosen
+propellant pair, with full input provenance. That is more traceable than a
+hand-entered value, and the override keeps a measured value usable.
