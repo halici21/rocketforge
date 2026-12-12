@@ -2,7 +2,7 @@
 
 **Status: PROPOSED (2026-12-05). Nothing is implemented. The owner reviews
 the nine decisions (§9) one at a time; §11 records each answer. Decided:
-D1. Open: D2–D9.**
+D1, D2. Open: D3–D9.**
 
 This document sets the scope of the next phase: turning the liquid-engine
 design chain into an engine concept. It names what a concept is, which
@@ -205,3 +205,24 @@ Reason: LIQ-6 already keeps "Unresolved is never zero" for its pressure
 ledger. The concept extends that rule to the whole engine, so a missing
 term can never enter a total as zero. LIQ-8 to LIQ-11 then fill rows of one
 existing ledger instead of opening new pages.
+
+### D2 — First phase (decided 2026-12-13)
+
+**Answer: A.** LIQ-7, the concept record, comes first. Starting with the
+power balance (LIQ-8) is rejected.
+
+Settled with it:
+
+1. **Unresolved rows are shown from the first release.** Cycle, cooling and
+   mass rows appear as Unresolved (or Not applicable, such as turbine terms
+   for a pressure-fed engine) until a later phase fills them.
+2. **Inputs.** LIQ-2 to LIQ-6 are required. SYS-5 is read when present;
+   when absent, the rows it would fill stay Unresolved.
+3. **No new arithmetic.** LIQ-7 carries upstream values as they are, with
+   their source step. It adds no sum, ratio or derived quantity; a value it
+   needs must already exist in an upstream result.
+
+Reason: the results of LIQ-8 need a home, and that home is the LIQ-7
+record. Building it first makes each later phase a physics-only change that
+the owner can review on its own, and avoids a temporary page that would be
+rewritten.
