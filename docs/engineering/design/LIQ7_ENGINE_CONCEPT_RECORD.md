@@ -2,8 +2,9 @@
 
 **Status: DRAFT (2026-12-13). Nothing is implemented.** The owner reviews
 this document one section at a time, as with the scope decisions. §1–§3 are
-accepted (2026-12-13). §4 is accepted (2026-12-13). §5 is written for
-review. §6–§9 are headings with their planned content.
+accepted (2026-12-13). §4 and §5 are accepted (2026-12-13); §5's Sutton
+citation waits for the owner (§5.1). §6 is written for review. §7–§9 are
+headings with their planned content.
 
 LIQ-7 reads the accepted results of the Liquid Engine chain and records them
 as one engine concept at its design point. It keeps one ledger in which every
@@ -247,6 +248,11 @@ numbers and that mapping are unconfirmed here and must be confirmed before
 implementation. Until then this subsection states the definitions above as
 the project's own, not as quotations.
 
+Accepted by the owner (2026-12-13): the owner opens the book's section on
+real nozzles and supplies the page and equation numbers, which are then
+written here. The names η_c\* and η_CF stay; a confirmed mapping to Sutton's
+ζ factors is added as a note.
+
 ### 5.2 Inputs and rows
 
 | Input | Domain | Default |
@@ -284,10 +290,89 @@ D2 says LIQ-7 adds no arithmetic. The corrected Isp is a product, so it is
 the single, declared exception, decided by D7. It is computed in the
 service, never in QML, and its record states the three operands.
 
-## 6. Database context (planned)
+## 6. Database context
 
-The collapsed "Context, not a check" section (D5): match on pair and cycle,
-columns, locators, the "no matching engine" state.
+A collapsed section below the ledger, labelled **"Context, not a check"**
+(D5). It lists reference engines whose record states the same propellant
+pair and the same cycle as the concept. It gives the concept no value.
+
+### 6.1 What the database records today
+
+Counted from `rocketforge/data/evidence/engines/reference_engines.json` on
+2026-12-13, configuration-level enum assertions only:
+
+| Configuration | Oxidizer | Fuel | Cycle | Feed |
+| --- | --- | --- | --- | --- |
+| CFG-J2-230K | LIQUID_OXYGEN | LIQUID_HYDROGEN | GAS_GENERATOR | PUMP_FED |
+| CFG-J2S | LIQUID_OXYGEN | LIQUID_HYDROGEN | TAP_OFF | PUMP_FED |
+| CFG-RL10A-3-3A | OXYGEN | HYDROGEN | EXPANDER | — |
+| CFG-IPD | LIQUID_OXYGEN | LIQUID_HYDROGEN | FULL_FLOW_STAGED_COMBUSTION | — |
+| CFG-LE7-H2-1990-REVIEW | LIQUID_OXYGEN | LIQUID_HYDROGEN | STAGED_COMBUSTION | — |
+| CFG-F1 | LIQUID_OXYGEN | RP_1 | GAS_GENERATOR | PUMP_FED |
+| CFG-H1-188K-SA10 | LIQUID_OXYGEN | RP_1 | GAS_GENERATOR | — |
+| CFG-LR87-AJ-11-T3E | NITROGEN_TETROXIDE | AEROZINE_50 | GAS_GENERATOR | PUMP_FED |
+
+Eight of 22 configurations record a pair and a cycle. The other 14 record
+one of them or neither. Several are well-known engines whose cycle is not
+recorded (the RS-25 and RS-68 configurations, for example). The concept
+does not supply what the record does not state.
+
+Two token problems are visible:
+
+- **Spelling.** RL10A-3-3A records `OXYGEN` and `HYDROGEN`; the others record
+  `LIQUID_OXYGEN` and `LIQUID_HYDROGEN`.
+- **Generic kerosene.** CFG-RD-170 records `KEROSENE`, not `RP_1`. A generic
+  kerosene token does not say which specification the fuel meets.
+
+### 6.2 Matching rule
+
+1. **Own assertions only.** Only the configuration's own assertions count.
+   Family and variant context is not merged in, as the catalog already
+   keeps them apart.
+2. **Pair, through an explicit table.** A LIQ-1 pair matches a configuration
+   when its oxidizer token and its fuel token are both in the pair's row of
+   a reviewed mapping table:
+
+   | LIQ-1 pair | Oxidizer tokens | Fuel tokens |
+   | --- | --- | --- |
+   | `sutton-o2-h2` | LIQUID_OXYGEN, OXYGEN | LIQUID_HYDROGEN, HYDROGEN |
+   | `sutton-o2-rp1` | LIQUID_OXYGEN, OXYGEN | RP_1 |
+   | `sutton-o2-ch4` | LIQUID_OXYGEN, OXYGEN | — (none recorded) |
+   | `sutton-nto-a50` | NITROGEN_TETROXIDE | AEROZINE_50 |
+   | `sutton-nto-mmh` | NITROGEN_TETROXIDE | MONOMETHYLHYDRAZINE |
+   | every other pair | — | — |
+
+   `KEROSENE` maps to no pair. A pair with an empty row can never match.
+3. **Cycle, one to one.** Gas generator → `GAS_GENERATOR`, expander →
+   `EXPANDER`, staged combustion → `STAGED_COMBUSTION`, full-flow staged →
+   `FULL_FLOW_STAGED_COMBUSTION`. `TAP_OFF` has no LIQ-2 counterpart and
+   matches nothing.
+4. **Pressure-fed.** A pressure-fed concept matches on the pair and
+   `architecture.feed = PRESSURE_FED`. Today no configuration records both.
+5. **Open choices.** When the feed or cycle is Auto, no list is formed; the
+   section says "cycle open in LIQ-2".
+6. **No nearness.** Nothing is matched or ordered by thrust, pressure or any
+   other number. Matches are listed in the catalog's fixed order.
+
+### 6.3 What is shown
+
+For each matching configuration: its label, and its recorded chamber
+pressure, vacuum thrust and area ratio. Each value appears as printed, with
+its unit, conditions, status and locator, as on the Reference Engines page.
+A value the record lacks is shown as "not recorded". The concept's own
+values are in the ledger above; the section computes no difference, ratio
+or percentage (D5).
+
+The section always ends with a coverage line, for example "8 of 22
+configurations record a pair and a cycle; the others are not considered".
+"No matching engine recorded" means none is recorded, not that none exists.
+
+### 6.4 Not part of the record
+
+The context is a view of the shipped database, not part of the concept
+record. The JSON record holds no reference value. Recording a concept reads
+nothing from the database; opening the section reads the catalog, which is
+not a solver, as the Reference Engines page already does.
 
 ## 7. Record action and staleness (planned)
 
