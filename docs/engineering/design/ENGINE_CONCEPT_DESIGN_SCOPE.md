@@ -2,7 +2,7 @@
 
 **Status: PROPOSED (2026-12-05). Nothing is implemented. The owner reviews
 the nine decisions (§9) one at a time; §11 records each answer. Decided:
-D1–D5. Open: D6–D9.**
+D1–D6. Open: D7–D9.**
 
 This document sets the scope of the next phase: turning the liquid-engine
 design chain into an engine concept. It names what a concept is, which
@@ -315,3 +315,28 @@ Reason: the data already exists with locators and helps the designer see
 where a concept sits among flown engines. Showing it, labelled, does not
 break the DB-4A result that delivered engine ratings cannot check an ideal
 model.
+
+### D6 — Engine mass (decided 2026-12-13)
+
+**Answer: A.** Engine mass is Stated by the designer or Unresolved. A
+published mass relation enters the program only when the owner chooses
+one, together with its stated range of validity. Choosing a relation now
+is rejected.
+
+Settled with it:
+
+1. **A stated mass declares its basis.** The basis is mandatory: dry, wet,
+   or dry with accessories, as the database already distinguishes. A mass
+   without a basis is not accepted.
+2. **Source research belongs to LIQ-11.** The LIQ-11 design document lists
+   two or three published mass relations with their source, data basis and
+   range of validity. The owner then chooses one or none.
+3. **Engine length is asked again in LIQ-11.** Length depends on the nozzle
+   length, and the nozzle contour is out of scope (§7). The LIQ-11 document
+   puts the rule to the owner, for example a stated conical half-angle
+   approximation or Unresolved.
+
+Reason: six database masses on mixed bases cannot support a fitted
+relation. An external relation is only meaningful inside the range of
+engines it was derived from, so choosing it is an owner decision made with
+its sources in view, not a default.
