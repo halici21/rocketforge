@@ -1,10 +1,11 @@
 # LIQ-7 — Engine concept record
 
-**Status: DRAFT (2026-12-13). Nothing is implemented.** The owner reviews
-this document one section at a time, as with the scope decisions. §1–§3 are
-accepted (2026-12-13). §4 and §5 are accepted (2026-12-13); §5's Sutton
-citation waits for the owner (§5.1). §6 is written for review. §7–§9 are
-headings with their planned content.
+**Status: ACCEPTED (2026-12-14). Nothing is implemented.** §1–§5 were
+accepted by the owner section by section (2026-12-13). On 2026-12-13 the
+owner delegated the remaining decisions ("kararları sen alıp iteratif
+ilerle"); §6–§9 were accepted under that delegation on 2026-12-14, and each
+decision taken is recorded in §10. §5's Sutton citation is still to be
+confirmed (§5.1).
 
 LIQ-7 reads the accepted results of the Liquid Engine chain and records them
 as one engine concept at its design point. It keeps one ledger in which every
@@ -374,17 +375,130 @@ record. The JSON record holds no reference value. Recording a concept reads
 nothing from the database; opening the section reads the catalog, which is
 not a solver, as the Reference Engines page already does.
 
-## 7. Record action and staleness (planned)
+## 7. Record action and staleness
 
-The "Record concept" action, the snapshot, Stale on any upstream change, and
-what browsing must not do (D1, D9).
+### 7.1 The action
 
-## 8. Verification (planned)
+The page has one action, **Record concept**. It is enabled when §3 holds
+(every required input current and consistent). Pressing it:
 
-Hand-checked carrying of every row, the consistency refusals, negative
-controls, the runtime count of solver calls, and the JSON round trip.
+1. resolves the basis: the five required results and, when present, SYS-5;
+2. checks the §3 rule; a refusal records nothing and lists every failing
+   input with its code, each with a link to its page;
+3. builds the ledger (§4), the correction rows (§5) and the stated inputs
+   (engine mass with its basis, η_c\*, η_CF) into one `ConceptRecord`;
+4. stores it as the page's current concept.
 
-## 9. Not in LIQ-7 (planned)
+Nothing else records. Opening the page, changing theme or window size,
+expanding the database context (§6), or editing a stated input on this page
+does not record. Editing a stated input marks the recorded concept stale, as
+any upstream change does (§7.2).
 
-Everything the scope document assigns to LIQ-8 to LIQ-11, and everything it
-puts out of scope.
+### 7.2 Snapshot and staleness
+
+The record holds, for each input it read, an `Upstream` entry: gate,
+definition fingerprint and status (§1). It also holds the fingerprint of
+its own stated inputs.
+
+The concept is **Stale** when any of these differs from what the page
+would read now:
+
+- a required upstream result has a new fingerprint, a new status, or is
+  gone;
+- SYS-5 appears, disappears, changes, or stops being consistent;
+- a stated input on this page changes.
+
+A stale concept stays visible. Its values are not recomputed or hidden.
+The page shows "Stale — record again" in the header chip and names each
+input that changed. The chain strip shows the step as stale, as it does for
+LIQ-4 to LIQ-6.
+
+### 7.3 Persistence
+
+The record round-trips through versioned JSON
+(`schema: rocketforge.engine-concept`, version 1), as the propulsion-system
+records do. A loaded record is compared against the live upstream results
+the same way; with no live results it shows as Stale with the reason
+"upstream results not loaded". Saving a session or exporting a record is
+not part of LIQ-7 beyond this round trip.
+
+### 7.4 Status
+
+| State | Header chip |
+| --- | --- |
+| nothing recorded | Not recorded |
+| recorded, current | Recorded |
+| recorded, some rows Unresolved | Recorded with open terms |
+| recorded, an input changed | Stale — record again |
+| the last action was refused | Refused |
+
+"Recorded with open terms" is not a warning: a concept without a cycle,
+cooling or mass model is expected in LIQ-7. The chip counts the open rows.
+
+## 8. Verification
+
+The scope document's §8 rules apply. For LIQ-7 specifically:
+
+1. **Carrying, by hand.** For one complete chain (LIQ-2 to LIQ-6 and SYS-5,
+   built in the test from the existing fixtures), every ledger row equals
+   the value in its source record, with the same unit, state and reason.
+   The test reads the source by its key, not through the concept code.
+2. **Consistency refusals.** One test per §3 code: build a chain, break the
+   one relation, and check that recording refuses with that code and
+   records nothing.
+3. **SYS-5 states.** One test per row of the §3 SYS-5 table: the concept
+   records, and the SYS-5 rows carry the stated Unresolved reason.
+4. **Cycle table.** One test per row of §4.4, including the dumped-exhaust
+   exception for staged and full-flow staged combustion.
+5. **Correction factors.** Both stated: the product and its three operands;
+   one or none stated: Unresolved, naming the missing factor; a factor
+   outside (0, 1] is refused.
+6. **Negative controls.** Changing any carried upstream value changes the
+   matching row and marks the concept stale; changing a stated input marks
+   it stale.
+7. **Database context.** The §6.2 table, row by row, against the shipped
+   catalog; `KEROSENE` and `TAP_OFF` match nothing; an Auto feed or cycle
+   forms no list; the coverage line counts the catalog.
+8. **Runtime.** In the running application: opening the page, switching
+   theme and size, and expanding the context call no solver and record
+   nothing; one press of Record concept records once.
+9. **Round trip.** The JSON record loads to an equal record with the same
+   fingerprint; an unknown schema or version is refused.
+10. **No pinning.** No test compares a concept value with a reference
+    engine's value.
+
+## 9. Not in LIQ-7
+
+**Filled by later phases, Unresolved until then:**
+
+- LIQ-8: pump pressure rise and power per branch, turbine power, gas-
+  generator flow and share, the dumped-exhaust Isp penalty (§4.4).
+- LIQ-9: throat heat flux, heat load, coolant and its temperature rise
+  (§4.5).
+- LIQ-10: expander turbine drive, preburner flow and pressure (§4.4).
+- LIQ-11: engine length, envelope diameter, mass by a chosen source (§4.6).
+
+**Outside the concept phase** (scope §7): transients, combustion
+efficiency models and stability, injector element design, nozzle contour
+and length, film and ablative cooling, structures and materials, NPSH and
+cavitation, optimisation or automatic choice of any kind, and vehicle-level
+work. The Vehicle family (AER phases) reads no engine concept until AER-6
+links them (vehicle scope D1).
+
+**Also not in LIQ-7:** a corrected flow, thrust or c\* (§5.2); any ratio or
+difference against a reference engine (§6.3); a thrust-to-weight ratio
+(§4.6).
+
+## 10. Decisions taken under delegation (2026-12-14)
+
+The owner delegated the decisions on 2026-12-13. These were taken without a
+per-section review and can be reopened by the owner:
+
+| # | Section | Decision | Alternative not taken |
+| --- | --- | --- | --- |
+| L1 | §6.2 | `OXYGEN` and `HYDROGEN` count as `LIQUID_OXYGEN` and `LIQUID_HYDROGEN` through the mapping table; the catalog is not edited | normalise the catalog tokens first |
+| L2 | §6.2 | `KEROSENE` maps to no pair | map it to RP-1 |
+| L3 | §6.4 | the database context is not stored in the record | store the matched list with the record |
+| L4 | §7.1 | editing a stated input on this page marks the concept stale; it does not record | record on every edit |
+| L5 | §7.3 | JSON round trip in LIQ-7; session save is not | defer persistence |
+| L6 | §7.4 | "Recorded with open terms" is a status, not a warning | warn on any Unresolved row |
