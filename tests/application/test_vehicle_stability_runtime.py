@@ -46,7 +46,7 @@ def _drive() -> dict:
     probe = QQmlComponent(engine)
     probe.setData(b'import QtQuick\nimport RocketForge 1.0\nimport "data" as D\n'
                   b'QtObject { property var nav: D.Navigation; property var vs: VehicleStability; '
-                  b'property var fd: FinDesign}',
+                  b'property var fd: FinDesign; property var cs: ControlSurface }',
                   QUrl.fromLocalFile(str(app_main.UI_DIR / "_vehicle_stability_runtime.qml")))
     holder = probe.create()
     nav, vs = holder.property("nav"), holder.property("vs")
@@ -138,6 +138,19 @@ def _drive() -> dict:
     out["margin_after_apply"] = controller.analysis().minimum_margin.margin
     out["fin_status_after_apply"] = named("finStatus").property("text")
 
+    # 6. Control Surfaces: browsing and playing compute nothing; Compute is one action
+    control = holder.property("cs")
+    window.setProperty("currentPageIndex", nav.indexOfKey("controlsurface")); settle(0.8)
+    out["ctl_nav_index"] = nav.indexOfKey("controlsurface")
+    out["ctl_computations_browsing"] = control.computations
+    out["ctl_status_before"] = named("ctlStatus").property("text")
+    named("ctlCompute").clicked.emit(); settle(1.0)
+    out["ctl_computations_after_compute"] = control.computations
+    out["ctl_status_after"] = named("ctlStatus").property("text")
+    out["ctl_cn_delta"] = named("ctlValue_cn_delta").property("text")
+    control.setFrame(40); settle(0.5)
+    out["ctl_frame_label"] = named("ctlFrameLabel").property("text")
+    out["ctl_computations_after_play"] = control.computations
     out["warnings"] = warnings
     return out
 
@@ -201,6 +214,17 @@ def test_fin_page_computes_only_on_compute_and_applies_the_span(run):
     assert float(run["fin_sized_text"]) > 0
     assert abs(run["margin_after_apply"] - 2.0) < 1e-4
     assert run["fin_status_after_apply"] == "Stale — compute again"
+
+
+def test_control_page_computes_only_on_compute(run):
+    assert run["ctl_nav_index"] == run["family"][0][2]
+    assert run["ctl_computations_browsing"] == 0
+    assert run["ctl_status_before"] == "Not computed"
+    assert run["ctl_computations_after_compute"] == 1
+    assert run["ctl_status_after"].startswith("Computed")
+    assert float(run["ctl_cn_delta"]) > 0
+    assert run["ctl_frame_label"].startswith("t = ")
+    assert run["ctl_computations_after_play"] == 1
 
 
 def test_no_warning_and_no_accumulating_pages(run):

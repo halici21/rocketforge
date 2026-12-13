@@ -1,4 +1,4 @@
-"""Aerodynamics of axisymmetric finned bodies (AER-2, AER-3): component relations only.
+"""Aerodynamics of axisymmetric finned bodies (AER-2, AER-3, AER-4): component relations only.
 
 Nose profiles and Barrowman's subsonic normal-force slopes and centres of
 pressure, as restated in the OpenRocket technical documentation (13.05).
@@ -17,6 +17,7 @@ from .barrowman import (
     classic_barrowman_fin_cn_alpha,
     combine,
     fin_body_interference,
+    fin_cp_fraction,
     fin_fin_interference,
     fin_set_cn_alpha,
     midchord_length,
@@ -34,6 +35,13 @@ from .flutter import (
     flutter_speed_index,
     panel_aspect_ratio,
 )
+from .interference import (
+    body_carryover_alpha,
+    body_carryover_deflection,
+    panel_in_body_alpha,
+    panel_in_body_deflection,
+    radius_to_semispan,
+)
 from .profiles import (
     SIMPSON_INTERVALS,
     NoseShape,
@@ -44,6 +52,12 @@ from .profiles import (
 )
 
 __all__ = [
+    "body_carryover_alpha",
+    "body_carryover_deflection",
+    "fin_cp_fraction",
+    "panel_in_body_alpha",
+    "panel_in_body_deflection",
+    "radius_to_semispan",
     "FLUTTER_EPSILON",
     "FLUTTER_GAMMA",
     "fin_normal_force",

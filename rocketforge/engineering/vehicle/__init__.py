@@ -5,6 +5,21 @@ Pure, Qt-free, SI. Positions are measured aft from the nose tip.
 
 from __future__ import annotations
 
+from .control import (
+    CG_CLEARANCE_CALIBERS,
+    MAX_SURFACE_DEFLECTION,
+    Actuator,
+    ActuatorCheck,
+    ControlAnalysis,
+    ControlFrame,
+    ControlPower,
+    ControlSurface,
+    HingeMoment,
+    ThrustVector,
+    analyse_control,
+    cp_travel,
+    vehicle_aft_end,
+)
 from .fin_design import (
     FinLoad,
     FlightCondition,
@@ -56,6 +71,19 @@ from .stability import (
 )
 
 __all__ = [
+    "CG_CLEARANCE_CALIBERS",
+    "MAX_SURFACE_DEFLECTION",
+    "Actuator",
+    "ActuatorCheck",
+    "ControlAnalysis",
+    "ControlFrame",
+    "ControlPower",
+    "ControlSurface",
+    "HingeMoment",
+    "ThrustVector",
+    "analyse_control",
+    "cp_travel",
+    "vehicle_aft_end",
     "FinLoad",
     "FlightCondition",
     "FlightState",

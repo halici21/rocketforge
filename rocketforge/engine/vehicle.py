@@ -36,6 +36,7 @@ __all__ = [
     "vehicle_from_dict",
     "vehicle_fingerprint",
     "EXAMPLE_VEHICLES",
+    "EXAMPLE_CONTROL",
     "EXAMPLE_FLIGHT_CONDITIONS",
     "small_example",
     "large_example",
@@ -215,3 +216,21 @@ EXAMPLE_VEHICLES = {"small": small_example, "large": large_example}
 #: They stand in for a trajectory until AER-6 and are labelled illustrative.
 EXAMPLE_FLIGHT_CONDITIONS = {"small": (0.75, 600.0, math.radians(5.0)),
                              "large": (2.2, 12000.0, math.radians(3.0))}
+
+#: Illustrative control inputs for the AER-4 page, by example key. Each holds
+#: the flight condition (Mach, altitude m, angle of attack rad) -- subsonic,
+#: because AER-4 is subsonic -- the all-moving fin set, its hinge line (m aft
+#: of the root leading edge) and deflection limit (rad), the actuator's torque
+#: (N m), rate (rad/s) and bandwidth (Hz), and the gimbal angle (rad) with the
+#: gimbal point at the aft end of the body. The small vehicle's tail fins are
+#: made all-moving only to show the method on a small rocket.
+EXAMPLE_CONTROL = {
+    "small": {"condition": (0.6, 300.0, math.radians(4.0)), "fin_index": 0,
+              "hinge_m": 0.045, "max_deflection": math.radians(15.0),
+              "torque": 1.0, "rate": math.radians(300.0), "bandwidth": 8.0,
+              "gimbal_deflection": math.radians(5.0)},
+    "large": {"condition": (0.8, 7000.0, math.radians(3.0)), "fin_index": 0,
+              "hinge_m": 0.095, "max_deflection": math.radians(20.0),
+              "torque": 30.0, "rate": math.radians(60.0), "bandwidth": 10.0,
+              "gimbal_deflection": math.radians(6.0)},
+}

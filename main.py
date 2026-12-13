@@ -49,6 +49,9 @@ from rocketforge.application.analysis.vehicle_stability_controller import (
     VehicleStabilityController,
 )
 from rocketforge.application.analysis.fin_design_controller import FinDesignController
+from rocketforge.application.analysis.control_surface_controller import (
+    ControlSurfaceController,
+)
 from rocketforge.application.analysis.performance_controller import (
     RocketPerformanceController,
 )
@@ -466,6 +469,12 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     # holds and computes only from its Compute action.
     fin_design = FinDesignController(vehicle_stability, parent)
     qmlRegisterSingletonInstance(FinDesignController, QML_URI, 1, 0, "FinDesign", fin_design)
+
+    # Control Surfaces (AER-4): control power, trim, hinge moments, actuator
+    # and TVC for the same vehicle; computes only from its Compute action.
+    control_surface = ControlSurfaceController(vehicle_stability, parent)
+    qmlRegisterSingletonInstance(ControlSurfaceController, QML_URI, 1, 0, "ControlSurface",
+                                 control_surface)
 
     # Interactive views. Viewport3D says whether Qt Quick 3D is installed (the
     # optional requirements-3d.txt profile); the QML host adds the second

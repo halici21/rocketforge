@@ -146,7 +146,12 @@ QtObject {
         // the NACA TN 4197 flutter screen; computes on its Compute action only.
         { key: "findesign", label: "Fin Sizing & Flutter", page: "FinDesignPage.qml",
           computed: true, solverNote: "RocketForge fin design · NACA TN 4197 Eq. 18, Barrowman",
-          computedNote: "Span for a stated margin, one-fin load and a flutter screen; never a clearance" }
+          computedNote: "Span for a stated margin, one-fin load and a flutter screen; never a clearance" },
+        // Control Surfaces (AER-4): all-moving fins and TVC -- control power,
+        // trim over the burn, hinge moment, actuator check. Computes on Compute.
+        { key: "controlsurface", label: "Control Surfaces", page: "ControlSurfacePage.qml",
+          computed: true, solverNote: "RocketForge control · NACA Report 1307, OpenRocket Eqs. 3.34–3.36",
+          computedNote: "Subsonic all-moving panels and TVC; canard–tail interference not modelled" }
     ]
 
     // ---- Analysis Experience R2: progressive-disclosure families --------
@@ -209,7 +214,7 @@ QtObject {
             // in later AER phases, control (VEHICLE_AERO_CONTROL_SCOPE.md).
             key: "vehicle", label: "Vehicle", short: "VEH", icon: "rocket",
             hasStatus: false,
-            groups: [ { label: "", items: keys(["vehiclestability", "findesign"]) } ]
+            groups: [ { label: "", items: keys(["vehiclestability", "findesign", "controlsurface"]) } ]
         },
         {
             key: "reference", label: "Reference", short: "REF", icon: "reference",
