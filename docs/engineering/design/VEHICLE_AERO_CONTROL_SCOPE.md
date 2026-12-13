@@ -1,7 +1,8 @@
 # Vehicle aerodynamics, stability and control — scope and order of work
 
-**Status: PROPOSED (2026-12-13). Nothing is implemented. Decisions in §10
-wait for the owner, reviewed one at a time.**
+**Status: ACCEPTED (2026-12-13).** The owner delegated the nine decisions in
+§10 ("decide them yourself and proceed iteratively", 2026-12-13). §12
+records each choice and its reason.
 
 This document sets the scope of a new module inside RocketForge: the
 vehicle around the engine. It covers fin sizing and placement, the centre
@@ -184,3 +185,30 @@ chain. A runtime plugin-loading mechanism is not proposed.
    section.
 2. Implement AER-1 on its own branch with tests and screenshots.
 3. Repeat for each phase.
+
+## 12. Decision record
+
+On 2026-12-13 the owner delegated the decisions of §10 and asked for
+iterative progress. Each recommendation was taken, with these settled
+sub-questions:
+
+- **D1 — A.** A **Vehicle** family inside RocketForge, packages in the
+  existing layers. The link to the LIQ chain's thrust is made in AER-6.
+- **D2 — A.** AER-1 then AER-2 first.
+- **D3 — A.** Barrowman, subsonic. The page checks and shows the validity
+  domain; a Mach above the stated limit is a visible warning.
+- **D4 — A.** A stated thrust curve (time, thrust) and a stated propellant
+  mass. Propellant mass is taken to deplete in proportion to the impulse
+  delivered; that assumption is stated on the page.
+- **D5 — A.** Every AER page carries equations, assumptions, validity and an
+  animation.
+- **D6 — A.** Qt Quick 2D for AER-1 to AER-5; Qt Quick 3D in AER-6.
+- **D7 — A.** Linear pitch-plane model and controllers first.
+- **D8 — A.** One small and one large example vehicle in the project's own
+  illustrative numbers, labelled illustrative.
+- **D9 — A.** LIQ-7 continues on its own branch; the AER track runs beside
+  it.
+
+Reason: these keep each phase to one new subject, reuse what is accepted
+(ENV-1, ENV-3, the page grammar) and keep the teaching layer part of every
+deliverable rather than an afterthought.
