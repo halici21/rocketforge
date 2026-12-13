@@ -141,7 +141,12 @@ QtObject {
         // static margin of a stated vehicle; evaluates on a user action only.
         { key: "vehiclestability", label: "Vehicle Stability", page: "VehicleStabilityPage.qml",
           computed: true, solverNote: "RocketForge Barrowman static stability · OpenRocket techdoc ch. 3",
-          computedNote: "Subsonic CP, CG over the burn and static margin; no drag, trajectory or control" }
+          computedNote: "Subsonic CP, CG over the burn and static margin; no drag, trajectory or control" },
+        // Fin Sizing & Flutter (AER-3): span for a target margin, fin load and
+        // the NACA TN 4197 flutter screen; computes on its Compute action only.
+        { key: "findesign", label: "Fin Sizing & Flutter", page: "FinDesignPage.qml",
+          computed: true, solverNote: "RocketForge fin design · NACA TN 4197 Eq. 18, Barrowman",
+          computedNote: "Span for a stated margin, one-fin load and a flutter screen; never a clearance" }
     ]
 
     // ---- Analysis Experience R2: progressive-disclosure families --------
@@ -204,7 +209,7 @@ QtObject {
             // in later AER phases, control (VEHICLE_AERO_CONTROL_SCOPE.md).
             key: "vehicle", label: "Vehicle", short: "VEH", icon: "rocket",
             hasStatus: false,
-            groups: [ { label: "", items: keys(["vehiclestability"]) } ]
+            groups: [ { label: "", items: keys(["vehiclestability", "findesign"]) } ]
         },
         {
             key: "reference", label: "Reference", short: "REF", icon: "reference",

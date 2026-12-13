@@ -130,3 +130,30 @@ the page never says "safe".
   span; the margin peaks with fin mass and rises monotonically without it.
 - Fin load scales with q and α; root moment = load × y_MAC.
 - Refusals for each code above.
+
+## 7. The page (implemented 2026-12-14)
+
+- **Fin Sizing & Flutter** is the second page of the Vehicle family
+  (`findesign`). The singleton `FinDesign`
+  (`application/analysis/fin_design_controller.py`) reads the vehicle that
+  `VehicleStability` holds through a duck-typed source (`vehicle()`,
+  `analysis()`, `mach()`, `example()`, `setParameter()`); it imports no other
+  controller.
+- **Computes only on Compute (F7).** A vehicle or input change re-announces
+  state only. A result whose question (vehicle fingerprint, fin set, flight
+  condition, target, stability Mach) has moved shows "Stale — compute again".
+- **Flight condition.** Loading an example fills its illustrative condition
+  (`EXAMPLE_FLIGHT_CONDITIONS`), labelled as standing in for a trajectory.
+  The angle of attack is entered in degrees on the page and converted to
+  radians in the controller.
+- **Apply sized span** sends the sized span to the vehicle as an ordinary
+  edit of `fin:<i>:span`. The vehicle re-analyses, and this result becomes
+  stale; the runtime test checks that the lowest margin then equals the
+  target (2.0 cal to 1e-4).
+- **Motion.** The planform is a `Shape`: the stated span dashed, the sized
+  span filled, its span easing from stated to sized when a result arrives.
+  Chords and sweep distance stay as stated (F6). The speed bars ease to the
+  flight speed and the flutter-speed index. No Canvas, no timer.
+- **Runtime test** (`tests/application/test_vehicle_stability_runtime.py`):
+  browsing and editing compute nothing; one Compute computes once; Apply
+  marks the result stale; no Qt warnings.

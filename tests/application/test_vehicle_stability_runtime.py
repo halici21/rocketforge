@@ -45,7 +45,8 @@ def _drive() -> dict:
     window.setProperty("width", 1920); window.setProperty("height", 1080)
     probe = QQmlComponent(engine)
     probe.setData(b'import QtQuick\nimport RocketForge 1.0\nimport "data" as D\n'
-                  b'QtObject { property var nav: D.Navigation; property var vs: VehicleStability }',
+                  b'QtObject { property var nav: D.Navigation; property var vs: VehicleStability; '
+                  b'property var fd: FinDesign}',
                   QUrl.fromLocalFile(str(app_main.UI_DIR / "_vehicle_stability_runtime.qml")))
     holder = probe.create()
     nav, vs = holder.property("nav"), holder.property("vs")
@@ -116,6 +117,27 @@ def _drive() -> dict:
     out["cg_moved"] = abs(named("vehicleCgMarker").property("x") - cg_start) > 1.0
     out["frame_label"] = named("vehicleFrameLabel").property("text")
     out["evaluations_during_playback"] = _evaluations(controller) - evaluations
+
+    # 5. Fin Sizing & Flutter: browsing computes nothing; Compute is one action
+    fins = holder.property("fd")
+    fin_index = nav.indexOfKey("findesign")
+    out["fin_nav_index"] = fin_index
+    window.setProperty("currentPageIndex", fin_index); settle(0.8)
+    for theme in ("dark", "light"):
+        window.setProperty("themeMode", theme); settle(0.3)
+    out["fin_computations_browsing"] = fins.computations
+    out["fin_status_before"] = named("finStatus").property("text")
+    target = named("finTarget")
+    target.setProperty("text", "2"); target.edited.emit(); settle(0.3)
+    out["fin_computations_after_edit"] = fins.computations
+    named("finCompute").clicked.emit(); settle(1.5)
+    out["fin_computations_after_compute"] = fins.computations
+    out["fin_status_after"] = named("finStatus").property("text")
+    out["fin_sized_text"] = named("finValue_sized_span").property("text")
+    named("finApply").clicked.emit(); settle(0.8)
+    out["margin_after_apply"] = controller.analysis().minimum_margin.margin
+    out["fin_status_after_apply"] = named("finStatus").property("text")
+
     out["warnings"] = warnings
     return out
 
@@ -144,7 +166,7 @@ def run():
 
 def test_the_page_is_in_the_vehicle_family(run):
     assert run["nav_index"] >= 0
-    assert run["family"] == [[run["nav_index"]]]
+    assert run["family"][0][0] == run["nav_index"]
 
 
 def test_browsing_evaluates_nothing(run):
@@ -167,6 +189,18 @@ def test_playback_moves_the_cg_without_evaluating(run):
     assert run["cg_moved"]
     assert run["evaluations_during_playback"] == 0
     assert run["frame_label"].startswith("t = 1.5 s")
+
+
+def test_fin_page_computes_only_on_compute_and_applies_the_span(run):
+    assert run["fin_nav_index"] == run["family"][0][1]
+    assert run["fin_computations_browsing"] == 0
+    assert run["fin_computations_after_edit"] == 0
+    assert run["fin_status_before"] == "Not computed"
+    assert run["fin_computations_after_compute"] == 1
+    assert run["fin_status_after"].startswith("Computed")
+    assert float(run["fin_sized_text"]) > 0
+    assert abs(run["margin_after_apply"] - 2.0) < 1e-4
+    assert run["fin_status_after_apply"] == "Stale — compute again"
 
 
 def test_no_warning_and_no_accumulating_pages(run):

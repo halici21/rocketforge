@@ -48,6 +48,7 @@ from rocketforge.application.analysis.rayleigh_controller import RayleighControl
 from rocketforge.application.analysis.vehicle_stability_controller import (
     VehicleStabilityController,
 )
+from rocketforge.application.analysis.fin_design_controller import FinDesignController
 from rocketforge.application.analysis.performance_controller import (
     RocketPerformanceController,
 )
@@ -460,6 +461,11 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     vehicle_stability = VehicleStabilityController(parent)
     qmlRegisterSingletonInstance(VehicleStabilityController, QML_URI, 1, 0,
                                  "VehicleStability", vehicle_stability)
+
+    # Fin Sizing & Flutter (AER-3). It reads the vehicle Vehicle Stability
+    # holds and computes only from its Compute action.
+    fin_design = FinDesignController(vehicle_stability, parent)
+    qmlRegisterSingletonInstance(FinDesignController, QML_URI, 1, 0, "FinDesign", fin_design)
 
     # Interactive views. Viewport3D says whether Qt Quick 3D is installed (the
     # optional requirements-3d.txt profile); the QML host adds the second

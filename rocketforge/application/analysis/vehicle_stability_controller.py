@@ -332,7 +332,17 @@ class VehicleStabilityController(QObject):
     def frameMarginText(self) -> str:
         return f"{self._frame_value('margin'):.2f} cal" if self._frames else ""
 
-    # -- read-back for tests ---------------------------------------------------
+    # -- for other controllers and tests ---------------------------------------
 
     def analysis(self):
         return self._analysis()
+
+    def vehicle(self):
+        """The vehicle as last evaluated (examples plus edits), or None."""
+        return self._vehicle
+
+    def mach(self) -> float:
+        return self._mach
+
+    def example(self) -> str | None:
+        return self._example
