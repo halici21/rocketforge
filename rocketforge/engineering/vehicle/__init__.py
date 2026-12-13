@@ -1,10 +1,24 @@
-"""The vehicle around the engine (AER-1, AER-2): geometry, mass, static stability.
+"""The vehicle around the engine (AER-1..AER-3): geometry, mass, stability, fins.
 
 Pure, Qt-free, SI. Positions are measured aft from the nose tip.
 """
 
 from __future__ import annotations
 
+from .fin_design import (
+    FinLoad,
+    FlightCondition,
+    FlightState,
+    FlutterScreen,
+    SpanSizing,
+    fin_load,
+    flight_state,
+    flutter_screen,
+    flutter_versus_altitude,
+    flutter_versus_span,
+    margin_versus_span,
+    size_span,
+)
 from .geometry import (
     BodyTube,
     FinSet,
@@ -42,6 +56,18 @@ from .stability import (
 )
 
 __all__ = [
+    "FinLoad",
+    "FlightCondition",
+    "FlightState",
+    "FlutterScreen",
+    "SpanSizing",
+    "fin_load",
+    "flight_state",
+    "flutter_screen",
+    "flutter_versus_altitude",
+    "flutter_versus_span",
+    "margin_versus_span",
+    "size_span",
     "STANDARD_GRAVITY",
     "BodyTube",
     "ComponentAero",

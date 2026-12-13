@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections.abc import Mapping
 from typing import Any
 
@@ -35,6 +36,7 @@ __all__ = [
     "vehicle_from_dict",
     "vehicle_fingerprint",
     "EXAMPLE_VEHICLES",
+    "EXAMPLE_FLIGHT_CONDITIONS",
     "small_example",
     "large_example",
 ]
@@ -51,7 +53,8 @@ def _fins(f: FinSet) -> dict[str, Any]:
     return {"label": f.label, "count": f.count, "root_chord_m": f.root_chord,
             "tip_chord_m": f.tip_chord, "span_m": f.span, "sweep_distance_m": f.sweep_distance,
             "root_leading_edge_m": f.root_leading_edge, "thickness_m": f.thickness,
-            "material_density_kg_m3": f.material_density}
+            "material_density_kg_m3": f.material_density,
+            "shear_modulus_pa": f.shear_modulus}
 
 
 def vehicle_to_dict(v: Vehicle) -> dict[str, Any]:
@@ -108,7 +111,8 @@ def vehicle_from_dict(payload: Mapping[str, Any]) -> Vehicle:
         fin_sets = tuple(FinSet(str(f["label"]), int(f["count"]), float(f["root_chord_m"]),
                                 float(f["tip_chord_m"]), float(f["span_m"]),
                                 float(f["sweep_distance_m"]), float(f["root_leading_edge_m"]),
-                                opt(f.get("thickness_m")), opt(f.get("material_density_kg_m3")))
+                                opt(f.get("thickness_m")), opt(f.get("material_density_kg_m3")),
+                                opt(f.get("shear_modulus_pa")))
                          for f in payload["fin_sets"])
         items = tuple(MassItem(str(i["label"]), float(i["mass_kg"]), float(i["x_cg_m"]),
                                opt(i.get("pitch_inertia_kg_m2"))) for i in payload["mass_items"])
@@ -139,6 +143,14 @@ ILLUSTRATIVE = ("Illustrative vehicle in RocketForge's own numbers; it describes
                 "rocket and no tested motor.")
 
 
+#: Illustrative shear moduli for the example fins, Pa. Stated here as example
+#: numbers, not a material database: a glass-epoxy laminate's in-plane shear
+#: modulus depends on lay-up, and the aluminium value is the usual handbook
+#: order for a wrought alloy. A designer states the value for their own fin.
+ILLUSTRATIVE_GLASS_EPOXY_G = 4.0e9
+ILLUSTRATIVE_ALUMINIUM_G = 26.0e9
+
+
 def _rod(mass: float, length: float) -> float:
     """``m L^2 / 12``: a slender rod's own pitch inertia (illustrative estimates only)."""
     return mass * length * length / 12.0
@@ -151,7 +163,8 @@ def small_example() -> Vehicle:
         name="Small rocket (54 mm, illustrative)",
         nose=NoseCone(NoseShape.TANGENT_OGIVE, 0.22, d),
         sections=(BodyTube(0.80, d, "Body tube"),),
-        fin_sets=(FinSet("Tail fins", 4, 0.12, 0.05, 0.07, 0.06, 0.90, 0.003, 1850.0),),
+        fin_sets=(FinSet("Tail fins", 4, 0.12, 0.05, 0.07, 0.06, 0.90, 0.003, 1850.0,
+                          ILLUSTRATIVE_GLASS_EPOXY_G),),
         mass_items=(
             MassItem("Nose cone", 0.10, 0.14, _rod(0.10, 0.22)),
             MassItem("Avionics bay", 0.12, 0.36, _rod(0.12, 0.10)),
@@ -174,8 +187,10 @@ def large_example() -> Vehicle:
         nose=NoseCone(NoseShape.HAACK, 1.60, d, 0.0),
         sections=(BodyTube(6.40, d, "Main body"),
                   Transition(0.40, d, 0.34, "Boattail")),
-        fin_sets=(FinSet("Canards", 4, 0.26, 0.12, 0.16, 0.12, 2.10, 0.010, 2700.0),
-                  FinSet("Tail fins", 4, 1.00, 0.40, 0.55, 0.60, 6.90, 0.012, 2700.0)),
+        fin_sets=(FinSet("Canards", 4, 0.26, 0.12, 0.16, 0.12, 2.10, 0.010, 2700.0,
+                         ILLUSTRATIVE_ALUMINIUM_G),
+                  FinSet("Tail fins", 4, 1.00, 0.40, 0.55, 0.60, 6.90, 0.012, 2700.0,
+                         ILLUSTRATIVE_ALUMINIUM_G)),
         mass_items=(
             MassItem("Nose and payload", 140.0, 1.10, _rod(140.0, 1.6)),
             MassItem("Canard actuators", 25.0, 2.25, _rod(25.0, 0.3)),
@@ -194,3 +209,9 @@ def large_example() -> Vehicle:
 
 #: The examples offered on the Vehicle Stability page, by key.
 EXAMPLE_VEHICLES = {"small": small_example, "large": large_example}
+
+#: Illustrative flight conditions for the AER-3 fin screen, by example key:
+#: (Mach number, geometric altitude in m, angle of attack in rad: 5° and 3°).
+#: They stand in for a trajectory until AER-6 and are labelled illustrative.
+EXAMPLE_FLIGHT_CONDITIONS = {"small": (0.75, 600.0, math.radians(5.0)),
+                             "large": (2.2, 12000.0, math.radians(3.0))}

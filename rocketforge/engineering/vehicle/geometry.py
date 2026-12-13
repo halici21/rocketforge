@@ -68,7 +68,8 @@ class FinSet:
     ``span`` is root to tip; ``sweep_distance`` is the axial distance from the
     root leading edge to the tip leading edge; ``root_leading_edge`` is the
     root leading edge's x. ``thickness`` and ``material_density``, both or
-    neither, give the fins' own mass.
+    neither, give the fins' own mass. ``thickness`` and ``shear_modulus`` give
+    the AER-3 flutter screen.
     """
 
     label: str
@@ -80,6 +81,7 @@ class FinSet:
     root_leading_edge: float
     thickness: float | None = None
     material_density: float | None = None
+    shear_modulus: float | None = None   # Pa; solid G or effective G_E (TN 4197 Eq. 12)
 
     @property
     def fin_area(self) -> float:
@@ -248,6 +250,10 @@ def validate(vehicle: Vehicle) -> tuple[Diagnostic, ...]:
             errors.append(_error("FIN_MASS_INVALID",
                                  f"{fins.label}: thickness and material density must be above "
                                  "zero.", where))
+        if fins.shear_modulus is not None and not _positive(fins.shear_modulus):
+            errors.append(_error("FIN_MASS_INVALID",
+                                 f"{fins.label}: a stated shear modulus must be above zero.",
+                                 where))
         if not errors and fin_root_section(vehicle, fins) is None:
             errors.append(_error("FIN_ROOT_NOT_ON_TUBE",
                                  f"{fins.label}: the fin root from x = {fins.root_leading_edge:g} m "
