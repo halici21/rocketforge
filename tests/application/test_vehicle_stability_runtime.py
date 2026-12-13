@@ -1,0 +1,178 @@
+"""Vehicle Stability (AER-1/AER-2) in the running application.
+
+A subprocess starts the real shell (``main.configure_application`` and
+``main.build_engine``). Then: open the page, switch theme and window size,
+leave and return -- **zero** evaluations; choose an example with the real
+segmented control -- **one**; edit a fin span through the real field -- the CP
+moves aft; play the burn -- the CG marker moves and no evaluation happens.
+The run also checks that the page prints no Qt/QML warning and does not
+accumulate page instances.
+"""
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import time
+
+import pytest
+
+PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+
+def _drive() -> dict:
+    sys.path.insert(0, str(PROJECT_ROOT))
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    if sys.platform == "win32":
+        os.environ.setdefault("QT_QPA_FONTDIR", "C:/Windows/Fonts")
+
+    from PySide6.QtCore import QCoreApplication, QEvent, QtMsgType, QUrl, qInstallMessageHandler
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtQml import QQmlComponent
+
+    import main as app_main
+
+    warnings: list[str] = []
+    qInstallMessageHandler(lambda kind, _c, message: warnings.append(str(message))
+                           if kind in (QtMsgType.QtWarningMsg, QtMsgType.QtCriticalMsg) else None)
+    app_main.configure_application()
+    app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
+    engine, _env = app_main.build_engine(app)
+    engine.load(QUrl.fromLocalFile(str(app_main.UI_DIR / "Main.qml")))
+    window = engine.rootObjects()[0]
+    window.setProperty("width", 1920); window.setProperty("height", 1080)
+    probe = QQmlComponent(engine)
+    probe.setData(b'import QtQuick\nimport RocketForge 1.0\nimport "data" as D\n'
+                  b'QtObject { property var nav: D.Navigation; property var vs: VehicleStability }',
+                  QUrl.fromLocalFile(str(app_main.UI_DIR / "_vehicle_stability_runtime.qml")))
+    holder = probe.create()
+    nav, vs = holder.property("nav"), holder.property("vs")
+
+    def settle(seconds=0.3):
+        end = time.perf_counter() + seconds
+        while time.perf_counter() < end:
+            app.processEvents()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            time.sleep(0.005)
+
+    def items(root=None):
+        out, stack = [], [root or window.contentItem()]
+        while stack:
+            node = stack.pop()
+            for child in node.childItems():
+                out.append(child)
+                stack.append(child)
+        return out
+
+    def named(name):
+        found = [i for i in items() if i.objectName() == name]
+        return found[0] if found else None
+
+    out: dict = {}
+    index = nav.indexOfKey("vehiclestability")
+    out["nav_index"] = index
+    out["family"] = [f["groups"][0]["items"] for f in nav.property("families").toVariant()
+                     if f["key"] == "vehicle"] if hasattr(nav.property("families"), "toVariant") else []
+    window.setProperty("currentPageIndex", index); settle(0.8)
+
+    # 1. browsing evaluates nothing
+    out["status_before"] = named("vehicleStatus").property("text")
+    for theme in ("dark", "light"):
+        window.setProperty("themeMode", theme); settle(0.3)
+    for w, h in ((1366, 768), (2560, 1440), (1920, 1080)):
+        window.setProperty("width", w); window.setProperty("height", h); settle(0.3)
+    counts = []
+    for _ in range(3):
+        window.setProperty("currentPageIndex", nav.indexOfKey("home")); settle(0.4)
+        window.setProperty("currentPageIndex", index); settle(0.5)
+        counts.append(sum(1 for i in items() if i.objectName() == "vehicleExample"))
+    out["page_instances"] = counts
+    controller = vs
+    out["evaluations_while_browsing"] = _evaluations(controller)
+
+    # 2. the real example selector
+    selector = named("vehicleExample")
+    selector.setProperty("currentIndex", 0)
+    selector.selected.emit(0); settle(0.6)
+    out["evaluations_after_example"] = _evaluations(controller)
+    out["status_after"] = named("vehicleStatus").property("text")
+    out["xcp_before"] = controller.property("xcp")
+    out["cp_marker_x_before"] = named("vehicleCpMarker").property("x")
+    out["margin_label"] = named("vehicleMarginLabel").property("text")
+
+    # 3. a real input field: a larger tail-fin span moves the CP aft
+    field = named("vehicleParam_fin:0:span")
+    field.setProperty("text", "0.09")
+    field.edited.emit(); settle(0.8)
+    out["xcp_after"] = controller.property("xcp")
+    out["cp_marker_x_after"] = named("vehicleCpMarker").property("x")
+    evaluations = _evaluations(controller)
+
+    # 4. the burn player moves the CG and evaluates nothing
+    cg_start = named("vehicleCgMarker").property("x")
+    controller.setFrame(controller.property("frameCount") - 1); settle(0.8)
+    out["cg_moved"] = abs(named("vehicleCgMarker").property("x") - cg_start) > 1.0
+    out["frame_label"] = named("vehicleFrameLabel").property("text")
+    out["evaluations_during_playback"] = _evaluations(controller) - evaluations
+    out["warnings"] = warnings
+    return out
+
+
+def _evaluations(controller) -> int:
+    # The controller is a Python QObject; the singleton handed back to Python is
+    # the same instance, so its plain attribute is readable.
+    return int(getattr(controller, "evaluations", -1))
+
+
+def _run() -> dict:
+    completed = subprocess.run(
+        [sys.executable, str(pathlib.Path(__file__).resolve())], cwd=PROJECT_ROOT,
+        env=dict(os.environ, QT_QPA_PLATFORM="offscreen", PYTHONUNBUFFERED="1"),
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+    assert completed.returncode == 0, completed.stderr[-3000:]
+    lines = [line for line in completed.stdout.splitlines() if line.startswith("RESULT ")]
+    assert lines, completed.stdout[-2000:] + completed.stderr[-2000:]
+    return json.loads(lines[-1][len("RESULT "):])
+
+
+@pytest.fixture(scope="module")
+def run():
+    return _run()
+
+
+def test_the_page_is_in_the_vehicle_family(run):
+    assert run["nav_index"] >= 0
+    assert run["family"] == [[run["nav_index"]]]
+
+
+def test_browsing_evaluates_nothing(run):
+    assert run["evaluations_while_browsing"] == 0
+    assert run["status_before"] == "No vehicle"
+
+
+def test_choosing_an_example_evaluates_once(run):
+    assert run["evaluations_after_example"] == 1
+    assert run["status_after"].startswith("Evaluated")
+    assert run["margin_label"].startswith("static margin ")
+
+
+def test_a_larger_fin_moves_the_cp_aft_on_screen(run):
+    assert run["xcp_after"] > run["xcp_before"]
+    assert run["cp_marker_x_after"] > run["cp_marker_x_before"]
+
+
+def test_playback_moves_the_cg_without_evaluating(run):
+    assert run["cg_moved"]
+    assert run["evaluations_during_playback"] == 0
+    assert run["frame_label"].startswith("t = 1.5 s")
+
+
+def test_no_warning_and_no_accumulating_pages(run):
+    assert run["warnings"] == [], run["warnings"]
+    assert run["page_instances"] == [1, 1, 1]
+
+
+if __name__ == "__main__":
+    print("RESULT " + json.dumps(_drive(), default=str), flush=True)

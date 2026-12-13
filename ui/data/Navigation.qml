@@ -136,7 +136,12 @@ QtObject {
         // explicit Run; compared, never judged.
         { key: "referencecases", label: "Reference Cases", page: "ReferenceCasesPage.qml",
           computed: true, solverNote: "NASA CEA · RocketForge ideal performance, run on request",
-          computedNote: "Published code printouts beside NASA CEA; compared, never judged" }
+          computedNote: "Published code printouts beside NASA CEA; compared, never judged" },
+        // Vehicle Stability (AER-1/AER-2): Barrowman CP, CG over the burn and
+        // static margin of a stated vehicle; evaluates on a user action only.
+        { key: "vehiclestability", label: "Vehicle Stability", page: "VehicleStabilityPage.qml",
+          computed: true, solverNote: "RocketForge Barrowman static stability · OpenRocket techdoc ch. 3",
+          computedNote: "Subsonic CP, CG over the burn and static margin; no drag, trajectory or control" }
     ]
 
     // ---- Analysis Experience R2: progressive-disclosure families --------
@@ -193,6 +198,13 @@ QtObject {
             hasStatus: false,
             groups: [ { label: "", items: keys(["propellantinventory", "tankgeometry", "propellantmanagement",
                                                  "tankpressurization", "feednetwork"]) } ]
+        },
+        {
+            // The vehicle around the engine: geometry, mass, stability and,
+            // in later AER phases, control (VEHICLE_AERO_CONTROL_SCOPE.md).
+            key: "vehicle", label: "Vehicle", short: "VEH", icon: "rocket",
+            hasStatus: false,
+            groups: [ { label: "", items: keys(["vehiclestability"]) } ]
         },
         {
             key: "reference", label: "Reference", short: "REF", icon: "reference",

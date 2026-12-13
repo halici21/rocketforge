@@ -158,3 +158,20 @@ runtime test counts that browsing (open, theme, resize) calls no relation.
 Drag, trajectory, dynamic stability and damping, control surfaces and
 hinge moments, fin flutter, supersonic or transonic aerodynamics, body
 lift, roll, multi-stage vehicles, and tanks with moving propellant.
+
+## 9. Implementation notes
+
+- Navigation key `vehiclestability`, in the new **Vehicle** family (rail
+  label VEH, icon `rocket`). Later AER pages join the same family.
+- Repeated rows (inputs, results, component shares, equations, validity,
+  advisories, assumptions, component CP ticks) are published through
+  `RowListModel`. The burn player reads one stored frame at a time through
+  scalar properties (`frameXcg`, `frameMargin`, `frameThrustShare`), so
+  playback converts no list and evaluates nothing.
+- The vehicle is a Canvas repainted only on a new result, theme or size.
+  The CP and CG markers, the margin bracket, the component CP diamonds and
+  the exhaust are scene-graph items. An edit eases each marker from the old
+  backend position to the new one; playback steps a frame index.
+- The examples' item inertias use the slender-rod estimate m L²/12 and are
+  labelled illustrative. The fins' own mass carries no own inertia, so the
+  page reports the pitch inertia as a minimum and names the fin sets.

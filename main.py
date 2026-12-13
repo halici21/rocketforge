@@ -45,6 +45,9 @@ from rocketforge.application.analysis.fanno_controller import FannoController
 from rocketforge.application.analysis.prandtl_meyer_controller import PrandtlMeyerController
 from rocketforge.application.analysis.nozzle_controller import NozzleController
 from rocketforge.application.analysis.rayleigh_controller import RayleighController
+from rocketforge.application.analysis.vehicle_stability_controller import (
+    VehicleStabilityController,
+)
 from rocketforge.application.analysis.performance_controller import (
     RocketPerformanceController,
 )
@@ -450,6 +453,13 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     feed_network = FeedNetworkController(tank_pressurization, injector, parent)
     qmlRegisterSingletonInstance(FeedNetworkController, QML_URI, 1, 0,
                                  "FeedNetwork", feed_network)
+
+    # Vehicle Stability (AER-1/AER-2): Barrowman CP, CG over the burn and the
+    # static margin of a stated vehicle. Closed-form algebra; it evaluates on
+    # a user action only (an example, an edit, the Mach number).
+    vehicle_stability = VehicleStabilityController(parent)
+    qmlRegisterSingletonInstance(VehicleStabilityController, QML_URI, 1, 0,
+                                 "VehicleStability", vehicle_stability)
 
     # Interactive views. Viewport3D says whether Qt Quick 3D is installed (the
     # optional requirements-3d.txt profile); the QML host adds the second
