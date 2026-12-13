@@ -1,0 +1,196 @@
+"""Vehicle definitions as records (AER-1), and two illustrative example vehicles.
+
+A definition round-trips through versioned JSON
+(``schema: rocketforge.vehicle-definition``). The two examples are the
+project's own illustrative numbers -- a 54 mm hobby rocket and a 0.4 m
+sounding rocket with canards -- chosen to show the two regimes on the
+Vehicle Stability page. They describe no real vehicle and are labelled so.
+
+Pure, Qt-free, SI.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping
+from typing import Any
+
+from rocketforge.engineering.vehicle import (
+    BodyTube,
+    FinSet,
+    MassItem,
+    Motor,
+    NoseCone,
+    Transition,
+    Vehicle,
+)
+from rocketforge.physics.aerodynamics import NoseShape
+
+__all__ = [
+    "VEHICLE_SCHEMA",
+    "VEHICLE_SCHEMA_VERSION",
+    "VehicleFormatError",
+    "vehicle_to_dict",
+    "vehicle_from_dict",
+    "vehicle_fingerprint",
+    "EXAMPLE_VEHICLES",
+    "small_example",
+    "large_example",
+]
+
+VEHICLE_SCHEMA = "rocketforge.vehicle-definition"
+VEHICLE_SCHEMA_VERSION = 1
+
+
+class VehicleFormatError(ValueError):
+    """A record that is not a vehicle definition this build reads."""
+
+
+def _fins(f: FinSet) -> dict[str, Any]:
+    return {"label": f.label, "count": f.count, "root_chord_m": f.root_chord,
+            "tip_chord_m": f.tip_chord, "span_m": f.span, "sweep_distance_m": f.sweep_distance,
+            "root_leading_edge_m": f.root_leading_edge, "thickness_m": f.thickness,
+            "material_density_kg_m3": f.material_density}
+
+
+def vehicle_to_dict(v: Vehicle) -> dict[str, Any]:
+    sections = []
+    for s in v.sections:
+        if isinstance(s, BodyTube):
+            sections.append({"kind": "tube", "label": s.label, "length_m": s.length,
+                             "diameter_m": s.diameter})
+        else:
+            sections.append({"kind": "transition", "label": s.label, "length_m": s.length,
+                             "diameter_fore_m": s.diameter_fore,
+                             "diameter_aft_m": s.diameter_aft})
+    motor = None
+    if v.motor is not None:
+        m = v.motor
+        motor = {"label": m.label, "thrust_curve_s_N": [list(p) for p in m.thrust_curve],
+                 "propellant_mass_kg": m.propellant_mass, "propellant_x_cg_m": m.propellant_x_cg,
+                 "propellant_pitch_inertia_kg_m2": m.propellant_pitch_inertia}
+    return {
+        "schema": VEHICLE_SCHEMA, "schema_version": VEHICLE_SCHEMA_VERSION, "name": v.name,
+        "nose": {"shape": v.nose.shape.value, "length_m": v.nose.length,
+                 "diameter_m": v.nose.diameter, "parameter": v.nose.parameter},
+        "sections": sections,
+        "fin_sets": [_fins(f) for f in v.fin_sets],
+        "mass_items": [{"label": i.label, "mass_kg": i.mass, "x_cg_m": i.x_cg,
+                        "pitch_inertia_kg_m2": i.pitch_inertia} for i in v.mass_items],
+        "motor": motor,
+        "notes": list(v.notes),
+    }
+
+
+def vehicle_from_dict(payload: Mapping[str, Any]) -> Vehicle:
+    if payload.get("schema") != VEHICLE_SCHEMA:
+        raise VehicleFormatError("not a vehicle definition record")
+    if payload.get("schema_version") != VEHICLE_SCHEMA_VERSION:
+        raise VehicleFormatError(f"unsupported vehicle schema version {payload.get('schema_version')!r}")
+    try:
+        nose = payload["nose"]
+        sections: list[BodyTube | Transition] = []
+        for s in payload["sections"]:
+            if s["kind"] == "tube":
+                sections.append(BodyTube(float(s["length_m"]), float(s["diameter_m"]),
+                                         str(s.get("label", "Body tube"))))
+            elif s["kind"] == "transition":
+                sections.append(Transition(float(s["length_m"]), float(s["diameter_fore_m"]),
+                                           float(s["diameter_aft_m"]),
+                                           str(s.get("label", "Transition"))))
+            else:
+                raise VehicleFormatError(f"unknown section kind {s['kind']!r}")
+
+        def opt(value):
+            return None if value is None else float(value)
+
+        fin_sets = tuple(FinSet(str(f["label"]), int(f["count"]), float(f["root_chord_m"]),
+                                float(f["tip_chord_m"]), float(f["span_m"]),
+                                float(f["sweep_distance_m"]), float(f["root_leading_edge_m"]),
+                                opt(f.get("thickness_m")), opt(f.get("material_density_kg_m3")))
+                         for f in payload["fin_sets"])
+        items = tuple(MassItem(str(i["label"]), float(i["mass_kg"]), float(i["x_cg_m"]),
+                               opt(i.get("pitch_inertia_kg_m2"))) for i in payload["mass_items"])
+        motor = None
+        if payload.get("motor") is not None:
+            m = payload["motor"]
+            motor = Motor(str(m["label"]),
+                          tuple((float(t), float(f)) for t, f in m["thrust_curve_s_N"]),
+                          float(m["propellant_mass_kg"]), float(m["propellant_x_cg_m"]),
+                          opt(m.get("propellant_pitch_inertia_kg_m2")))
+        return Vehicle(str(payload["name"]),
+                       NoseCone(NoseShape(nose["shape"]), float(nose["length_m"]),
+                                float(nose["diameter_m"]), float(nose.get("parameter", 0.0))),
+                       tuple(sections), fin_sets, items, motor,
+                       tuple(str(n) for n in payload.get("notes", ())))
+    except (KeyError, TypeError, ValueError) as exc:
+        if isinstance(exc, VehicleFormatError):
+            raise
+        raise VehicleFormatError(f"malformed vehicle definition: {exc}") from exc
+
+
+def vehicle_fingerprint(v: Vehicle) -> str:
+    canonical = json.dumps(vehicle_to_dict(v), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+ILLUSTRATIVE = ("Illustrative vehicle in RocketForge's own numbers; it describes no real "
+                "rocket and no tested motor.")
+
+
+def _rod(mass: float, length: float) -> float:
+    """``m L^2 / 12``: a slender rod's own pitch inertia (illustrative estimates only)."""
+    return mass * length * length / 12.0
+
+
+def small_example() -> Vehicle:
+    """A 54 mm hobby rocket with four fins and a short solid motor."""
+    d = 0.054
+    return Vehicle(
+        name="Small rocket (54 mm, illustrative)",
+        nose=NoseCone(NoseShape.TANGENT_OGIVE, 0.22, d),
+        sections=(BodyTube(0.80, d, "Body tube"),),
+        fin_sets=(FinSet("Tail fins", 4, 0.12, 0.05, 0.07, 0.06, 0.90, 0.003, 1850.0),),
+        mass_items=(
+            MassItem("Nose cone", 0.10, 0.14, _rod(0.10, 0.22)),
+            MassItem("Avionics bay", 0.12, 0.36, _rod(0.12, 0.10)),
+            MassItem("Recovery", 0.15, 0.48, _rod(0.15, 0.15)),
+            MassItem("Body tube", 0.30, 0.62, _rod(0.30, 0.80)),
+            MassItem("Motor case", 0.28, 0.86, _rod(0.28, 0.30)),
+        ),
+        motor=Motor("Illustrative solid motor",
+                    ((0.0, 0.0), (0.05, 360.0), (0.25, 300.0), (1.30, 240.0), (1.50, 0.0)),
+                    0.42, 0.86, _rod(0.42, 0.28)),
+        notes=(ILLUSTRATIVE,),
+    )
+
+
+def large_example() -> Vehicle:
+    """A 0.4 m sounding rocket with tail fins, canards and a boattail."""
+    d = 0.40
+    return Vehicle(
+        name="Large sounding rocket (0.4 m, illustrative)",
+        nose=NoseCone(NoseShape.HAACK, 1.60, d, 0.0),
+        sections=(BodyTube(6.40, d, "Main body"),
+                  Transition(0.40, d, 0.34, "Boattail")),
+        fin_sets=(FinSet("Canards", 4, 0.26, 0.12, 0.16, 0.12, 2.10, 0.010, 2700.0),
+                  FinSet("Tail fins", 4, 1.00, 0.40, 0.55, 0.60, 6.90, 0.012, 2700.0)),
+        mass_items=(
+            MassItem("Nose and payload", 140.0, 1.10, _rod(140.0, 1.6)),
+            MassItem("Canard actuators", 25.0, 2.25, _rod(25.0, 0.3)),
+            MassItem("Avionics", 45.0, 2.80, _rod(45.0, 0.5)),
+            MassItem("Structure and tanks", 330.0, 4.80, _rod(330.0, 5.0)),
+            MassItem("Engine and feed", 190.0, 7.70, _rod(190.0, 1.2)),
+        ),
+        motor=Motor("Illustrative liquid engine",
+                    ((0.0, 0.0), (0.5, 36000.0), (38.0, 34000.0), (40.0, 0.0)),
+                    1350.0, 5.10, _rod(1350.0, 4.0)),
+        notes=(ILLUSTRATIVE,
+               "It flies well above M 0.5, outside the subsonic model's domain; the page "
+               "shows that as a validity warning."),
+    )
+
+
+#: The examples offered on the Vehicle Stability page, by key.
+EXAMPLE_VEHICLES = {"small": small_example, "large": large_example}
