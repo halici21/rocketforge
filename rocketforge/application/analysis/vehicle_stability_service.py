@@ -12,9 +12,18 @@ import math
 from dataclasses import dataclass
 
 from rocketforge.core.result import Severity, Solution
+from rocketforge.engine.concept_motor import (
+    ConceptCarried,
+    ConceptMotor,
+    ConceptMotorError,
+    ThrustBasis,
+    concept_motor,
+)
 from rocketforge.engine.vehicle import EXAMPLE_VEHICLES
 from rocketforge.engineering.vehicle import (
+    BodyTube,
     MassItem,
+    Motor,
     NoseCone,
     Vehicle,
     VehicleAnalysis,
@@ -30,6 +39,11 @@ __all__ = [
     "Edits",
     "apply_edits",
     "evaluate",
+    "THRUST_BASES",
+    "build_concept_motor",
+    "motor_rows",
+    "concept_equations",
+    "concept_diagnostics",
     "parameter_groups",
     "summary_rows",
     "component_rows",
@@ -103,9 +117,122 @@ def apply_edits(base: Vehicle, edits: Edits) -> Vehicle:
                                mass_items=tuple(items), motor=motor)
 
 
-def evaluate(example: str, edits: Edits, mach: float) -> tuple[Vehicle, Solution[VehicleAnalysis]]:
-    vehicle = apply_edits(EXAMPLE_VEHICLES[example](), edits)
+def evaluate(example: str, edits: Edits, mach: float,
+             motor: Motor | None = None) -> tuple[Vehicle, Solution[VehicleAnalysis]]:
+    """The example with the edits; ``motor`` replaces the example's motor (AER-6d M4)."""
+    base = EXAMPLE_VEHICLES[example]()
+    if motor is not None:
+        base = dataclasses.replace(base, motor=motor)
+    vehicle = apply_edits(base, edits)
     return vehicle, analyse_vehicle(vehicle, mach)
+
+
+# -- AER-6d: a motor from an engine concept ------------------------------------
+
+#: The thrust bases as the page offers them; index 0 is "not chosen" (M3).
+THRUST_BASES = (("", "Not chosen"), (ThrustBasis.IDEAL.value, "Ideal design point"),
+                (ThrustBasis.CORRECTED.value, "With the stated corrections"))
+
+
+def build_concept_motor(example: str, concept: ConceptCarried | None,
+                        basis: ThrustBasis | None) -> tuple[ConceptMotor | None, str]:
+    """The concept motor for this example, or None with the reason it is not in use."""
+    if concept is None:
+        return None, ""
+    if basis is None:
+        return None, "Choose a thrust basis to fly the concept; until then the example's " \
+                     "motor is in use."
+    try:
+        return concept_motor(concept, basis, EXAMPLE_VEHICLES[example]().motor), ""
+    except ConceptMotorError as error:
+        return None, f"{error.code}: {error} The example's motor is in use."
+
+
+def _aft_diameter(vehicle: Vehicle) -> float:
+    last = vehicle.sections[-1] if vehicle.sections else None
+    if last is None:
+        return vehicle.nose.diameter
+    return last.diameter if isinstance(last, BodyTube) else last.diameter_aft
+
+
+def motor_rows(concept: ConceptCarried | None, cm: ConceptMotor | None) -> list[dict]:
+    """The concept's carried values and the motor made from them (M6)."""
+    if concept is None:
+        return []
+    c = concept
+
+    def row(key, label, value, unit, note=""):
+        return {"key": key, "label": label, "rowValue": value, "unit": unit, "note": note}
+
+    rows = [
+        row("record", "Concept record", c.fingerprint[:12], "",
+            "SHA-256 of the record body; it changes with any recorded value"),
+        row("pair", "Propellant pair", c.pair or "—", ""),
+        row("thrust_d", "Design thrust  F_d", _g(c.thrust / 1e3), "kN",
+            "requirement.target_thrust, at the design ambient"),
+        row("burn", "Burn time  t_b", _g(c.burn_time), "s", "requirement.burn_time"),
+        row("flow", "Propellant mass flow  ṁ", _g(c.mass_flow), "kg/s", "chamber.mass_flow (LIQ-4)"),
+        row("exit", "Nozzle exit diameter  D_e", _g(c.exit_diameter * 1e3), "mm",
+            "chamber.exit_diameter (LIQ-4)"),
+        row("p_d", "Design ambient  p_d", _g(c.design_ambient / 1e3), "kPa",
+            "requirement.design_ambient_pressure: the pressure term's reference"),
+        row("isp", "Isp, ideal / corrected",
+            f"{_g(c.isp_ideal)} / {_g(c.isp_corrected)}" if c.isp_corrected is not None
+            else f"{_g(c.isp_ideal)} / —", "s",
+            "" if c.isp_corrected is not None else c.corrected_reason),
+        row("engine_mass", "Engine mass (shown only)", _g(c.engine_mass), "kg",
+            "Not put in place of the vehicle's mass items (M4)"),
+    ]
+    if cm is not None:
+        rows += [
+            row("thrust", "Motor thrust at p_d  F", _g(cm.thrust / 1e3), "kN",
+                "Ideal: F = F_d" if cm.basis is ThrustBasis.IDEAL
+                else "Corrected: F = F_d · Isp_corr / Isp_ideal"),
+            row("prop", "Propellant mass  m_p", _g(cm.propellant_mass), "kg", "m_p = ṁ t_b"),
+        ]
+    return rows
+
+
+def concept_equations(cm: ConceptMotor) -> list[dict]:
+    c = cm.carried
+    if cm.basis is ThrustBasis.IDEAL:
+        thrust = {"title": "Concept motor thrust (ideal basis)",
+                  "equation": "<i>F</i> = <i>F</i><sub>d</sub>",
+                  "source": "AER-6d M3: LIQ-4 sized ṁ so that the ideal Isp gives F_d at p_d",
+                  "substituted": f"F = {cm.thrust:.6g} N"}
+    else:
+        thrust = {"title": "Concept motor thrust (corrected basis)",
+                  "equation": "<i>F</i> = <i>F</i><sub>d</sub> · <i>I</i><sub>sp,corr</sub> / "
+                              "<i>I</i><sub>sp,ideal</sub> = η<sub><i>c</i>*</sub> "
+                              "η<sub><i>C</i>F</sub> <i>F</i><sub>d</sub>",
+                  "source": "AER-6d M3: the sized flow with the stated efficiencies",
+                  "substituted": f"F = {c.thrust:.6g} × {c.isp_corrected:.6g} / "
+                                 f"{c.isp_ideal:.6g} = {cm.thrust:.6g} N"}
+    return [thrust,
+            {"title": "Concept motor propellant",
+             "equation": "<i>m</i><sub>p</sub> = <i>ṁ</i> <i>t</i><sub>b</sub>",
+             "source": "AER-6d M4: constant flow over the burn",
+             "substituted": f"m_p = {c.mass_flow:.6g} × {c.burn_time:.6g} = "
+                            f"{cm.propellant_mass:.6g} kg"},
+            {"title": "Thrust at altitude (Flight Simulation)",
+             "equation": "<i>F</i>(<i>h</i>) = <i>F</i> + (<i>p</i><sub>d</sub> − "
+                         "<i>p</i><sub>a</sub>(<i>h</i>)) <i>A</i><sub>e</sub>",
+             "source": "AER-6a F9 with A_e and p_d from the concept (M5)",
+             "substituted": f"A_e = π × {c.exit_diameter:.6g}² / 4 = {cm.exit_area:.6g} m², "
+                            f"p_d = {c.design_ambient:.6g} Pa"}]
+
+
+def concept_diagnostics(vehicle: Vehicle | None, cm: ConceptMotor | None) -> list[dict]:
+    """M5's geometry warning; the over-expansion warning is Flight Simulation's."""
+    if vehicle is None or cm is None:
+        return []
+    aft = _aft_diameter(vehicle)
+    if cm.exit_diameter > aft:
+        return [{"code": "CONCEPT_NOZZLE_WIDER", "tone": "warning",
+                 "message": f"The concept's nozzle exit ({cm.exit_diameter * 1e3:.4g} mm) is wider "
+                            f"than the vehicle's aft end ({aft * 1e3:.4g} mm). Geometry only: "
+                            "no drag or base change is made."}]
+    return []
 
 
 def _g(value: float | None, digits: int = 4) -> str:

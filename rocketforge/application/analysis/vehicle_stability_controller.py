@@ -15,10 +15,13 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import pathlib
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtGui import QGuiApplication
 
 from rocketforge.core.result import Status
+from rocketforge.engine.concept_motor import ConceptMotorError, ThrustBasis, read_concept_json
 
 from ..rowmodel import RowListModel
 from . import vehicle_stability_service as service
@@ -66,13 +69,25 @@ class VehicleStabilityController(QObject):
         self._assumptions = RowListModel(("text", "consequence"), self)
         self._assumptions.set_rows(service.assumptions())
         self._cp_ticks = RowListModel(("label", ("xm", "x"), "share"), self)
+        # AER-6d: a motor from an engine concept record.
+        self._concept = None              # ConceptCarried
+        self._basis: ThrustBasis | None = None
+        self._concept_motor = None        # ConceptMotor, when in use
+        self._concept_message = ""
+        self._motor_rows = RowListModel(("key", "label", "rowValue", "unit", "note"), self)
 
     # -- actions -----------------------------------------------------------
 
     def _evaluate(self) -> None:
         if self._example is None:
+            self._motor_rows.set_rows(service.motor_rows(self._concept, None))
+            self.resultChanged.emit()
             return
-        self._vehicle, self._solution = service.evaluate(self._example, self._edits, self._mach)
+        self._concept_motor, self._concept_message = service.build_concept_motor(
+            self._example, self._concept, self._basis)
+        cm = self._concept_motor
+        self._vehicle, self._solution = service.evaluate(
+            self._example, self._edits, self._mach, None if cm is None else cm.motor)
         self.evaluations += 1
         refused = self._solution.status is Status.NO_SOLUTION
         self._message = self._solution.diagnostics[0].message if refused else ""
@@ -90,12 +105,17 @@ class VehicleStabilityController(QObject):
                                  "key": row["key"], "label": row["label"], "unit": row["unit"],
                                  "fieldText": row["text"], "step": row["step"]})
         self._parameters.set_rows(rows)
-        self._diagnostics.set_rows([] if self._solution is None
-                                   else service.diagnostics(self._solution))
+        self._diagnostics.set_rows(
+            ([] if self._solution is None else service.diagnostics(self._solution))
+            + service.concept_diagnostics(self._vehicle, self._concept_motor))
+        self._motor_rows.set_rows(service.motor_rows(self._concept, self._concept_motor))
         self._summary.set_rows([] if a is None else
                                [dict(r, rowValue=r["value"]) for r in service.summary_rows(a)])
         self._components.set_rows([] if a is None else service.component_rows(a))
-        self._equations.set_rows([] if a is None else service.equations(self._vehicle, a))
+        self._equations.set_rows(
+            ([] if a is None else service.equations(self._vehicle, a))
+            + ([] if a is None or self._concept_motor is None
+               else service.concept_equations(self._concept_motor)))
         self._validity.set_rows([] if a is None else service.validity(self._vehicle, a))
         self._drawing = {} if a is None else service.drawing(self._vehicle, a)
         self._cp_ticks.set_rows(self._drawing.get("components", []))
@@ -155,6 +175,87 @@ class VehicleStabilityController(QObject):
             self._evaluate()
         else:
             self.resultChanged.emit()
+
+    # -- AER-6d: the motor source ------------------------------------------------
+
+    @Slot(str, result=bool)
+    def loadConceptJson(self, text: str) -> bool:
+        """Read an engine concept record; the thrust basis starts unchosen (M3)."""
+        try:
+            concept = read_concept_json(text)
+        except ConceptMotorError as error:
+            self._concept_message = f"Not loaded — {error.code}: {error}"
+            self.resultChanged.emit()
+            return False
+        self._concept, self._basis = concept, None
+        self._evaluate()
+        return True
+
+    @Slot(result=bool)
+    def pasteConcept(self) -> bool:
+        clipboard = QGuiApplication.clipboard()
+        return False if clipboard is None else self.loadConceptJson(clipboard.text())
+
+    @Slot(str, result=bool)
+    def loadConceptFile(self, location: str) -> bool:
+        url = QUrl(str(location))
+        path = pathlib.Path(url.toLocalFile() if url.isLocalFile() else str(location))
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as error:
+            self._concept_message = f"Not loaded: {error}"
+            self.resultChanged.emit()
+            return False
+        return self.loadConceptJson(text)
+
+    @Slot(int)
+    def setThrustBasis(self, index: int) -> None:
+        if self._concept is None or not 0 <= index < len(service.THRUST_BASES):
+            return
+        key = service.THRUST_BASES[index][0]
+        basis = ThrustBasis(key) if key else None
+        if basis != self._basis:
+            self._basis = basis
+            self._evaluate()
+
+    @Slot()
+    def useExampleMotor(self) -> None:
+        if self._concept is None:
+            return
+        self._concept, self._basis, self._concept_message = None, None, ""
+        self._evaluate()
+
+    @Property(bool, notify=resultChanged)
+    def conceptLoaded(self) -> bool:
+        return self._concept is not None
+
+    @Property(bool, notify=resultChanged)
+    def conceptInUse(self) -> bool:
+        return self._concept_motor is not None
+
+    @Property("QVariantList", constant=True)
+    def thrustBases(self):
+        return [label for _, label in service.THRUST_BASES]
+
+    @Property(int, notify=resultChanged)
+    def thrustBasisIndex(self) -> int:
+        keys = [k for k, _ in service.THRUST_BASES]
+        return keys.index("" if self._basis is None else self._basis.value)
+
+    @Property(str, notify=resultChanged)
+    def motorSourceText(self) -> str:
+        if self._concept_motor is not None:
+            return self._concept_motor.motor.label
+        motor = None if self._vehicle is None else self._vehicle.motor
+        return "No motor" if motor is None else f"Example motor · {motor.label}"
+
+    @Property(str, notify=resultChanged)
+    def conceptMessage(self) -> str:
+        return self._concept_message
+
+    @Property(QObject, constant=True)
+    def motorModel(self):
+        return self._motor_rows
 
     @Slot()
     def resetEdits(self) -> None:
@@ -346,3 +447,7 @@ class VehicleStabilityController(QObject):
 
     def example(self) -> str | None:
         return self._example
+
+    def concept_motor(self):
+        """The engine-concept motor in use (AER-6d), or None."""
+        return self._concept_motor

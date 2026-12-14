@@ -486,6 +486,101 @@ Item {
                                 text: "Each edit evaluates at once. Lengthening the nose moves "
                                       + "everything behind it. Ballast is a point mass; empty means none."
                             }
+
+                            // AER-6d: the motor, from the example or an engine concept record.
+                            RFSectionLabel { text: "Motor" }
+                            Text {
+                                objectName: "vehicleMotorSource"
+                                Layout.fillWidth: true
+                                text: VehicleStability.motorSourceText
+                                color: Theme.text
+                                font.family: Typography.sans
+                                font.pixelSize: Typography.body
+                                elide: Text.ElideRight
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Metrics.spacing.s
+                                RFButton {
+                                    objectName: "vehicleConceptPaste"
+                                    text: "Paste engine concept"
+                                    variant: "quiet"
+                                    onClicked: VehicleStability.pasteConcept()
+                                }
+                                RFButton {
+                                    objectName: "vehicleConceptClear"
+                                    visible: VehicleStability.conceptLoaded
+                                    text: "Use the example's motor"
+                                    variant: "quiet"
+                                    onClicked: VehicleStability.useExampleMotor()
+                                }
+                                Item { Layout.fillWidth: true }
+                            }
+                            RFComboBox {
+                                objectName: "vehicleThrustBasis"
+                                visible: VehicleStability.conceptLoaded
+                                Layout.fillWidth: true
+                                label: "Thrust basis"
+                                model: VehicleStability.thrustBases
+                                currentIndex: VehicleStability.thrustBasisIndex
+                                onActivated: function (index) { VehicleStability.setThrustBasis(index) }
+                            }
+                            Note {
+                                objectName: "vehicleConceptMessage"
+                                color: VehicleStability.conceptMessage.indexOf("CONCEPT_") >= 0
+                                       || VehicleStability.conceptMessage.indexOf("Not loaded") === 0
+                                       ? Theme.warning : Theme.textMuted
+                                text: VehicleStability.conceptLoaded || VehicleStability.conceptMessage !== ""
+                                      ? VehicleStability.conceptMessage
+                                      : "Copy record on the Engine Concept page, then paste it here to fly "
+                                        + "that engine: constant thrust at its design point, its flow for its burn time."
+                            }
+                            Repeater {
+                                model: VehicleStability.motorModel
+                                delegate: Item {
+                                    id: mrow
+                                    required property string key
+                                    required property string label
+                                    required property string rowValue
+                                    required property string unit
+                                    required property string note
+                                    objectName: "vehicleMotor_" + key
+                                    Layout.fillWidth: true
+                                    implicitHeight: 22
+                                    HoverHandler { id: mHover }
+                                    RFTooltip { visible: mHover.hovered && mrow.note !== ""; text: mrow.note }
+                                    Text {
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width - 170
+                                        text: Notation.rich(mrow.label)
+                                        textFormat: Notation.textFormat(mrow.label)
+                                        color: Theme.textSecondary
+                                        font.family: Typography.sans
+                                        font.pixelSize: Typography.meta
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        objectName: "vehicleMotorValue_" + mrow.key
+                                        anchors.right: parent.right
+                                        anchors.rightMargin: 56
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: mrow.rowValue
+                                        color: Theme.text
+                                        font.family: Typography.mono
+                                        font.pixelSize: Typography.meta
+                                    }
+                                    Text {
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 50
+                                        text: mrow.unit
+                                        color: Theme.textMuted
+                                        font.family: Typography.sans
+                                        font.pixelSize: Typography.meta
+                                    }
+                                }
+                            }
                             Repeater {
                                 model: VehicleStability.parameterModel
                                 delegate: ColumnLayout {

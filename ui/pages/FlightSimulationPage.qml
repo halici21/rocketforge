@@ -277,12 +277,17 @@ Item {
                 currentIndex: FlightSimulation.profileIndex
                 onSelected: function (index) { FlightSimulation.setProfile(index) }
             }
-            Input { key: "nozzle_exit_mm"; label: "Nozzle exit  d_e"; unit: "mm"; step: 1; decimals: 1 }
-            Input { key: "thrust_reference_kpa"; label: "Curve ambient  p_ref"; unit: "kPa"; step: 1; decimals: 2 }
+            Input { key: "nozzle_exit_mm"; label: "Nozzle exit  d_e"; unit: "mm"; step: 1; decimals: 1
+                    enabled: !FlightSimulation.conceptInUse }
+            Input { key: "thrust_reference_kpa"; label: "Curve ambient  p_ref"; unit: "kPa"; step: 1; decimals: 2
+                    enabled: !FlightSimulation.conceptInUse }
             Input { key: "jet_damping"; label: "Thrust damping  C_da"; unit: "N·m·s"; step: 0.1; decimals: 3 }
             Note {
                 text: FlightSimulation.message !== "" ? FlightSimulation.message
                       : FlightSimulation.inputHint !== "" ? FlightSimulation.inputHint
+                      : FlightSimulation.conceptInUse
+                        ? "The motor is an engine concept: d_e and p_ref are the concept's nozzle exit and "
+                          + "design ambient, and thrust follows F + (p_ref − p_a) A_e with altitude."
                       : FlightSimulation.sourceIndex === 0
                         ? "The estimate ends at M 0.8 for a Haack, power or parabolic nose and before M 1 for "
                           + "any vehicle. State d_e and p_ref for the altitude gain of thrust; the table is in the Aero table tab."

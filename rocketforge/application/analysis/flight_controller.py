@@ -141,6 +141,11 @@ class FlightController(QObject):
         self.inputsChanged.emit()
         self.resultChanged.emit()
 
+    def _concept(self):
+        """The engine-concept motor Vehicle Stability flies (AER-6d), or None."""
+        get = getattr(self._source, "concept_motor", None)
+        return None if get is None else get()
+
     def _vehicle(self):
         vehicle = self._source.vehicle()
         return None if vehicle is None or self._source.analysis() is None else vehicle
@@ -164,6 +169,13 @@ class FlightController(QObject):
         def scaled(key, factor):
             return None if v[key] is None else v[key] * factor
 
+        concept = self._concept()
+        # AER-6d M5: with a concept motor the pressure term is the concept's.
+        exit_diameter = (scaled("nozzle_exit_mm", 1e-3) if concept is None
+                         else concept.exit_diameter)
+        reference = (scaled("thrust_reference_kpa", 1e3) if concept is None
+                     else concept.reference_pressure)
+
         six = self._model == "6dof"
         vehicle = self._source.vehicle()
         cant = math.radians(v["fin_cant_deg"] or 0.0)
@@ -178,8 +190,8 @@ class FlightController(QObject):
             rail_length=v["rail_length"], rail_elevation=math.radians(v["rail_elevation_deg"]),
             wind_speed=v["wind_speed"], turbulence_intensity=v["turbulence_pct"] / 100.0,
             seed=int(seed), roughness=scaled("roughness_um", 1e-6), fin_profile=self._profile,
-            table=table, nozzle_exit_diameter=scaled("nozzle_exit_mm", 1e-3),
-            thrust_reference_pressure=scaled("thrust_reference_kpa", 1e3),
+            table=table, nozzle_exit_diameter=exit_diameter,
+            thrust_reference_pressure=reference,
             jet_damping=v["jet_damping"],
             launch_azimuth=math.radians(v["launch_azimuth_deg"] or 0.0) if six else 0.0,
             wind_from=(math.radians(v["wind_from_deg"])
@@ -190,8 +202,11 @@ class FlightController(QObject):
         vehicle = self._vehicle()
         if vehicle is None:
             return None
+        concept = self._concept()
         return (vehicle_fingerprint(vehicle), self._model, self._aero, self._profile,
-                tuple(self._values[k] for k in FIELDS), self._table())
+                tuple(self._values[k] for k in FIELDS), self._table(),
+                None if concept is None
+                else (concept.carried.fingerprint, concept.basis.value))
 
     def _announce(self) -> None:
         self.inputsChanged.emit()
@@ -274,7 +289,16 @@ class FlightController(QObject):
 
     @Property("QVariantMap", notify=inputsChanged)
     def inputValues(self):
-        return {k: _text(v) for k, v in self._values.items()}
+        values = {k: _text(v) for k, v in self._values.items()}
+        concept = self._concept()
+        if concept is not None:
+            values["nozzle_exit_mm"] = _text(concept.exit_diameter * 1e3)
+            values["thrust_reference_kpa"] = _text(concept.reference_pressure / 1e3)
+        return values
+
+    @Property(bool, notify=inputsChanged)
+    def conceptInUse(self) -> bool:
+        return self._concept() is not None
 
     @Property(str, notify=inputsChanged)
     def tableText(self) -> str:
@@ -325,7 +349,8 @@ class FlightController(QObject):
         self._summary.set_rows(service.summary_rows(r))
         self._events.set_rows(service.event_rows(r))
         self._equations.set_rows(service.equations(r))
-        self._diagnostics.set_rows(service.diagnostics(r.solution))
+        self._diagnostics.set_rows(service.diagnostics(r.solution)
+                                   + service.concept_warnings(self._concept(), r.inputs))
         self._curves = service.curves(r)
         self._drag = service.drag_curve(r)
         self._trajectory = service.trajectory(r)

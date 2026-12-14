@@ -27,9 +27,12 @@ from rocketforge.engineering.vehicle.flight import (
     FREQUENCY_STEP,
     MAX_STEP,
 )
+from rocketforge.engineering.vehicle.fin_design import ATMOSPHERE_MODEL
 from rocketforge.engineering.vehicle.flight6 import simulate_flight_6dof
+from rocketforge.physics.atmosphere import standard_atmosphere
 
 __all__ = [
+    "concept_warnings",
     "CHART_POINTS",
     "FRAME_COUNT",
     "FlightResult",
@@ -415,6 +418,20 @@ def assumptions(six_dof: bool = False) -> list[dict]:
         {"text": "Wind constant with altitude, along the plane, plus pink-noise gusts.",
          "consequence": "Wind shear and a real wind profile are not modelled."},
     ]
+
+
+def concept_warnings(concept, inputs) -> list[dict]:
+    """AER-6d M5: an engine concept over-expanded at the launch site."""
+    if concept is None or concept.carried.exit_pressure is None:
+        return []
+    air = standard_atmosphere(ATMOSPHERE_MODEL, inputs.site_altitude)
+    if air.value is None or concept.carried.exit_pressure >= air.value.pressure:
+        return []
+    return [{"code": "CONCEPT_OVEREXPANDED", "tone": "warning",
+             "message": f"The concept's exit pressure ({concept.carried.exit_pressure / 1e3:.4g} kPa) "
+                        f"is below the launch-site pressure ({air.value.pressure / 1e3:.4g} kPa): "
+                        "the nozzle is over-expanded at launch. Flow separation is not modelled; "
+                        "the thrust there is the attached-flow value."}]
 
 
 def diagnostics(solution: Solution) -> list[dict]:

@@ -251,6 +251,38 @@ def _drive() -> dict:
     out["disp_scatter_points"] = len(disp.property("scatterPoints"))
     for theme in ("dark", "light"):
         window.setProperty("themeMode", theme); settle(0.3)
+
+    # 11. AER-6d: paste an engine concept record through the real button;
+    #     choosing the basis evaluates the vehicle once, and Flight and
+    #     Dispersion turn stale without computing
+    from PySide6.QtGui import QGuiApplication as _App
+    record = (PROJECT_ROOT / "tests" / "engine" / "data"
+              / "engine_concept_36kn_corrected.json").read_text(encoding="utf-8")
+    window.setProperty("currentPageIndex", index); settle(0.6)
+    flight_runs, disp_runs = flight.computations, disp.started
+    out["concept_stale_before"] = flight.property("resultStale")
+    evaluations = _evaluations(controller)
+    _App.clipboard().setText(record)
+    named("vehicleConceptPaste").clicked.emit(); settle(0.4)
+    out["concept_evaluations_paste"] = _evaluations(controller) - evaluations
+    out["concept_source_waiting"] = named("vehicleMotorSource").property("text")
+    out["concept_basis_visible"] = named("vehicleThrustBasis").property("visible")
+    out["concept_stale_after_paste"] = flight.property("resultStale")
+    vs.setThrustBasis(1); settle(0.4)
+    out["concept_stale_after_basis"] = flight.property("resultStale")
+    out["concept_evaluations_basis"] = _evaluations(controller) - evaluations
+    out["concept_source"] = named("vehicleMotorSource").property("text")
+    out["concept_thrust_text"] = named("vehicleMotorValue_thrust").property("text")
+    for theme in ("dark", "light"):
+        window.setProperty("themeMode", theme); settle(0.3)
+    window.setProperty("currentPageIndex", nav.indexOfKey("flightsimulation")); settle(0.6)
+    out["concept_flight_status"] = named("flightStatus").property("text")
+    out["concept_flight_exit_enabled"] = named("flight_nozzle_exit_mm").property("enabled")
+    out["concept_flight_exit_text"] = named("flight_nozzle_exit_mm").property("text")
+    window.setProperty("currentPageIndex", nav.indexOfKey("flightdispersion")); settle(0.6)
+    out["concept_flight_runs"] = flight.computations - flight_runs
+    out["concept_disp_runs"] = disp.started - disp_runs
+    out["concept_evaluations_total"] = _evaluations(controller) - evaluations
     out["warnings"] = warnings
     return out
 
@@ -384,6 +416,25 @@ def test_six_dof_flight_shows_the_ground_track_and_the_roll(run):
     assert run["flight6_track_moved"]
     assert "β" in run["flight6_frame_label"]
     assert run["flight6_computations_after_play"] == 2
+
+
+def test_a_pasted_engine_concept_flies_after_its_basis_is_chosen(run):
+    # The flight goes stale on the basis, not on the paste: until a basis is
+    # chosen the example's motor is still the one flown.
+    assert run["concept_stale_before"] is False
+    assert run["concept_stale_after_paste"] is False
+    assert run["concept_stale_after_basis"] is True
+    assert run["concept_evaluations_paste"] == 1
+    assert run["concept_source_waiting"].startswith("Example motor")
+    assert run["concept_basis_visible"]
+    assert run["concept_evaluations_basis"] == 2
+    assert run["concept_source"].startswith("Engine concept ")
+    assert run["concept_thrust_text"] == "36"
+    assert run["concept_flight_status"].startswith("Stale")
+    assert run["concept_flight_exit_enabled"] is False
+    assert run["concept_flight_exit_text"] == "216.419"
+    assert run["concept_flight_runs"] == 0 and run["concept_disp_runs"] == 0
+    assert run["concept_evaluations_total"] == 2
 
 
 def test_no_warning_and_no_accumulating_pages(run):
