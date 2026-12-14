@@ -46,7 +46,8 @@ def _drive() -> dict:
     probe = QQmlComponent(engine)
     probe.setData(b'import QtQuick\nimport RocketForge 1.0\nimport "data" as D\n'
                   b'QtObject { property var nav: D.Navigation; property var vs: VehicleStability; '
-                  b'property var fd: FinDesign; property var cs: ControlSurface }',
+                  b'property var fd: FinDesign; property var cs: ControlSurface; '
+                  b'property var pc: PitchControl }',
                   QUrl.fromLocalFile(str(app_main.UI_DIR / "_vehicle_stability_runtime.qml")))
     holder = probe.create()
     nav, vs = holder.property("nav"), holder.property("vs")
@@ -151,6 +152,27 @@ def _drive() -> dict:
     control.setFrame(40); settle(0.5)
     out["ctl_frame_label"] = named("ctlFrameLabel").property("text")
     out["ctl_computations_after_play"] = control.computations
+
+    # 7. Pitch Control: browsing and playing compute nothing; Compute is one action
+    pitch = holder.property("pc")
+    window.setProperty("currentPageIndex", nav.indexOfKey("pitchcontrol")); settle(0.8)
+    out["pitch_nav_index"] = nav.indexOfKey("pitchcontrol")
+    out["pitch_computations_browsing"] = pitch.computations
+    out["pitch_status_before"] = named("pitchStatus").property("text")
+    named("pitchCompute").clicked.emit(); settle(1.5)
+    out["pitch_computations_after_compute"] = pitch.computations
+    out["pitch_status_after"] = named("pitchStatus").property("text")
+    out["pitch_m_delta"] = named("pitchValue_m_delta").property("text")
+    out["pitch_poles"] = sum(1 for i in items() if i.objectName() == "pitchPole")
+    pitch.setFrame(120); settle(0.5)
+    out["pitch_frame_label"] = named("pitchFrameLabel").property("text")
+    out["pitch_theta_mid"] = pitch.property("frameTheta")
+    pitch.setRun(4); pitch.setFrame(60); settle(0.5)
+    out["pitch_gust_label"] = named("pitchFrameLabel").property("text")
+    out["pitch_computations_after_play"] = pitch.computations
+    control.setInput("bandwidth", "12"); settle(0.3)
+    out["pitch_status_after_upstream_edit"] = named("pitchStatus").property("text")
+    out["pitch_computations_after_upstream_edit"] = pitch.computations
     out["warnings"] = warnings
     return out
 
@@ -225,6 +247,23 @@ def test_control_page_computes_only_on_compute(run):
     assert float(run["ctl_cn_delta"]) > 0
     assert run["ctl_frame_label"].startswith("t = ")
     assert run["ctl_computations_after_play"] == 1
+
+
+def test_pitch_page_computes_only_on_compute(run):
+    assert run["pitch_nav_index"] == run["family"][0][3]
+    assert run["pitch_computations_browsing"] == 0
+    assert run["pitch_status_before"] == "Not computed"
+    assert run["pitch_computations_after_compute"] == 1
+    assert run["pitch_status_after"].startswith("Computed")
+    assert float(run["pitch_m_delta"]) != 0.0
+    assert run["pitch_poles"] >= 3 + 5 + 4
+    assert run["pitch_frame_label"].startswith("Step · PID · t ")
+    assert run["pitch_theta_mid"] > 0.0
+    assert run["pitch_gust_label"].startswith("Gust · PID · t ")
+    assert run["pitch_computations_after_play"] == 1
+    # editing the actuator upstream makes this result stale, and computes nothing
+    assert run["pitch_status_after_upstream_edit"] == "Stale — compute again"
+    assert run["pitch_computations_after_upstream_edit"] == 1
 
 
 def test_no_warning_and_no_accumulating_pages(run):

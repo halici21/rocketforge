@@ -185,3 +185,22 @@ def test_record_refuses_wrong_schema():
     del payload["nose"]
     with pytest.raises(VehicleFormatError):
         vehicle_from_dict(payload)
+
+
+def test_fin_set_own_pitch_inertia_by_hand():
+    # Rectangle c x s on the axis (r = 0), no sweep: per fin the axial part is
+    # s c^3/12 and the radial part c s^3/3; four fins give N*axial + (N/2)*radial.
+    from rocketforge.engineering.vehicle.mass import fin_set_pitch_inertia
+    fins = FinSet("Fins", 4, 0.1, 0.1, 0.05, 0.0, 0.0, 0.002, 1000.0)
+    sigma = 0.002 * 1000.0
+    expected = sigma * (4 * 0.05 * 0.1 ** 3 / 12 + 2 * 0.1 * 0.05 ** 3 / 3)
+    assert fin_set_pitch_inertia(fins, 0.0) == pytest.approx(expected, rel=1e-9)
+    # negative control: a body radius moves the plates outward and adds inertia
+    assert fin_set_pitch_inertia(fins, 0.03) > fin_set_pitch_inertia(fins, 0.0)
+
+
+def test_fins_with_mass_no_longer_leave_the_inertia_incomplete():
+    fins = FinSet("Fins", 4, 0.1, 0.05, 0.06, 0.05, 0.88, 0.003, 1000.0)
+    props = mass_properties(simple(fin_sets=(fins,)), 0.0)
+    assert props.lacking_inertia == ()
+    assert props.pitch_inertia is not None

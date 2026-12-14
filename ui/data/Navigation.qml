@@ -151,7 +151,12 @@ QtObject {
         // trim over the burn, hinge moment, actuator check. Computes on Compute.
         { key: "controlsurface", label: "Control Surfaces", page: "ControlSurfacePage.qml",
           computed: true, solverNote: "RocketForge control · NACA Report 1307, OpenRocket Eqs. 3.34–3.36",
-          computedNote: "Subsonic all-moving panels and TVC; canard–tail interference not modelled" }
+          computedNote: "Subsonic all-moving panels and TVC; canard–tail interference not modelled" },
+        // Pitch Control (AER-5): linear pitch-plane dynamics, PID and LQR with
+        // the stated actuator, step and gust responses. Computes on Compute.
+        { key: "pitchcontrol", label: "Pitch Control", page: "PitchControlPage.qml",
+          computed: true, solverNote: "RocketForge pitch dynamics · Box, Bishop & Hunt 2011; LQR (NumPy)",
+          computedNote: "Linear pitch plane, frozen q, rigid body; PID and LQR with actuator limits" }
     ]
 
     // ---- Analysis Experience R2: progressive-disclosure families --------
@@ -214,7 +219,7 @@ QtObject {
             // in later AER phases, control (VEHICLE_AERO_CONTROL_SCOPE.md).
             key: "vehicle", label: "Vehicle", short: "VEH", icon: "rocket",
             hasStatus: false,
-            groups: [ { label: "", items: keys(["vehiclestability", "findesign", "controlsurface"]) } ]
+            groups: [ { label: "", items: keys(["vehiclestability", "findesign", "controlsurface", "pitchcontrol"]) } ]
         },
         {
             key: "reference", label: "Reference", short: "REF", icon: "reference",

@@ -154,10 +154,20 @@ def test_actuator_check_by_hand():
     props = mass_properties(vehicle, 0.0)
     q = flight_state(FlightCondition(*c["condition"])).value.dynamic_pressure
     f_n = math.sqrt(q * a.reference_area * a.cn_alpha * (a.x_cp - props.x_cg)
-                    / props.pitch_inertia_known) / (2.0 * math.pi)
+                    / props.pitch_inertia) / (2.0 * math.pi)
     assert r.actuator.airframe_frequency == pytest.approx(f_n)
-    assert r.actuator.frequency_is_upper_bound      # the fins' own inertia is lacking
+    assert not r.actuator.frequency_is_upper_bound  # every contributor has an inertia
     assert r.actuator.bandwidth_ratio == pytest.approx(c["bandwidth"] / f_n)
+
+
+def test_lacking_inertia_makes_the_frequency_an_upper_bound():
+    from rocketforge.engineering.vehicle import MassItem
+    vehicle = small_example()
+    vehicle = dataclasses.replace(vehicle, mass_items=vehicle.mass_items + (
+        MassItem("Unknown payload", 0.05, 0.3, None),))
+    r = _run("small", vehicle=vehicle).value
+    assert r.actuator.frequency_is_upper_bound
+    assert r.actuator.lacking_inertia == ("Unknown payload",)
 
 
 def test_unstated_actuator_is_unresolved_and_short_torque_warns():

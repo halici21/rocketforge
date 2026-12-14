@@ -52,6 +52,9 @@ from rocketforge.application.analysis.fin_design_controller import FinDesignCont
 from rocketforge.application.analysis.control_surface_controller import (
     ControlSurfaceController,
 )
+from rocketforge.application.analysis.pitch_control_controller import (
+    PitchControlController,
+)
 from rocketforge.application.analysis.performance_controller import (
     RocketPerformanceController,
 )
@@ -475,6 +478,12 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     control_surface = ControlSurfaceController(vehicle_stability, parent)
     qmlRegisterSingletonInstance(ControlSurfaceController, QML_URI, 1, 0, "ControlSurface",
                                  control_surface)
+
+    # Pitch Control (AER-5): the linear pitch-plane model, PID and LQR with
+    # the actuator Control Surfaces states; computes only from its Compute action.
+    pitch_control = PitchControlController(vehicle_stability, control_surface, parent)
+    qmlRegisterSingletonInstance(PitchControlController, QML_URI, 1, 0, "PitchControl",
+                                 pitch_control)
 
     # Interactive views. Viewport3D says whether Qt Quick 3D is installed (the
     # optional requirements-3d.txt profile); the QML host adds the second

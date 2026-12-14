@@ -1,4 +1,5 @@
-"""The vehicle around the engine (AER-1..AER-3): geometry, mass, stability, fins.
+"""The vehicle around the engine (AER-1..AER-5): geometry, mass, stability, fins,
+control surfaces and pitch control.
 
 Pure, Qt-free, SI. Positions are measured aft from the nose tip.
 """
@@ -33,6 +34,17 @@ from .fin_design import (
     flutter_versus_span,
     margin_versus_span,
     size_span,
+)
+from .pitch_control import (
+    LqrWeights,
+    PidGains,
+    PitchAnalysis,
+    PitchModel,
+    PoleFrame,
+    Response,
+    analyse_pitch,
+    bryson_weights,
+    pitch_model,
 )
 from .geometry import (
     BodyTube,
@@ -111,7 +123,16 @@ __all__ = [
     "Transition",
     "Vehicle",
     "VehicleAnalysis",
+    "analyse_pitch",
     "analyse_vehicle",
+    "bryson_weights",
+    "pitch_model",
+    "LqrWeights",
+    "PidGains",
+    "PitchAnalysis",
+    "PitchModel",
+    "PoleFrame",
+    "Response",
     "body_outline",
     "body_radius_at",
     "burn_time",

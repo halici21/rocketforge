@@ -38,6 +38,7 @@ __all__ = [
     "EXAMPLE_VEHICLES",
     "EXAMPLE_CONTROL",
     "EXAMPLE_FLIGHT_CONDITIONS",
+    "EXAMPLE_PITCH",
     "small_example",
     "large_example",
 ]
@@ -233,4 +234,21 @@ EXAMPLE_CONTROL = {
               "hinge_m": 0.095, "max_deflection": math.radians(20.0),
               "torque": 30.0, "rate": math.radians(60.0), "bandwidth": 10.0,
               "gimbal_deflection": math.radians(6.0)},
+}
+
+#: Illustrative pitch-control inputs for the AER-5 page, by example key, on top
+#: of EXAMPLE_CONTROL: the effector, the burn instant (s), the PID gains
+#: (Kp rad/rad, Ki 1/s, Kd s), the LQR acceptable maxima by Bryson's rule
+#: (attitude error rad, angle of attack rad or None, pitch rate rad/s or None,
+#: command rad), the attitude step (rad) and the gust (m/s). The gains were
+#: chosen by a coarse search for a settled step with under 10 % overshoot; the
+#: small vehicle's PID loop keeps a lightly damped mode near its 8 Hz actuator,
+#: which the page shows rather than hides.
+EXAMPLE_PITCH = {
+    "small": {"effector": "fins", "time": 0.5, "pid": (1.0, 0.5, 0.03),
+              "lqr_max": (math.radians(2.0), None, math.radians(50.0), math.radians(10.0)),
+              "step": math.radians(5.0), "gust": 5.0},
+    "large": {"effector": "tvc", "time": 20.0, "pid": (2.0, 1.0, 0.5),
+              "lqr_max": (math.radians(1.0), None, math.radians(5.0), math.radians(6.0)),
+              "step": math.radians(2.0), "gust": 10.0},
 }

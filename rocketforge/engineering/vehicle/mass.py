@@ -9,7 +9,8 @@ aboard::
     I_pitch = sum [I_i + m_i (x_i - x_CG)^2]          (parallel-axis theorem)
 
 The pitch inertia is complete only when every contributor states its own
-inertia ``I_i``. Otherwise the point-mass part is the **minimum known**
+inertia ``I_i``; a fin set's own inertia is formed from its plate geometry
+when its root sits on a tube (AER-5). Otherwise the point-mass part is the **minimum known**
 inertia, and the contributors without one are listed: unresolved is never
 zero.
 
@@ -26,13 +27,15 @@ from dataclasses import dataclass
 
 from rocketforge.physics.aerodynamics import trapezoidal_fin_centroid
 
-from .geometry import FinSet, Motor, Vehicle
+from .geometry import FinSet, Motor, Vehicle, fin_root_section
 
 __all__ = [
     "STANDARD_GRAVITY",
     "MassContributor",
     "MassProperties",
     "contributors",
+    "fin_set_mass",
+    "fin_set_pitch_inertia",
     "mass_properties",
     "impulse_at",
     "thrust_at",
@@ -65,14 +68,53 @@ class MassProperties:
     propellant_mass: float
 
 
-def fin_set_mass(fins: FinSet) -> MassContributor | None:
-    """``N A_fin t rho`` at the planform centroid; None without both inputs."""
+FIN_INERTIA_INTERVALS = 200
+
+
+def fin_set_pitch_inertia(fins: FinSet, body_radius: float) -> float:
+    """Own pitch inertia of a fin set about the lateral axis through its centroid.
+
+    Each fin is a flat plate of areal density ``t rho``. A point of a fin at
+    roll angle ``phi`` and radius ``rho`` from the body axis lies ``rho cos(phi)``
+    from the pitch plane's lateral axis, and for ``N >= 3`` evenly spaced fins
+    ``sum cos^2(phi_i) = N/2``, so::
+
+        I_own = t rho_m [ N * integral (x - x_c)^2 dA + (N/2) * integral rho^2 dA ]
+
+    integrated over one planform by Simpson's rule in the span direction.
+    """
+    sigma = fins.thickness * fins.material_density
+    x_c = fins.root_leading_edge + trapezoidal_fin_centroid(fins.root_chord, fins.tip_chord,
+                                                            fins.sweep_distance)
+    n = FIN_INERTIA_INTERVALS
+    h = fins.span / n
+    axial = radial = 0.0
+    for i in range(n + 1):
+        y = i * h
+        w = 1.0 if i in (0, n) else (4.0 if i % 2 else 2.0)
+        chord = fins.root_chord + (fins.tip_chord - fins.root_chord) * y / fins.span
+        x_le = fins.root_leading_edge + fins.sweep_distance * y / fins.span
+        a, b = x_le - x_c, x_le + chord - x_c
+        axial += w * (b ** 3 - a ** 3) / 3.0
+        radial += w * chord * (body_radius + y) ** 2
+    axial *= h / 3.0
+    radial *= h / 3.0
+    return sigma * (fins.count * axial + fins.count / 2.0 * radial)
+
+
+def fin_set_mass(fins: FinSet, body_radius: float | None = None) -> MassContributor | None:
+    """``N A_fin t rho`` at the planform centroid; None without both inputs.
+
+    With the body radius at the root the set's own pitch inertia is formed
+    (:func:`fin_set_pitch_inertia`); without it the inertia stays unstated.
+    """
     if not fins.has_mass:
         return None
     mass = fins.count * fins.fin_area * fins.thickness * fins.material_density
     x = fins.root_leading_edge + trapezoidal_fin_centroid(fins.root_chord, fins.tip_chord,
                                                           fins.sweep_distance)
-    return MassContributor(f"{fins.label} (fins' own mass)", mass, x, None, "fins")
+    inertia = None if body_radius is None else fin_set_pitch_inertia(fins, body_radius)
+    return MassContributor(f"{fins.label} (fins' own mass)", mass, x, inertia, "fins")
 
 
 def thrust_at(motor: Motor, t: float) -> float:
@@ -111,7 +153,8 @@ def contributors(vehicle: Vehicle, t: float = 0.0) -> list[MassContributor]:
     out = [MassContributor(i.label, i.mass, i.x_cg, i.pitch_inertia, "item")
            for i in vehicle.mass_items]
     for fins in vehicle.fin_sets:
-        contribution = fin_set_mass(fins)
+        root = fin_root_section(vehicle, fins)
+        contribution = fin_set_mass(fins, None if root is None else root.diameter_fore / 2.0)
         if contribution is not None:
             out.append(contribution)
     motor = vehicle.motor
