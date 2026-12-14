@@ -161,7 +161,12 @@ QtObject {
         // build-up, wind and turbulence. Computes on Compute.
         { key: "flightsimulation", label: "Flight Simulation", page: "FlightSimulationPage.qml",
           computed: true, solverNote: "RocketForge 3-DOF and 6-DOF flight · OpenRocket techdoc 13.05 drag, turbulence and roll; RK4",
-          computedNote: "Pitch plane or six degrees of freedom, pad to apogee; linear normal force; stops where the aerodynamic source ends" }
+          computedNote: "Pitch plane or six degrees of freedom, pad to apogee; linear normal force; stops where the aerodynamic source ends" },
+        // Flight Dispersion (AER-6c): the nominal flight flown again with
+        // stated input spreads. Runs on Run, one flight per event-loop turn.
+        { key: "flightdispersion", label: "Flight Dispersion", page: "FlightDispersionPage.qml",
+          computed: true, solverNote: "RocketForge Monte Carlo · SplitMix64 + Box–Muller draws over the Flight Simulation model",
+          computedNote: "Independent normal input spreads; statistics over the runs that reach apogee" }
     ]
 
     // ---- Analysis Experience R2: progressive-disclosure families --------
@@ -225,7 +230,7 @@ QtObject {
             key: "vehicle", label: "Vehicle", short: "VEH", icon: "rocket",
             hasStatus: false,
             groups: [ { label: "", items: keys(["vehiclestability", "findesign", "controlsurface", "pitchcontrol",
-                                                       "flightsimulation"]) } ]
+                                                       "flightsimulation", "flightdispersion"]) } ]
         },
         {
             key: "reference", label: "Reference", short: "REF", icon: "reference",

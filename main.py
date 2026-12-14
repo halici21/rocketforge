@@ -55,6 +55,7 @@ from rocketforge.application.analysis.control_surface_controller import (
 from rocketforge.application.analysis.pitch_control_controller import (
     PitchControlController,
 )
+from rocketforge.application.analysis.dispersion_controller import FlightDispersionController
 from rocketforge.application.analysis.flight_controller import FlightController
 from rocketforge.application.analysis.performance_controller import (
     RocketPerformanceController,
@@ -490,6 +491,9 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     # vehicle; computes only from its Compute action.
     flight = FlightController(vehicle_stability, parent)
     qmlRegisterSingletonInstance(FlightController, QML_URI, 1, 0, "FlightSimulation", flight)
+    dispersion = FlightDispersionController(flight, parent)
+    qmlRegisterSingletonInstance(FlightDispersionController, QML_URI, 1, 0, "FlightDispersion",
+                                 dispersion)
 
     # Interactive views. Viewport3D says whether Qt Quick 3D is installed (the
     # optional requirements-3d.txt profile); the QML host adds the second

@@ -10,6 +10,7 @@ The flight player reads stored frames and computes nothing.
 from __future__ import annotations
 
 import math
+import time
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
@@ -107,6 +108,8 @@ class FlightController(QObject):
         self._trajectory: dict = {}
         self._drawing: dict = {}
         self._message = ""
+        self._seconds = 0.0
+        self._vehicle_flown = None
         self.computations = 0
         self._summary = RowListModel(ROW_ROLES, self)
         self._events = RowListModel(ROW_ROLES, self)
@@ -311,8 +314,11 @@ class FlightController(QObject):
             self.resultChanged.emit()
             return
         vehicle = self._vehicle()
+        started = time.perf_counter()
         r = service.compute(vehicle, self._inputs(), self._question(),
                             six_dof=self._model == "6dof")
+        self._seconds = time.perf_counter() - started
+        self._vehicle_flown = vehicle
         self.computations += 1
         self._result = r
         self._message = ""
@@ -335,6 +341,15 @@ class FlightController(QObject):
 
     def result(self):
         return self._result
+
+    def nominal_case(self):
+        """The fresh flight that reached apogee, for Flight Dispersion; else None."""
+        f = self._flight()
+        if f is None or not f.completed or self.resultStale:
+            return None
+        r = self._result
+        return service.NominalCase(self._vehicle_flown, r.inputs, f.six_dof, f, r.question,
+                                   self._seconds)
 
     def _flight(self):
         return None if self._result is None else self._result.solution.value

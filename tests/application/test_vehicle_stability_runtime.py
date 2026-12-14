@@ -47,7 +47,7 @@ def _drive() -> dict:
     probe.setData(b'import QtQuick\nimport RocketForge 1.0\nimport "data" as D\n'
                   b'QtObject { property var nav: D.Navigation; property var vs: VehicleStability; '
                   b'property var fd: FinDesign; property var cs: ControlSurface; '
-                  b'property var pc: PitchControl; property var fs: FlightSimulation }',
+                  b'property var pc: PitchControl; property var fs: FlightSimulation; property var fdisp: FlightDispersion }',
                   QUrl.fromLocalFile(str(app_main.UI_DIR / "_vehicle_stability_runtime.qml")))
     holder = probe.create()
     nav, vs = holder.property("nav"), holder.property("vs")
@@ -228,6 +228,29 @@ def _drive() -> dict:
     out["flight6_computations_after_play"] = flight.computations
     for theme in ("dark", "light"):
         window.setProperty("themeMode", theme); settle(0.3)
+
+    # 10. Flight Dispersion: browsing runs nothing; Run flies one flight per
+    #     turn and the views fill in; the 6-DOF nominal of step 9 is flown
+    disp = holder.property("fdisp")
+    window.setProperty("currentPageIndex", nav.indexOfKey("flightdispersion")); settle(0.8)
+    out["disp_nav_index"] = nav.indexOfKey("flightdispersion")
+    out["disp_started_browsing"] = disp.started
+    out["disp_status_before"] = named("dispStatus").property("text")
+    out["disp_has_nominal"] = disp.property("hasNominal")
+    disp.setInput("runs", "3")
+    named("dispIllustrative").clicked.emit(); settle(0.2)
+    named("dispRun").clicked.emit()
+    end = time.perf_counter() + 60
+    while disp.property("busy") and time.perf_counter() < end:
+        settle(0.2)
+    settle(0.5)
+    out["disp_started"] = disp.started
+    out["disp_status_after"] = named("dispStatus").property("text")
+    out["disp_runs_done"] = disp.property("runsDone")
+    out["disp_apogee_values"] = named("dispSpreadValues_apogee").property("text")
+    out["disp_scatter_points"] = len(disp.property("scatterPoints"))
+    for theme in ("dark", "light"):
+        window.setProperty("themeMode", theme); settle(0.3)
     out["warnings"] = warnings
     return out
 
@@ -336,6 +359,18 @@ def test_flight_page_computes_only_on_compute(run):
     # choosing the stated table makes this result stale, and computes nothing
     assert run["flight_status_after_source"] == "Stale — compute again"
     assert run["flight_computations_after_source"] == 1
+
+
+def test_dispersion_page_runs_only_on_run(run):
+    assert run["disp_nav_index"] == run["family"][0][5]
+    assert run["disp_started_browsing"] == 0
+    assert run["disp_status_before"] == "Not run"
+    assert run["disp_has_nominal"]
+    assert run["disp_started"] == 1
+    assert run["disp_runs_done"] == 3
+    assert run["disp_status_after"].startswith("Run")
+    assert run["disp_apogee_values"].startswith("mean ")
+    assert run["disp_scatter_points"] == 3
 
 
 def test_six_dof_flight_shows_the_ground_track_and_the_roll(run):

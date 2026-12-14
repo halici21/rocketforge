@@ -107,6 +107,11 @@ class FlightInputs:
     wind_from: float | None = None     # rad, the azimuth the wind blows from; None: along x
     fin_cant: tuple[float, ...] = ()   # rad per fin set, positive rolls the body +p
     roll_inertia: float | None = None  # kg m^2 about the axis, stated
+    # AER-6c dispersion (neutral by default)
+    thrust_scale: float = 1.0          # the whole curve; burn time and propellant unchanged
+    drag_scale: float = 1.0            # C_D0
+    dry_mass_scale: float = 1.0        # every non-propellant part, at the same CG
+    dry_cg_shift: float = 0.0          # m, every non-propellant part moved aft
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,13 +227,17 @@ class _Mass:
     __slots__ = ("m_dry", "s_dry", "j_dry", "m_prop", "x_prop", "i_prop", "complete",
                  "motor", "impulse")
 
-    def __init__(self, vehicle: Vehicle):
+    def __init__(self, vehicle: Vehicle, scale: float = 1.0, shift: float = 0.0):
         parts = contributors(vehicle, 0.0)
         dry = [p for p in parts if p.kind != "propellant"]
         prop = [p for p in parts if p.kind == "propellant"]
-        self.m_dry = sum(p.mass for p in dry)
-        self.s_dry = sum(p.mass * p.x_cg for p in dry)
-        self.j_dry = sum(p.mass * p.x_cg ** 2 + (p.pitch_inertia or 0.0) for p in dry)
+        m = scale * sum(p.mass for p in dry)
+        s = scale * sum(p.mass * p.x_cg for p in dry)
+        j = scale * sum(p.mass * p.x_cg ** 2 + (p.pitch_inertia or 0.0) for p in dry)
+        # AER-6c H1: every dry part moved aft by `shift` keeps its own inertia.
+        self.m_dry = m
+        self.s_dry = s + m * shift
+        self.j_dry = j + 2.0 * shift * s + m * shift * shift
         self.complete = all(p.pitch_inertia is not None for p in parts)
         motor = vehicle.motor
         self.motor = motor
@@ -250,11 +259,12 @@ class _Mass:
 class _Aero:
     """C_D0, C_Na and the damping moments of area at (M, Re)."""
 
-    __slots__ = ("grid", "s0", "s1", "s2", "cd", "drag", "limit", "reference_area")
+    __slots__ = ("grid", "s0", "s1", "s2", "cd", "drag", "limit", "reference_area", "scale")
 
     def __init__(self, vehicle: Vehicle, inputs: FlightInputs, drag):
         self.reference_area = vehicle.reference_area
         self.drag = drag
+        self.scale = inputs.drag_scale
         if inputs.aero_source == AERO_ESTIMATE:
             self.grid = _MACH_GRID
             s0, s1, s2 = [], [], []
@@ -285,8 +295,8 @@ class _Aero:
             breakdown = self.drag.coefficient(mach, reynolds, thrusting)
             if breakdown is None:
                 raise _OutOfDomain("aerodynamics")
-            return breakdown.total, s0, s1, s2, breakdown
-        return _interp(self.grid, self.cd, mach), s0, s1, s2, None
+            return self.scale * breakdown.total, s0, s1, s2, breakdown
+        return self.scale * _interp(self.grid, self.cd, mach), s0, s1, s2, None
 
 
 class _Model:
@@ -295,8 +305,9 @@ class _Model:
     six_dof = False
 
     def __init__(self, vehicle: Vehicle, inputs: FlightInputs, drag):
-        self.mass = _Mass(vehicle)
+        self.mass = _Mass(vehicle, inputs.dry_mass_scale, inputs.dry_cg_shift)
         self.aero = _Aero(vehicle, inputs, drag)
+        self.thrust_scale = inputs.thrust_scale
         self.motor = vehicle.motor
         self.burn = burn_time(vehicle.motor)
         self.area = vehicle.reference_area
@@ -322,7 +333,7 @@ class _Model:
         """
         if after and t >= self.burn:
             return 0.0
-        f = thrust_at(self.motor, t)
+        f = self.thrust_scale * thrust_at(self.motor, t)
         if f > 0.0 and self.pressure_term is not None:
             p_ref, area = self.pressure_term
             f += (p_ref - pressure) * area
@@ -450,6 +461,12 @@ def _check(vehicle: Vehicle, inputs: FlightInputs, six_dof: bool = False) -> lis
         bad.append("a curve reference pressure above zero, when stated")
     if inputs.aero_source not in AERO_SOURCES:
         bad.append("an aerodynamic source: estimate or table")
+    for name in ("thrust_scale", "drag_scale", "dry_mass_scale"):
+        value = getattr(inputs, name)
+        if not (_finite(value) and value > 0.0):
+            bad.append(f"a {name.replace('_', ' ')} above zero")
+    if not _finite(inputs.dry_cg_shift):
+        bad.append("a finite dry CG shift")
     if not six_dof and (inputs.wind_from is not None or any(inputs.fin_cant)):
         bad.append("no wind direction and no fin cant: the pitch-plane model takes the wind "
                    "along the launch plane and no roll (use the 6-DOF model)")

@@ -43,6 +43,7 @@ __all__ = [
     "event_rows",
     "frames",
     "ground_track",
+    "NominalCase",
     "roughness_presets",
     "summary_rows",
     "trajectory",
@@ -60,6 +61,18 @@ class FlightResult:
     question: tuple
     inputs: FlightInputs
     solution: Solution[Flight]
+
+
+@dataclass(frozen=True, slots=True)
+class NominalCase:
+    """What Flight Dispersion (AER-6c) flies: the computed, fresh nominal flight."""
+
+    vehicle: Vehicle
+    inputs: FlightInputs
+    six_dof: bool
+    flight: Flight
+    question: tuple
+    seconds: float                     # its compute time, for the run-time estimate
 
 
 def compute(vehicle: Vehicle, inputs: FlightInputs, question: tuple,
