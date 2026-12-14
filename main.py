@@ -90,6 +90,9 @@ from rocketforge.application.analysis.tank_pressurization_controller import (
 from rocketforge.application.analysis.feed_network_controller import (
     FeedNetworkController,
 )
+from rocketforge.application.analysis.engine_concept_controller import (
+    EngineConceptController,
+)
 from rocketforge.application.analysis.fluid_property_controller import (
     FluidPropertyController,
 )
@@ -462,6 +465,14 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     feed_network = FeedNetworkController(tank_pressurization, injector, parent)
     qmlRegisterSingletonInstance(FeedNetworkController, QML_URI, 1, 0,
                                  "FeedNetwork", feed_network)
+
+    # Engine concept (LIQ-7). It reads the trade, sizing, geometry, injector
+    # and, when consistent, the feed network, and records only from its
+    # Record concept action; it adds no physics.
+    engine_concept = EngineConceptController(propellant_trade, chamber_sizing, chamber_geometry,
+                                             injector, feed_network, parent)
+    qmlRegisterSingletonInstance(EngineConceptController, QML_URI, 1, 0,
+                                 "EngineConcept", engine_concept)
 
     # Vehicle Stability (AER-1/AER-2): Barrowman CP, CG over the burn and the
     # static margin of a stated vehicle. Closed-form algebra; it evaluates on

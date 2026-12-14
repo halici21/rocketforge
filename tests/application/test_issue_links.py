@@ -27,6 +27,7 @@ SERVICES = PROJECT_ROOT / "rocketforge" / "application" / "analysis"
 #: With nothing solved, the page each chain page is blocked on.
 UPSTREAM = {"propellanttrade": "requirement", "chambersizing": "propellanttrade",
             "chambergeometry": "chambersizing", "injector": "chambersizing",
+            "engineconcept": "chambersizing",
             "propellantinventory": "chambersizing", "tankgeometry": "propellantinventory",
             "propellantmanagement": "propellantinventory", "tankpressurization": "propellantmanagement",
             "feednetwork": "tankpressurization"}
@@ -37,6 +38,7 @@ CHAIN = tuple(UPSTREAM)
 STUDY = {"requirement": ("engine requirement",),
          "propellanttrade": ("propellant trade", "the trade", "selected candidate"),
          "chambersizing": ("thrust-chamber sizing", "the sizing"),
+         "chambergeometry": ("chamber geometry",),
          "injector": ("injector study",),
          "propellantinventory": ("propellant inventory",),
          "tankgeometry": ("tank geometry", "the tanks"),
@@ -52,6 +54,8 @@ REVIEWED = {
     "SELECTION_INCOMPLETE": "propellanttrade",
     "NO_SIZING": "chambersizing", "SIZING_STALE": "chambersizing", "SIZING_REFUSED": "chambersizing",
     "SIZING_INCOMPLETE": "chambersizing", "REQUIREMENT_MISMATCH": "chambersizing",
+    "NO_GEOMETRY": "chambergeometry", "GEOMETRY_STALE": "chambergeometry",
+    "GEOMETRY_REFUSED": "chambergeometry", "GEOMETRY_MISMATCH": "chambergeometry",
     "NO_INJECTOR": "injector", "INJECTOR_STALE": "injector", "INJECTOR_REFUSED": "injector",
     "INJECTOR_MISMATCH": "injector",
     "NO_INVENTORY": "propellantinventory", "INVENTORY_INCOMPLETE": "propellantinventory",

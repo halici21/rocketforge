@@ -1,0 +1,458 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import RocketForge 1.0
+import "../theme"
+import "../components"
+
+/*
+ * Engine Concept - the Liquid Engine chain recorded as one engine at its
+ * design point (LIQ-7).
+ *
+ * Nothing is recorded until Record concept is pressed. Opening the page,
+ * editing an input, expanding the database context and changes upstream only
+ * re-read the controller. Every number, unit, state and reason comes from the
+ * EngineConcept controller; this file lays them out and computes nothing.
+ *
+ *   - Each row is Computed, Stated, Unresolved or Not applicable, with its
+ *     source gate. An Unresolved row says why and is never shown as zero.
+ *   - Only the engine mass with its basis and the two correction factors are
+ *     stated here; every other value is an upstream record's.
+ *   - The database context lists recorded engines with the same pair and
+ *     cycle. It is context, not a check: it gives the concept no value.
+ */
+Item {
+    id: page
+
+    // Bubbled by WorkspaceHost: an issue's link opens its upstream page.
+    signal workspaceRequested(int index)
+
+    component Note: Text {
+        Layout.fillWidth: true
+        visible: text !== ""
+        color: Theme.textMuted
+        font.family: Typography.sans
+        font.pixelSize: Typography.meta
+        wrapMode: Text.WordWrap
+    }
+
+    component Cell: Text {
+        color: Theme.text
+        font.family: Typography.mono
+        font.pixelSize: Typography.meta
+        elide: Text.ElideRight
+        verticalAlignment: Text.AlignVCenter
+    }
+
+    // The value columns are wide enough for a per-branch pair; the rest share
+    // what is left.
+    readonly property int valueWidth: 120
+    readonly property int unitWidth: 64
+    readonly property int stateWidth: 160
+    readonly property int sourceWidth: 52
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: Metrics.pagePadding
+        spacing: Metrics.spacing.l
+
+        RFPageHeader {
+            Layout.fillWidth: true
+            title: "Engine Concept"
+            subtitle: "The Liquid Engine chain recorded as one engine at its design point"
+
+            trailing: Component {
+                Row {
+                    spacing: Metrics.spacing.s
+                    RFStatusChip {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Record only · no new physics"
+                        showDot: false
+                    }
+                    RFStatusChip {
+                        objectName: "conceptStatus"
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: EngineConcept.statusLabel
+                        tone: EngineConcept.statusTone
+                    }
+                }
+            }
+        }
+
+        RFDesignChainStrip {
+            Layout.fillWidth: true
+            chain: "liquidengine"
+            currentKey: "engineconcept"
+            onOpenRequested: (index) => page.workspaceRequested(index)
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: Metrics.spacing.m
+
+            // ---- the record action and what it reads ------------------------
+            RFPanel {
+                Layout.preferredWidth: 380
+                Layout.fillHeight: true
+                title: "Record"
+
+                Flickable {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    contentWidth: width
+                    contentHeight: side.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: RFScrollBar {}
+
+                    ColumnLayout {
+                        id: side
+                        width: parent.width
+                        spacing: Metrics.spacing.s
+
+                        Note {
+                            text: "Every value comes from an upstream record. Only the engine "
+                                  + "mass with its basis and the two correction factors are "
+                                  + "stated here; none has a default."
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Metrics.spacing.m
+                            RFNumberField {
+                                objectName: "conceptMass"
+                                Layout.fillWidth: true
+                                label: "Engine mass"
+                                unit: "kg"
+                                step: 1
+                                text: EngineConcept.engineMassText
+                                onEdited: EngineConcept.setEngineMass(text)
+                            }
+                            RFComboBox {
+                                objectName: "conceptMassBasis"
+                                Layout.fillWidth: true
+                                label: "Mass basis"
+                                model: EngineConcept.massBasisOptions
+                                currentIndex: EngineConcept.massBasisIndex
+                                onActivated: function (index) { EngineConcept.setMassBasis(index) }
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Metrics.spacing.m
+                            RFNumberField {
+                                objectName: "conceptEtaCstar"
+                                Layout.fillWidth: true
+                                label: "η<sub>c*</sub> = c*<sub>real</sub> / c*<sub>ideal</sub>"
+                                step: 0.01
+                                text: EngineConcept.etaCstarText
+                                onEdited: EngineConcept.setEtaCstar(text)
+                            }
+                            RFNumberField {
+                                objectName: "conceptEtaCf"
+                                Layout.fillWidth: true
+                                label: "η<sub>CF</sub> = CF<sub>real</sub> / CF<sub>ideal</sub>"
+                                step: 0.01
+                                text: EngineConcept.etaCfText
+                                onEdited: EngineConcept.setEtaCf(text)
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Metrics.spacing.s
+                            RFButton {
+                                objectName: "conceptCopy"
+                                text: "Copy record"
+                                variant: "quiet"
+                                enabled: EngineConcept.hasResult
+                                onClicked: EngineConcept.copyRecord()
+                            }
+                            Item { Layout.fillWidth: true }
+                            RFButton {
+                                objectName: "conceptRecord"
+                                text: "Record concept"
+                                variant: "primary"
+                                enabled: EngineConcept.canRecord
+                                onClicked: EngineConcept.recordConcept()
+                            }
+                        }
+
+                        Repeater {
+                            id: issueList
+                            model: EngineConcept.issues
+                            delegate: RFIssueLine {
+                                objectName: "conceptIssue"
+                                required property var modelData
+                                required property int index
+                                Layout.fillWidth: true
+                                text: modelData.message
+                                code: modelData.code
+                                showLink: firstForPage(issueList.model, index)
+                                onOpenRequested: (target) => page.workspaceRequested(target)
+                            }
+                        }
+                        Note { objectName: "conceptMessage"; text: EngineConcept.message }
+
+                        RFSectionLabel {
+                            visible: EngineConcept.staleReasons.length > 0
+                            text: "What changed since the record"
+                        }
+                        Repeater {
+                            model: EngineConcept.staleReasons
+                            delegate: Note {
+                                required property var modelData
+                                objectName: "conceptStaleReason"
+                                color: Theme.warning
+                                text: "• " + modelData
+                            }
+                        }
+
+                        RFSectionLabel {
+                            visible: EngineConcept.hasResult
+                            text: "Read from"
+                        }
+                        Repeater {
+                            model: EngineConcept.upstreamModel
+                            delegate: RowLayout {
+                                required property string gate
+                                required property string name
+                                required property string identity
+                                required property string rowStatus
+                                Layout.fillWidth: true
+                                spacing: Metrics.spacing.s
+                                Cell { text: gate; Layout.preferredWidth: 48; color: Theme.textMuted }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: name + " · " + rowStatus
+                                    color: Theme.text
+                                    font.family: Typography.sans
+                                    font.pixelSize: Typography.meta
+                                    wrapMode: Text.WordWrap
+                                }
+                                Cell { text: identity; color: Theme.textMuted }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- the ledger --------------------------------------------------
+            RFPanel {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                title: "Ledger"
+
+                RFEmptyState {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: !EngineConcept.hasResult
+                    title: "Not recorded yet"
+                    body: "Compute the sizing, the chamber geometry and the injector study, "
+                          + "then press Record concept."
+                }
+
+                Flickable {
+                    objectName: "conceptLedger"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: EngineConcept.hasResult
+                    clip: true
+                    contentWidth: width
+                    contentHeight: ledger.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: RFScrollBar {}
+
+                    ColumnLayout {
+                        id: ledger
+                        width: parent.width - 12
+                        spacing: 2
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Metrics.spacing.s
+                            Repeater {
+                                model: [["Quantity", -1, false],
+                                        ["Value", 2 * page.valueWidth + Metrics.spacing.s, true],
+                                        ["Unit", page.unitWidth, false],
+                                        ["State", page.stateWidth, false],
+                                        ["Source", page.sourceWidth, false]]
+                                delegate: Text {
+                                    required property var modelData
+                                    Layout.fillWidth: modelData[1] < 0
+                                    Layout.preferredWidth: modelData[1] < 0 ? -1 : modelData[1]
+                                    horizontalAlignment: modelData[2] ? Text.AlignRight : Text.AlignLeft
+                                    text: modelData[0]
+                                    color: Theme.textMuted
+                                    font.family: Typography.sans
+                                    font.pixelSize: Typography.meta
+                                }
+                            }
+                        }
+
+                        Repeater {
+                            model: EngineConcept.ledgerModel
+                            delegate: ColumnLayout {
+                                id: line
+                                required property string rowKey
+                                required property string groupTitle
+                                required property bool firstInGroup
+                                required property bool groupBranched
+                                required property string rowLabel
+                                required property bool branched
+                                required property string rowValue
+                                required property string oxValue
+                                required property string fuelValue
+                                required property string rowUnit
+                                required property string rowState
+                                required property string oxState
+                                required property string fuelState
+                                required property bool known
+                                required property string rowSource
+                                required property string rowReason
+                                required property string rowNote
+                                Layout.fillWidth: true
+                                spacing: 0
+
+                                RFSectionLabel {
+                                    Layout.topMargin: Metrics.spacing.s
+                                    visible: line.firstInGroup
+                                    text: line.groupTitle
+                                }
+                                // A group with per-branch rows names its two value columns.
+                                RowLayout {
+                                    visible: line.firstInGroup && line.groupBranched
+                                    Layout.fillWidth: true
+                                    spacing: Metrics.spacing.s
+                                    Item { Layout.fillWidth: true; implicitHeight: 1 }
+                                    Repeater {
+                                        model: ["Oxidiser", "Fuel"]
+                                        delegate: Text {
+                                            required property string modelData
+                                            Layout.preferredWidth: page.valueWidth
+                                            horizontalAlignment: Text.AlignRight
+                                            text: modelData
+                                            color: Theme.textMuted
+                                            font.family: Typography.sans
+                                            font.pixelSize: Typography.meta
+                                        }
+                                    }
+                                    Item {
+                                        Layout.preferredWidth: page.unitWidth + page.stateWidth
+                                                               + page.sourceWidth + 3 * Metrics.spacing.s
+                                        implicitHeight: 1
+                                    }
+                                }
+                                RowLayout {
+                                    objectName: "conceptRow_" + line.rowKey
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 22
+                                    spacing: Metrics.spacing.s
+                                    HoverHandler { id: hover }
+                                    RFTooltip {
+                                        visible: hover.hovered && line.rowNote !== ""
+                                        text: line.rowNote
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: Notation.rich(line.rowLabel)
+                                        textFormat: Notation.textFormat(line.rowLabel)
+                                        color: Theme.textSecondary
+                                        font.family: Typography.sans
+                                        font.pixelSize: Typography.meta
+                                        elide: Text.ElideRight
+                                    }
+                                    Cell {
+                                        objectName: "conceptValue_" + line.rowKey
+                                        Layout.preferredWidth: line.branched ? page.valueWidth
+                                                                             : 2 * page.valueWidth + Metrics.spacing.s
+                                        horizontalAlignment: Text.AlignRight
+                                        text: line.branched ? line.oxValue : line.rowValue
+                                        color: text === "—" ? Theme.textMuted : Theme.text
+                                    }
+                                    Cell {
+                                        visible: line.branched
+                                        Layout.preferredWidth: page.valueWidth
+                                        horizontalAlignment: Text.AlignRight
+                                        text: line.fuelValue
+                                        color: text === "—" ? Theme.textMuted : Theme.text
+                                    }
+                                    Cell {
+                                        Layout.preferredWidth: page.unitWidth
+                                        text: line.rowUnit
+                                        color: Theme.textMuted
+                                    }
+                                    Text {
+                                        objectName: "conceptState_" + line.rowKey
+                                        Layout.preferredWidth: page.stateWidth
+                                        text: !line.branched ? line.rowState
+                                              : line.oxState === line.fuelState ? line.oxState
+                                              : line.oxState + " · " + line.fuelState
+                                        color: line.known ? Theme.textSecondary : Theme.warning
+                                        font.family: Typography.sans
+                                        font.pixelSize: Typography.meta
+                                        elide: Text.ElideRight
+                                    }
+                                    Cell {
+                                        Layout.preferredWidth: page.sourceWidth
+                                        text: line.rowSource
+                                        color: Theme.textMuted
+                                    }
+                                }
+                                Note {
+                                    Layout.leftMargin: Metrics.spacing.m
+                                    Layout.bottomMargin: 2
+                                    text: line.rowReason
+                                }
+                            }
+                        }
+
+                        Note {
+                            objectName: "conceptUnderSizing"
+                            Layout.topMargin: Metrics.spacing.s
+                            visible: EngineConcept.correctedShown
+                            color: Theme.textSecondary
+                            text: EngineConcept.underSizingNote
+                        }
+
+                        // ---- the database context: collapsed, context only ----
+                        RFButton {
+                            objectName: "conceptContextToggle"
+                            Layout.topMargin: Metrics.spacing.m
+                            text: (EngineConcept.contextOpen ? "▾ " : "▸ ") + "Context, not a check"
+                            variant: "quiet"
+                            onClicked: EngineConcept.setContextOpen(!EngineConcept.contextOpen)
+                        }
+                        Note {
+                            visible: EngineConcept.contextOpen
+                            text: "Reference engines whose record states the same propellant pair "
+                                  + "and the same cycle. Their values are shown as printed; no "
+                                  + "difference or ratio is formed, and the concept takes nothing "
+                                  + "from them."
+                        }
+                        Note { objectName: "conceptContextNote"; text: EngineConcept.contextNote }
+                        Repeater {
+                            model: EngineConcept.contextOpen ? EngineConcept.contextModel : null
+                            delegate: ColumnLayout {
+                                required property string configurationId
+                                required property string label
+                                required property string valuesText
+                                objectName: "conceptContext_" + configurationId
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    text: label + "  ·  " + configurationId
+                                    color: Theme.text
+                                    font.family: Typography.sans
+                                    font.pixelSize: Typography.meta
+                                    font.weight: Font.DemiBold
+                                }
+                                Note { text: valuesText }
+                            }
+                        }
+                        Note { objectName: "conceptCoverage"; text: EngineConcept.contextCoverage }
+                    }
+                }
+            }
+        }
+    }
+}

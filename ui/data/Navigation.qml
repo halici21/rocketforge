@@ -110,6 +110,12 @@ QtObject {
         { key: "injector", label: "Injector & Feed Pressure", page: "InjectorPage.qml",
           computed: true, solverNote: "RocketForge injector hydraulics · Sutton §8.1, §11.5",
           computedNote: "Orifice area, injection velocity and branch pressure ledger; no stability, atomization, pump or cycle" },
+        // Engine Concept (LIQ-7). Records the Liquid Engine chain as one engine
+        // at its design point; records only on its explicit Record action and
+        // adds no physics.
+        { key: "engineconcept", label: "Engine Concept", page: "EngineConceptPage.qml",
+          computed: true, solverNote: "Record of the Liquid Engine chain · no new physics",
+          computedNote: "One ledger: every term Computed, Stated, Unresolved or Not applicable; no cycle, cooling or mass model" },
         // Propulsion System (SYS gates): what the stage carries and delivers to
         // the engine. Each computes only on its explicit Compute action.
         { key: "propellantinventory", label: "Propellant Inventory", page: "PropellantInventoryPage.qml",
@@ -214,7 +220,7 @@ QtObject {
             key: "liquidengine", label: "Liquid Engine", short: "ENG", icon: "target",
             hasStatus: false,
             groups: [ { label: "", items: keys(["requirement", "propellanttrade", "chambersizing",
-                                                 "chambergeometry", "injector"]) } ]
+                                                 "chambergeometry", "injector", "engineconcept"]) } ]
         },
         {
             // The stage around the engine: inventory, tanks, propellant
@@ -282,6 +288,10 @@ QtObject {
         "SIZING_REFUSED": "chambersizing",
         "SIZING_INCOMPLETE": "chambersizing",
         "REQUIREMENT_MISMATCH": "chambersizing",
+        "NO_GEOMETRY": "chambergeometry",
+        "GEOMETRY_STALE": "chambergeometry",
+        "GEOMETRY_REFUSED": "chambergeometry",
+        "GEOMETRY_MISMATCH": "chambergeometry",
         "NO_INJECTOR": "injector",
         "INJECTOR_STALE": "injector",
         "INJECTOR_REFUSED": "injector",

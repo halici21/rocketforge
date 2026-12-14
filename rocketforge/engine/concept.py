@@ -1,0 +1,350 @@
+"""LIQ-7: the engine concept record.
+
+A concept is the Liquid Engine chain read as one engine at its design point.
+It keeps one ledger in which every row is Computed, Stated, Unresolved or Not
+applicable, with its unit, its source gate and, when it has no value, the
+reason. The concept adds no physics: every value already exists in an
+upstream record, or the designer states it on the concept page, or it is
+Unresolved. The single declared exception is the specific impulse with
+stated corrections, a product of three recorded operands
+(``docs/engineering/design/LIQ7_ENGINE_CONCEPT_RECORD.md`` §5.4).
+
+This module holds the shapes: the row, the stated inputs, the cycle table
+that needs no upstream value, and the record with its versioned JSON. The
+application service resolves the upstream results, checks that they
+describe one design point, and builds the rows.
+
+SI units throughout; angles in radians.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any, Final
+
+from .propulsion_system.records import Upstream, fingerprint
+from .requirement import CyclePreference, FeedArchitecture, RequirementFormatError
+
+__all__ = [
+    "CONCEPT_SCHEMA",
+    "CONCEPT_SCHEMA_VERSION",
+    "COOLING_ROWS",
+    "CYCLE_ROWS",
+    "ConceptInputs",
+    "ConceptRecord",
+    "ConceptRow",
+    "FeedState",
+    "GATES",
+    "GROUPS",
+    "MassBasis",
+    "RowState",
+    "cycle_state",
+]
+
+CONCEPT_SCHEMA: Final = "rocketforge.engine-concept"
+CONCEPT_SCHEMA_VERSION: Final = 1
+
+#: The gates a concept reads, in chain order. SYS-5 is optional.
+GATES: Final = ("LIQ-2", "LIQ-3", "LIQ-4", "LIQ-5", "LIQ-6", "SYS-5")
+#: The source of a value stated on the concept page itself.
+OWN_GATE: Final = "LIQ-7"
+
+
+class RowState(StrEnum):
+    COMPUTED = "computed"            # an upstream model produced it
+    STATED = "stated"                # a designer stated it, upstream or here
+    UNRESOLVED = "unresolved"        # not known; the reason says why. Never zero
+    NOT_APPLICABLE = "not_applicable"  # does not exist for this engine; the reason says why
+
+
+class MassBasis(StrEnum):
+    """What a stated engine mass includes (scope D6: the basis is mandatory)."""
+
+    DRY = "dry"
+    WET = "wet"
+    DRY_WITH_ACCESSORIES = "dry_with_accessories"
+
+
+class FeedState(StrEnum):
+    """The optional SYS-5 feed network, as the concept found it (§3)."""
+
+    NONE = "none"
+    STALE = "stale"
+    REFUSED = "refused"
+    OTHER_POINT = "other_point"      # built on another sizing or injector
+    CURRENT = "current"
+
+
+#: (key, title). The ledger's six groups, in page order (§4.1-§4.6).
+GROUPS: Final[tuple[tuple[str, str], ...]] = (
+    ("requirement", "Requirement and choice"),
+    ("chamber", "Thrust chamber and nozzle"),
+    ("injector", "Injector and feed pressure"),
+    ("cycle", "Cycle and power"),
+    ("cooling", "Cooling"),
+    ("mass", "Mass and envelope"),
+)
+_GROUP_KEYS = frozenset(key for key, _title in GROUPS)
+_BRANCHES = ("", "oxidiser", "fuel")
+
+#: (key, label, SI unit, per branch). Filled by LIQ-8 and LIQ-10 (§4.4).
+CYCLE_ROWS: Final[tuple[tuple[str, str, str, bool], ...]] = (
+    ("pump_pressure_rise", "Pump pressure rise", "Pa", True),
+    ("pump_power", "Pump power", "W", True),
+    ("turbine_power", "Turbine power", "W", False),
+    ("turbine_flow", "Turbine-drive flow", "kg/s", False),
+    ("turbine_flow_share", "Turbine-drive flow, share of the total", "", False),
+    ("turbine_gas_temperature", "Turbine-drive gas temperature", "K", False),
+    ("turbine_pressure_ratio", "Turbine pressure ratio", "", False),
+    ("dumped_exhaust_penalty", "Isp penalty of dumped turbine exhaust", "s", False),
+)
+
+#: (key, label, SI unit). Filled by LIQ-9 (§4.5).
+COOLING_ROWS: Final[tuple[tuple[str, str, str], ...]] = (
+    ("throat_heat_flux", "Throat heat flux", "W/m²"),
+    ("heat_load", "Total heat load", "W"),
+    ("coolant", "Coolant", ""),
+    ("coolant_temperature_rise", "Coolant temperature rise", "K"),
+)
+
+FEED_OPEN: Final = "feed architecture open in LIQ-2"
+CYCLE_OPEN: Final = "cycle open in LIQ-2"
+NO_CYCLE_MODEL: Final = "no cycle model in this build"
+PRESSURE_FED: Final = "pressure-fed engine: no pump, turbine or power cycle"
+EXHAUST_TO_CHAMBER: Final = ("staged combustion: the turbine exhaust enters the main chamber, "
+                             "so none is dumped")
+
+
+def cycle_state(feed: FeedArchitecture, cycle: CyclePreference | None,
+                key: str) -> tuple[RowState, str]:
+    """The state and reason of one cycle row (§4.4). No cycle row is Computed in LIQ-7."""
+    if feed is FeedArchitecture.PRESSURE_FED:
+        return RowState.NOT_APPLICABLE, PRESSURE_FED
+    if feed is FeedArchitecture.AUTO:
+        return RowState.UNRESOLVED, FEED_OPEN
+    if cycle is None or cycle is CyclePreference.AUTO:
+        return RowState.UNRESOLVED, CYCLE_OPEN
+    if key == "dumped_exhaust_penalty" and cycle in (
+            CyclePreference.STAGED_COMBUSTION, CyclePreference.FULL_FLOW_STAGED_COMBUSTION):
+        return RowState.NOT_APPLICABLE, EXHAUST_TO_CHAMBER
+    return RowState.UNRESOLVED, NO_CYCLE_MODEL
+
+
+@dataclass(frozen=True, slots=True)
+class ConceptRow:
+    """One ledger row.
+
+    ``value`` is a number in ``unit`` (SI); ``text`` is a value that is a word
+    (a pair, an architecture, a flow regime) and is used when ``value`` is
+    not. A Computed or Stated row has one of them; an Unresolved or Not
+    applicable row has neither, and says why in ``reason``. ``note`` names the
+    value's own source inside its gate ("catalogue", "fluid model").
+    """
+
+    key: str
+    label: str
+    group: str
+    state: RowState
+    value: float | None = None
+    text: str = ""
+    unit: str = ""
+    source: str = ""
+    branch: str = ""
+    reason: str = ""
+    note: str = ""
+
+    def __post_init__(self) -> None:
+        if self.group not in _GROUP_KEYS:
+            raise ValueError(f"{self.key}: unknown group {self.group!r}")
+        if self.branch not in _BRANCHES:
+            raise ValueError(f"{self.key}: unknown branch {self.branch!r}")
+        if self.source not in (*GATES, OWN_GATE):
+            raise ValueError(f"{self.key}: unknown source gate {self.source!r}")
+        if self.value is not None and not math.isfinite(self.value):
+            raise ValueError(f"{self.key}: a value is finite")
+        if self.state in (RowState.COMPUTED, RowState.STATED):
+            if self.value is None and not self.text:
+                raise ValueError(f"{self.key}: a {self.state.value} row has a value")
+        else:
+            if self.value is not None or self.text:
+                raise ValueError(f"{self.key}: a {self.state.value} row has no value")
+            if not self.reason.strip():
+                raise ValueError(f"{self.key}: a {self.state.value} row says why")
+
+    @property
+    def id(self) -> str:
+        return f"{self.group}.{self.key}" + (f".{self.branch}" if self.branch else "")
+
+    @property
+    def known(self) -> bool:
+        return self.state in (RowState.COMPUTED, RowState.STATED)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"key": self.key, "label": self.label, "group": self.group,
+                "state": self.state.value, "value": self.value, "text": self.text,
+                "unit": self.unit, "source": self.source, "branch": self.branch,
+                "reason": self.reason, "note": self.note}
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> "ConceptRow":
+        value = payload.get("value")
+        return cls(key=str(payload["key"]), label=str(payload["label"]),
+                   group=str(payload["group"]), state=RowState(payload["state"]),
+                   value=None if value is None else float(value),
+                   text=str(payload.get("text", "")), unit=str(payload.get("unit", "")),
+                   source=str(payload.get("source", "")), branch=str(payload.get("branch", "")),
+                   reason=str(payload.get("reason", "")), note=str(payload.get("note", "")))
+
+
+@dataclass(frozen=True, slots=True)
+class ConceptInputs:
+    """What the concept page itself states (§4.6, §5.2). Nothing has a default."""
+
+    engine_mass: float | None = None            # kg
+    mass_basis: MassBasis | None = None
+    eta_cstar: float | None = None              # c*_real / c*_ideal
+    eta_cf: float | None = None                 # CF_real / CF_ideal
+
+    def issues(self) -> tuple[tuple[str, str, str], ...]:
+        """``(code, field, message)`` for every input that cannot be recorded."""
+        out: list[tuple[str, str, str]] = []
+        if self.engine_mass is not None:
+            if not (math.isfinite(self.engine_mass) and self.engine_mass > 0.0):
+                out.append(("ENGINE_MASS_INVALID", "engine_mass",
+                            "The engine mass must be finite and above zero."))
+            elif self.mass_basis is None:
+                out.append(("MASS_BASIS_UNRESOLVED", "mass_basis",
+                            "State what the engine mass includes: dry, wet, or dry with "
+                            "accessories. A mass without its basis is not recorded."))
+        for name, code, label in (("eta_cstar", "ETA_CSTAR_INVALID", "η_c*"),
+                                  ("eta_cf", "ETA_CF_INVALID", "η_CF")):
+            value = getattr(self, name)
+            if value is not None and not (math.isfinite(value) and 0.0 < value <= 1.0):
+                out.append((code, name, f"{label} must be above 0 and at most 1."))
+        return tuple(out)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"engine_mass_kg": self.engine_mass,
+                "mass_basis": None if self.mass_basis is None else self.mass_basis.value,
+                "eta_cstar": self.eta_cstar, "eta_cf": self.eta_cf}
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> "ConceptInputs":
+        def number(key: str) -> float | None:
+            value = payload.get(key)
+            return None if value is None else float(value)
+
+        basis = payload.get("mass_basis")
+        return cls(engine_mass=number("engine_mass_kg"),
+                   mass_basis=None if basis is None else MassBasis(basis),
+                   eta_cstar=number("eta_cstar"), eta_cf=number("eta_cf"))
+
+    @property
+    def fingerprint(self) -> str:
+        return fingerprint(self.to_dict())
+
+
+@dataclass(frozen=True, slots=True)
+class ConceptRecord:
+    """One recorded engine concept.
+
+    ``upstream`` holds the identity of every result read, in gate order: LIQ-2
+    (the requirement snapshot the trade answered), LIQ-3 to LIQ-6, and SYS-5
+    only when it was current and consistent. ``feed_state`` and
+    ``feed_reason`` say what became of SYS-5 otherwise. ``operands`` are the
+    three factors of the corrected specific impulse, when it was computed.
+    """
+
+    upstream: tuple[Upstream, ...]
+    feed_state: FeedState
+    inputs: ConceptInputs
+    rows: tuple[ConceptRow, ...]
+    feed_reason: str = ""
+    operands: Mapping[str, float] = field(default_factory=dict)
+    provenance: Mapping[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        gates = [u.gate for u in self.upstream]
+        required = list(GATES[:-1])
+        if gates[:5] != required or gates[5:] not in ([], ["SYS-5"]):
+            raise ValueError(f"the upstream identities are {gates}, not {required} [+ SYS-5]")
+        if (self.feed_state is FeedState.CURRENT) != (gates[5:] == ["SYS-5"]):
+            raise ValueError("SYS-5 is recorded exactly when it was current")
+        if self.feed_state is not FeedState.CURRENT and not self.feed_reason.strip():
+            raise ValueError("a SYS-5 network that was not used says why")
+        ids = [row.id for row in self.rows]
+        if len(ids) != len(set(ids)):
+            raise ValueError("every ledger row is recorded once")
+        for value in self.operands.values():
+            if not math.isfinite(value):
+                raise ValueError("an operand is finite")
+
+    def upstream_of(self, gate: str) -> Upstream | None:
+        return next((u for u in self.upstream if u.gate == gate), None)
+
+    def row(self, row_id: str) -> ConceptRow | None:
+        return next((r for r in self.rows if r.id == row_id), None)
+
+    def rows_of(self, group: str) -> tuple[ConceptRow, ...]:
+        return tuple(r for r in self.rows if r.group == group)
+
+    @property
+    def open_count(self) -> int:
+        """Rows that are Unresolved. A concept is expected to have some (§7.4, L6)."""
+        return sum(1 for r in self.rows if r.state is RowState.UNRESOLVED)
+
+    def _body(self) -> dict[str, Any]:
+        return {"upstream": [u.to_dict() for u in self.upstream],
+                "feed": {"state": self.feed_state.value, "reason": self.feed_reason},
+                "inputs": self.inputs.to_dict(),
+                "rows": [r.to_dict() for r in self.rows],
+                "operands": dict(self.operands),
+                "provenance": dict(self.provenance)}
+
+    @property
+    def fingerprint(self) -> str:
+        return fingerprint(self._body())
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"schema": CONCEPT_SCHEMA, "version": CONCEPT_SCHEMA_VERSION,
+                "fingerprint": self.fingerprint, **self._body()}
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict(), indent=2, ensure_ascii=False)
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> "ConceptRecord":
+        if payload.get("schema") != CONCEPT_SCHEMA:
+            raise RequirementFormatError(f"not an engine concept record: {payload.get('schema')!r}")
+        if payload.get("version") != CONCEPT_SCHEMA_VERSION:
+            raise RequirementFormatError(
+                f"engine concept record version {payload.get('version')!r} is not supported")
+        try:
+            feed = payload["feed"]
+            record = cls(
+                upstream=tuple(Upstream.from_dict(u) for u in payload["upstream"]),
+                feed_state=FeedState(feed["state"]), feed_reason=str(feed.get("reason", "")),
+                inputs=ConceptInputs.from_dict(payload["inputs"]),
+                rows=tuple(ConceptRow.from_dict(r) for r in payload["rows"]),
+                operands={str(k): float(v) for k, v in dict(payload.get("operands", {})).items()},
+                provenance={str(k): str(v)
+                            for k, v in dict(payload.get("provenance", {})).items()})
+        except (KeyError, TypeError, ValueError) as error:
+            raise RequirementFormatError(f"malformed engine concept record: {error}") from error
+        if payload.get("fingerprint") != record.fingerprint:
+            raise RequirementFormatError("the engine concept record does not match its fingerprint")
+        return record
+
+    @classmethod
+    def from_json(cls, text: str) -> "ConceptRecord":
+        try:
+            payload = json.loads(text)
+        except json.JSONDecodeError as error:
+            raise RequirementFormatError(f"not JSON: {error}") from error
+        if not isinstance(payload, dict):
+            raise RequirementFormatError("an engine concept record is a JSON object")
+        return cls.from_dict(payload)

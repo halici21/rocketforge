@@ -9,7 +9,7 @@ import "../data"
  * of every step (U2(b) of the R3 audit).
  *
  * Two chains: the Liquid Engine (requirement, trade, sizing, chamber geometry,
- * injector) and the Propulsion System (inventory, tanks, management,
+ * injector, engine concept) and the Propulsion System (inventory, tanks, management,
  * pressurization, feed network). Each step reads its controller's existing
  * state and nothing else:
  *   - the requirement is "Stated" when it is complete, otherwise "Incomplete";
@@ -61,7 +61,8 @@ Item {
         stepOf("propellanttrade", PropellantTrade, "No usable candidate"),
         stepOf("chambersizing", ChamberSizing),
         stepOf("chambergeometry", ChamberGeometry),
-        stepOf("injector", Injector)
+        stepOf("injector", Injector),
+        stepOf("engineconcept", EngineConcept)
     ] : root.chain === "propulsionsystem" ? [
         stepOf("propellantinventory", PropellantInventory),
         stepOf("tankgeometry", PropellantTanks),
