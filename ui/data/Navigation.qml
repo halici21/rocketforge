@@ -156,7 +156,12 @@ QtObject {
         // the stated actuator, step and gust responses. Computes on Compute.
         { key: "pitchcontrol", label: "Pitch Control", page: "PitchControlPage.qml",
           computed: true, solverNote: "RocketForge pitch dynamics · Box, Bishop & Hunt 2011; LQR (NumPy)",
-          computedNote: "Linear pitch plane, frozen q, rigid body; PID and LQR with actuator limits" }
+          computedNote: "Linear pitch plane, frozen q, rigid body; PID and LQR with actuator limits" },
+        // Flight Simulation (AER-6a): 3-DOF pad-to-apogee flight with the drag
+        // build-up, wind and turbulence. Computes on Compute.
+        { key: "flightsimulation", label: "Flight Simulation", page: "FlightSimulationPage.qml",
+          computed: true, solverNote: "RocketForge 3-DOF flight · OpenRocket techdoc 13.05 drag and turbulence; RK4",
+          computedNote: "Pitch plane, pad to apogee; linear normal force; stops where the aerodynamic source ends" }
     ]
 
     // ---- Analysis Experience R2: progressive-disclosure families --------
@@ -219,7 +224,8 @@ QtObject {
             // in later AER phases, control (VEHICLE_AERO_CONTROL_SCOPE.md).
             key: "vehicle", label: "Vehicle", short: "VEH", icon: "rocket",
             hasStatus: false,
-            groups: [ { label: "", items: keys(["vehiclestability", "findesign", "controlsurface", "pitchcontrol"]) } ]
+            groups: [ { label: "", items: keys(["vehiclestability", "findesign", "controlsurface", "pitchcontrol",
+                                                       "flightsimulation"]) } ]
         },
         {
             key: "reference", label: "Reference", short: "REF", icon: "reference",

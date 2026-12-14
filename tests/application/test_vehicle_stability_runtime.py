@@ -1,4 +1,4 @@
-"""Vehicle Stability (AER-1/AER-2) in the running application.
+"""Vehicle Stability (AER-1/AER-2) and its family pages in the running application.
 
 A subprocess starts the real shell (``main.configure_application`` and
 ``main.build_engine``). Then: open the page, switch theme and window size,
@@ -47,7 +47,7 @@ def _drive() -> dict:
     probe.setData(b'import QtQuick\nimport RocketForge 1.0\nimport "data" as D\n'
                   b'QtObject { property var nav: D.Navigation; property var vs: VehicleStability; '
                   b'property var fd: FinDesign; property var cs: ControlSurface; '
-                  b'property var pc: PitchControl }',
+                  b'property var pc: PitchControl; property var fs: FlightSimulation }',
                   QUrl.fromLocalFile(str(app_main.UI_DIR / "_vehicle_stability_runtime.qml")))
     holder = probe.create()
     nav, vs = holder.property("nav"), holder.property("vs")
@@ -173,6 +173,31 @@ def _drive() -> dict:
     control.setInput("bandwidth", "12"); settle(0.3)
     out["pitch_status_after_upstream_edit"] = named("pitchStatus").property("text")
     out["pitch_computations_after_upstream_edit"] = pitch.computations
+
+    # 8. Flight Simulation: browsing and playing compute nothing; Compute is one action
+    flight = holder.property("fs")
+    window.setProperty("currentPageIndex", nav.indexOfKey("flightsimulation")); settle(0.8)
+    for theme in ("dark", "light"):
+        window.setProperty("themeMode", theme); settle(0.3)
+    out["flight_nav_index"] = nav.indexOfKey("flightsimulation")
+    out["flight_computations_browsing"] = flight.computations
+    out["flight_status_before"] = named("flightStatus").property("text")
+    named("flightCompute").clicked.emit(); settle(1.5)
+    out["flight_computations_after_compute"] = flight.computations
+    out["flight_status_after"] = named("flightStatus").property("text")
+    out["flight_apogee"] = named("flightValue_apogee").property("text")
+    out["flight_event_markers"] = sum(1 for i in items() if i.objectName() == "flightEventMarker")
+    marker = named("flightMarker")
+    start = (marker.property("x"), marker.property("y"))
+    flight.setFrame(flight.property("frameCount") // 2); settle(0.5)
+    out["flight_marker_moved"] = (abs(marker.property("x") - start[0])
+                                  + abs(marker.property("y") - start[1])) > 5.0
+    out["flight_frame_label"] = named("flightFrameLabel").property("text")
+    out["flight_theta_mid"] = flight.property("frameTheta")
+    out["flight_computations_after_play"] = flight.computations
+    named("flightSource").selected.emit(1); settle(0.3)
+    out["flight_status_after_source"] = named("flightStatus").property("text")
+    out["flight_computations_after_source"] = flight.computations
     out["warnings"] = warnings
     return out
 
@@ -264,6 +289,23 @@ def test_pitch_page_computes_only_on_compute(run):
     # editing the actuator upstream makes this result stale, and computes nothing
     assert run["pitch_status_after_upstream_edit"] == "Stale — compute again"
     assert run["pitch_computations_after_upstream_edit"] == 1
+
+
+def test_flight_page_computes_only_on_compute(run):
+    assert run["flight_nav_index"] == run["family"][0][4]
+    assert run["flight_computations_browsing"] == 0
+    assert run["flight_status_before"] == "Not computed"
+    assert run["flight_computations_after_compute"] == 1
+    assert run["flight_status_after"].startswith("Computed")
+    assert float(run["flight_apogee"]) > 100.0
+    assert run["flight_event_markers"] == 3      # burnout, maximum q, apogee
+    assert run["flight_marker_moved"]
+    assert run["flight_frame_label"].startswith("t ")
+    assert 0.5 < run["flight_theta_mid"] < 1.6
+    assert run["flight_computations_after_play"] == 1
+    # choosing the stated table makes this result stale, and computes nothing
+    assert run["flight_status_after_source"] == "Stale — compute again"
+    assert run["flight_computations_after_source"] == 1
 
 
 def test_no_warning_and_no_accumulating_pages(run):

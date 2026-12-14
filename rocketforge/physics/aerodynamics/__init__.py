@@ -1,4 +1,4 @@
-"""Aerodynamics of axisymmetric finned bodies (AER-2, AER-3, AER-4): component relations only.
+"""Aerodynamics of axisymmetric finned bodies (AER-2 to AER-4, AER-6a): component relations only.
 
 Nose profiles and Barrowman's subsonic normal-force slopes and centres of
 pressure, as restated in the OpenRocket technical documentation (13.05).
@@ -26,6 +26,27 @@ from .barrowman import (
     trapezoidal_fin_cp,
     trapezoidal_fin_mac,
 )
+from .drag import (
+    AIR_GAMMA,
+    CONICAL_SUPERSONIC_MACH,
+    REYNOLDS_FLOOR,
+    FinProfile,
+    base_drag,
+    blunt_body_drag,
+    boattail_pressure_drag,
+    conical_pressure_drag,
+    conical_transonic_anchor,
+    fin_leading_edge_drag,
+    fin_pressure_drag,
+    friction_drag_coefficient,
+    interpolated_pressure_drag,
+    roughness_critical_reynolds,
+    roughness_skin_friction,
+    skin_friction_coefficient,
+    stagnation_pressure_ratio,
+    subsonic_pressure_drag,
+    turbulent_skin_friction,
+)
 from .flutter import (
     FLUTTER_EPSILON,
     FLUTTER_GAMMA,
@@ -52,6 +73,25 @@ from .profiles import (
 )
 
 __all__ = [
+    "AIR_GAMMA",
+    "CONICAL_SUPERSONIC_MACH",
+    "REYNOLDS_FLOOR",
+    "FinProfile",
+    "base_drag",
+    "blunt_body_drag",
+    "boattail_pressure_drag",
+    "conical_pressure_drag",
+    "conical_transonic_anchor",
+    "fin_leading_edge_drag",
+    "fin_pressure_drag",
+    "friction_drag_coefficient",
+    "interpolated_pressure_drag",
+    "roughness_critical_reynolds",
+    "roughness_skin_friction",
+    "skin_friction_coefficient",
+    "stagnation_pressure_ratio",
+    "subsonic_pressure_drag",
+    "turbulent_skin_friction",
     "body_carryover_alpha",
     "body_carryover_deflection",
     "fin_cp_fraction",

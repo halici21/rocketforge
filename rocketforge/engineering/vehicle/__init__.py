@@ -1,5 +1,5 @@
-"""The vehicle around the engine (AER-1..AER-5): geometry, mass, stability, fins,
-control surfaces and pitch control.
+"""The vehicle around the engine (AER-1..AER-6a): geometry, mass, stability, fins,
+control surfaces, pitch control, drag and flight.
 
 Pure, Qt-free, SI. Positions are measured aft from the nose tip.
 """
@@ -21,6 +21,14 @@ from .control import (
     cp_travel,
     vehicle_aft_end,
 )
+from .drag import (
+    NOSE_DATA_MACH_LIMIT,
+    ROUGHNESS_TABLE,
+    DragBreakdown,
+    DragInputs,
+    DragModel,
+    drag_model,
+)
 from .fin_design import (
     FinLoad,
     FlightCondition,
@@ -34,6 +42,17 @@ from .fin_design import (
     flutter_versus_span,
     margin_versus_span,
     size_span,
+)
+from .flight import (
+    AERO_ESTIMATE,
+    AERO_SOURCES,
+    AERO_TABLE,
+    AeroTableRow,
+    Flight,
+    FlightEvent,
+    FlightInputs,
+    FlightSample,
+    simulate_flight,
 )
 from .pitch_control import (
     LqrWeights,
@@ -83,6 +102,21 @@ from .stability import (
 )
 
 __all__ = [
+    "AERO_ESTIMATE",
+    "AERO_SOURCES",
+    "AERO_TABLE",
+    "AeroTableRow",
+    "DragBreakdown",
+    "DragInputs",
+    "DragModel",
+    "Flight",
+    "FlightEvent",
+    "FlightInputs",
+    "FlightSample",
+    "NOSE_DATA_MACH_LIMIT",
+    "ROUGHNESS_TABLE",
+    "drag_model",
+    "simulate_flight",
     "CG_CLEARANCE_CALIBERS",
     "MAX_SURFACE_DEFLECTION",
     "Actuator",

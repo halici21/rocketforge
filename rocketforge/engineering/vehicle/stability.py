@@ -48,6 +48,7 @@ __all__ = [
     "FinSetDetail",
     "StabilityFrame",
     "VehicleAnalysis",
+    "aero_components",
     "analyse_vehicle",
 ]
 
@@ -149,6 +150,13 @@ def _fins(vehicle: Vehicle, fins: FinSet, mach: float) -> tuple[ComponentAero, F
     x_aft = fins.root_leading_edge + max(fins.root_chord, fins.sweep_distance + fins.tip_chord)
     return (ComponentAero(fins.label, "fins", cn, fins.root_leading_edge + x_rel,
                           fins.root_leading_edge, x_aft), detail)
+
+
+def aero_components(vehicle: Vehicle, mach: float) -> tuple[ComponentAero, ...]:
+    """Body components then fin sets at ``mach``; the vehicle must already be valid."""
+    out = [_body(vehicle, p) for p in layout(vehicle)]
+    out += [_fins(vehicle, fins, mach)[0] for fins in vehicle.fin_sets]
+    return tuple(out)
 
 
 def analyse_vehicle(vehicle: Vehicle, mach: float = 0.0) -> Solution[VehicleAnalysis]:

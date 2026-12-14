@@ -18,15 +18,17 @@ from collections.abc import Mapping
 from typing import Any
 
 from rocketforge.engineering.vehicle import (
+    AeroTableRow,
     BodyTube,
     FinSet,
+    FlightInputs,
     MassItem,
     Motor,
     NoseCone,
     Transition,
     Vehicle,
 )
-from rocketforge.physics.aerodynamics import NoseShape
+from rocketforge.physics.aerodynamics import FinProfile, NoseShape
 
 __all__ = [
     "VEHICLE_SCHEMA",
@@ -39,6 +41,8 @@ __all__ = [
     "EXAMPLE_CONTROL",
     "EXAMPLE_FLIGHT_CONDITIONS",
     "EXAMPLE_PITCH",
+    "EXAMPLE_FLIGHT",
+    "example_flight_inputs",
     "small_example",
     "large_example",
 ]
@@ -252,3 +256,40 @@ EXAMPLE_PITCH = {
               "lqr_max": (math.radians(1.0), None, math.radians(5.0), math.radians(6.0)),
               "step": math.radians(2.0), "gust": 10.0},
 }
+
+#: Illustrative launch conditions for the AER-6a Flight Simulation page, by
+#: example key (SI, angles in radians). The small rocket flies on the
+#: RocketForge estimate. The large one is supersonic and its Haack nose has no
+#: drag relation above M 0.8, so it flies on a stated table: rows up to M 0.8
+#: are the estimate's own values at the sea-level atmosphere (C_D0 with
+#: 20 um roughness and rounded fins; C_Na and X_CP from AER-2), rounded;
+#: the rows above are a hand-written transonic rise and supersonic fall in
+#: RocketForge's own numbers. They describe no real vehicle and no
+#: measurement. Rows: (M, C_D0, C_Na per rad, X_CP m).
+EXAMPLE_FLIGHT = {
+    "small": {"aero_source": "estimate", "site_altitude": 0.0, "rail_length": 1.0,
+              "rail_elevation": math.radians(85.0), "wind_speed": 3.0,
+              "turbulence_intensity": 0.1, "seed": 1, "roughness": 5e-6,
+              "fin_profile": "rounded", "table": ()},
+    "large": {"aero_source": "table", "site_altitude": 0.0, "rail_length": 20.0,
+              "rail_elevation": math.radians(85.0), "wind_speed": 2.0,
+              "turbulence_intensity": 0.1, "seed": 1, "roughness": 20e-6,
+              "fin_profile": "rounded",
+              "table": ((0.0, 0.42, 19.5, 6.20), (0.3, 0.37, 19.7, 6.21),
+                        (0.6, 0.42, 20.4, 6.23), (0.8, 0.48, 21.3, 6.25),
+                        (0.9, 0.55, 21.8, 6.26), (1.0, 0.75, 22.2, 6.27),
+                        (1.1, 0.80, 22.0, 6.29), (1.2, 0.76, 21.0, 6.31),
+                        (1.5, 0.65, 19.0, 6.34), (2.0, 0.54, 16.0, 6.38),
+                        (2.5, 0.47, 14.0, 6.40), (3.0, 0.42, 12.5, 6.42))},
+}
+
+
+def example_flight_inputs(key: str) -> FlightInputs:
+    """EXAMPLE_FLIGHT[key] as the engineering layer's inputs."""
+    e = EXAMPLE_FLIGHT[key]
+    return FlightInputs(
+        aero_source=e["aero_source"], site_altitude=e["site_altitude"],
+        rail_length=e["rail_length"], rail_elevation=e["rail_elevation"],
+        wind_speed=e["wind_speed"], turbulence_intensity=e["turbulence_intensity"],
+        seed=e["seed"], roughness=e["roughness"], fin_profile=FinProfile(e["fin_profile"]),
+        table=tuple(AeroTableRow(*row) for row in e["table"]))
