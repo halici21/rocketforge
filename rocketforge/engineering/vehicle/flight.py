@@ -102,6 +102,11 @@ class FlightInputs:
     nozzle_exit_diameter: float | None = None      # m
     thrust_reference_pressure: float | None = None  # Pa, where the curve was measured
     jet_damping: float | None = None   # C_da, N m s
+    # AER-6b (6-DOF only; the pitch-plane model refuses them)
+    launch_azimuth: float = 0.0        # rad, clockwise from north
+    wind_from: float | None = None     # rad, the azimuth the wind blows from; None: along x
+    fin_cant: tuple[float, ...] = ()   # rad per fin set, positive rolls the body +p
+    roll_inertia: float | None = None  # kg m^2 about the axis, stated
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,7 +123,7 @@ class FlightSample:
     dynamic_pressure: float
     alpha: float
     flight_path: float        # gamma, air-relative
-    wind: float
+    wind: float               # along x (the launch azimuth), m/s
     thrust: float
     axial_force: float        # q A C_A, N
     normal_force: float       # q A C_Na alpha, N
@@ -129,6 +134,22 @@ class FlightSample:
     margin: float             # calibers
     on_rail: bool
     drag: DragBreakdown | None
+    # AER-6b; zero in the pitch plane
+    crossrange: float = 0.0   # m, to the left of the launch azimuth
+    v_cross: float = 0.0
+    wind_cross: float = 0.0   # along y, m/s
+    sideslip: float = 0.0     # beta = atan2(v_b, u_b)
+    heading: float = 0.0      # body axis azimuth left of the launch azimuth, rad
+    roll: float = 0.0
+    roll_rate: float = 0.0
+    quaternion: tuple[float, float, float, float] | None = None
+
+    @property
+    def total_alpha(self) -> float:
+        """The total angle of attack between the body axis and the air flow."""
+        if self.sideslip == 0.0:
+            return abs(self.alpha)
+        return math.atan(math.hypot(math.tan(self.alpha), math.tan(self.sideslip)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,6 +197,12 @@ class Flight:
     max_alpha_time: float
     min_margin: float | None          # after rail exit, calibers
     min_margin_time: float | None
+    # AER-6b
+    six_dof: bool = False
+    apogee_crossrange: float | None = None
+    rail_exit_sideslip: float | None = None
+    max_roll_rate: float = 0.0        # |p|, rad/s
+    roll_inertia: float = 0.0         # as used, kg m^2
 
 
 class _OutOfDomain(Exception):
@@ -265,6 +292,8 @@ class _Aero:
 class _Model:
     """The right-hand side and everything it needs."""
 
+    six_dof = False
+
     def __init__(self, vehicle: Vehicle, inputs: FlightInputs, drag):
         self.mass = _Mass(vehicle)
         self.aero = _Aero(vehicle, inputs, drag)
@@ -299,6 +328,39 @@ class _Model:
             f += (p_ref - pressure) * area
         return max(f, 0.0)
 
+    # -- the integrator's questions (the 6-DOF model answers them too) --------
+
+    def initial(self) -> list[float]:
+        return [0.0, 0.0, 0.0, 0.0, self.rail_angle, 0.0]
+
+    def moving(self, dy) -> bool:
+        return dy[2] != 0.0 or dy[3] != 0.0
+
+    def rail_speed(self, y) -> float:
+        return y[2] * self.cos_r + y[3] * self.sin_r
+
+    def rail_distance(self, y) -> float:
+        return y[0] * self.cos_r + y[1] * self.sin_r
+
+    def release(self, y) -> None:
+        y[4], y[5] = self.rail_angle, 0.0
+
+    def climb(self, y) -> float:
+        return y[3]
+
+    def altitude(self, y) -> float:
+        return y[1]
+
+    def tidy(self, y) -> None:
+        pass
+
+    def sample(self, t: float, y: list[float], aux, on_rail: bool) -> FlightSample:
+        (speed, mach, q, alpha, gamma, wind, thrust, axial, normal, cd0, m, x_cg, x_cp,
+         breakdown, _freq) = aux
+        return FlightSample(t, y[0], y[1], y[2], y[3], y[4], y[5], speed, mach, q, alpha,
+                            gamma, wind, thrust, axial, normal, cd0, m, x_cg, x_cp,
+                            (x_cp - x_cg) / self.d_ref, on_rail, breakdown)
+
     def rates(self, t: float, y: list[float], on_rail: bool, after: bool = False):
         x, z, vx, vz, theta, omega = y
         h = self.site + z
@@ -320,8 +382,7 @@ class _Model:
         x_cp = s1 / s0
         if on_rail:
             accel = (thrust - axial - m * g * self.sin_r) / m
-            u = vx * self.cos_r + vz * self.sin_r
-            if u <= 0.0 and accel < 0.0:
+            if self.rail_speed(y) <= 0.0 and accel < 0.0:
                 accel = 0.0
             gamma = math.atan2(vaz, vax) if speed > _TINY else self.rail_angle
             alpha = 0.0
@@ -364,7 +425,7 @@ def _finite(value) -> bool:
             and math.isfinite(value))
 
 
-def _check(vehicle: Vehicle, inputs: FlightInputs) -> list[Diagnostic]:
+def _check(vehicle: Vehicle, inputs: FlightInputs, six_dof: bool = False) -> list[Diagnostic]:
     errors = list(validate(vehicle))
     if vehicle.motor is None:
         errors.append(_error("NO_MOTOR", "The vehicle has no motor to fly on.", "motor"))
@@ -389,6 +450,9 @@ def _check(vehicle: Vehicle, inputs: FlightInputs) -> list[Diagnostic]:
         bad.append("a curve reference pressure above zero, when stated")
     if inputs.aero_source not in AERO_SOURCES:
         bad.append("an aerodynamic source: estimate or table")
+    if not six_dof and (inputs.wind_from is not None or any(inputs.fin_cant)):
+        bad.append("no wind direction and no fin cant: the pitch-plane model takes the wind "
+                   "along the launch plane and no roll (use the 6-DOF model)")
     if bad:
         errors.append(_error("FLIGHT_INPUT_INVALID", "State " + "; ".join(bad) + ".", "inputs"))
     if inputs.aero_source == AERO_TABLE:
@@ -430,24 +494,32 @@ def _peak(samples: list[FlightSample], key) -> tuple[float, float, int]:
     return value, time, i
 
 
-def simulate_flight(vehicle: Vehicle, inputs: FlightInputs) -> Solution[Flight]:
-    """Fly the vehicle from the pad to apogee, or as far as the aerodynamic source reaches."""
-    errors = _check(vehicle, inputs)
+def _prepare(vehicle: Vehicle, inputs: FlightInputs, errors: list) -> tuple:
+    """The drag model the estimate needs, and any further refusals."""
     drag = None
     if not errors and inputs.aero_source == AERO_ESTIMATE:
         made = drag_model(vehicle, DragInputs(inputs.roughness, inputs.fin_profile,
                                               inputs.nozzle_exit_diameter))
-        errors += list(made.diagnostics) if made.value is None else []
+        errors = errors + (list(made.diagnostics) if made.value is None else [])
         drag = made.value
     elif not errors and inputs.nozzle_exit_diameter is not None and not (
             _finite(inputs.nozzle_exit_diameter) and inputs.nozzle_exit_diameter > 0.0):
-        errors.append(_error("FLIGHT_INPUT_INVALID",
-                             "The nozzle exit diameter, when stated, must be above zero.",
-                             "nozzle_exit_diameter"))
+        errors = errors + [_error("FLIGHT_INPUT_INVALID",
+                                  "The nozzle exit diameter, when stated, must be above zero.",
+                                  "nozzle_exit_diameter")]
+    return drag, errors
+
+
+def simulate_flight(vehicle: Vehicle, inputs: FlightInputs) -> Solution[Flight]:
+    """Fly the vehicle from the pad to apogee, or as far as the aerodynamic source reaches."""
+    drag, errors = _prepare(vehicle, inputs, _check(vehicle, inputs))
     if errors:
         return Solution(None, Status.NO_SOLUTION, tuple(errors))
+    return _integrate(vehicle, inputs, _Model(vehicle, inputs, drag), drag)
 
-    model = _Model(vehicle, inputs, drag)
+
+def _integrate(vehicle: Vehicle, inputs: FlightInputs, model, drag) -> Solution[Flight]:
+    """AER-6a F11's loop over either model: rail, liftoff, events, domain stop."""
     burn = model.burn
     curve_times = sorted({t for t, _ in vehicle.motor.thrust_curve if t > 0.0})
 
@@ -460,15 +532,9 @@ def simulate_flight(vehicle: Vehicle, inputs: FlightInputs) -> Solution[Flight]:
             out = min(out, (math.floor(t * SAMPLE_RATE + 1e-9) + 1) / SAMPLE_RATE)
         return out
 
-    def sample(t: float, y: list[float], aux, on_rail: bool) -> FlightSample:
-        (speed, mach, q, alpha, gamma, wind, thrust, axial, normal, cd0, m, x_cg, x_cp,
-         breakdown, _freq) = aux
-        return FlightSample(t, y[0], y[1], y[2], y[3], y[4], y[5], speed, mach, q, alpha,
-                            gamma, wind, thrust, axial, normal, cd0, m, x_cg, x_cp,
-                            (x_cp - x_cg) / model.d_ref, on_rail, breakdown)
-
+    sample = model.sample
     t = 0.0
-    y = [0.0, 0.0, 0.0, 0.0, inputs.rail_elevation, 0.0]
+    y = model.initial()
     on_rail = True
     samples: list[FlightSample] = []
     events: list[FlightEvent] = [FlightEvent("ignition", "Ignition", 0.0, 0.0, 0.0)]
@@ -517,15 +583,14 @@ def simulate_flight(vehicle: Vehicle, inputs: FlightInputs) -> Solution[Flight]:
         nonlocal t, y, steps, largest
         t = landing if abs(t + h - landing) < 1e-9 else t + h
         y = y_new
+        model.tidy(y)
         steps += 1
         largest = max(largest, h)
 
     def held(time: float) -> bool:
-        dy = model.rates(time, y, True)[0]
-        return dy[2] == 0.0 and dy[3] == 0.0
+        return not model.moving(model.rates(time, y, True)[0])
 
-    def rail_distance(state: list[float]) -> float:
-        return state[0] * model.cos_r + state[1] * model.sin_r
+    rail_distance = model.rail_distance
 
     while True:
         try:
@@ -536,9 +601,9 @@ def simulate_flight(vehicle: Vehicle, inputs: FlightInputs) -> Solution[Flight]:
         current = sample(t, y, aux, on_rail)
         samples.append(current)
         if on_rail and liftoff is None:
-            if t >= burn and k1[2] == 0.0 and k1[3] == 0.0:
+            if t >= burn and not model.moving(k1):
                 return _no_liftoff()
-            if k1[2] != 0.0 or k1[3] != 0.0:
+            if model.moving(k1):
                 liftoff = t
                 event("liftoff", "Liftoff", current)
             else:
@@ -562,7 +627,7 @@ def simulate_flight(vehicle: Vehicle, inputs: FlightInputs) -> Solution[Flight]:
         if abs(t - burn) < 1e-9 and burnout_sample is None:
             burnout_sample = current
             event("burnout", "Burnout", current)
-        if on_rail and t >= burn and y[2] * model.cos_r + y[3] * model.sin_r <= 0.0:
+        if on_rail and t >= burn and model.rail_speed(y) <= 0.0:
             return _no_liftoff()
         if t >= TIME_LIMIT:
             stop_reason = "time"
@@ -586,12 +651,12 @@ def simulate_flight(vehicle: Vehicle, inputs: FlightInputs) -> Solution[Flight]:
             h = first_crossing(h, k1, True, lambda tr: rail_distance(tr) >= inputs.rail_length)
             advance(h, attempt(h, k1, True)[0], landing)
             on_rail = False
-            y[4], y[5] = inputs.rail_elevation, 0.0
+            model.release(y)
             rail_exit = sample(t, y, model.rates(t, y, False, True)[1], False)
             event("rail_exit", "Rail exit", rail_exit)
             continue
-        if not on_rail and y[3] > 0.0 and y_new[3] <= 0.0:
-            h = first_crossing(h, k1, False, lambda tr: tr[3] <= 0.0)
+        if not on_rail and model.climb(y) > 0.0 and model.climb(y_new) <= 0.0:
+            h = first_crossing(h, k1, False, lambda tr: model.climb(tr) <= 0.0)
             advance(h, attempt(h, k1, False)[0], landing)
             top = sample(t, y, model.rates(t, y, False, True)[1], False)
             samples.append(top)
@@ -599,7 +664,7 @@ def simulate_flight(vehicle: Vehicle, inputs: FlightInputs) -> Solution[Flight]:
             completed = True
             break
         advance(h, y_new, landing)
-        if not on_rail and y[1] < 0.0:
+        if not on_rail and model.altitude(y) < 0.0:
             stop_reason = "ground"
             break
 
@@ -633,16 +698,15 @@ def _finish(vehicle, inputs, model, drag, samples, events, completed, stop_reaso
     accel = max(((s.thrust - s.axial_force) / s.mass for s in samples), default=0.0)
     loaded = [s for s in free if s.dynamic_pressure >= ALPHA_CHECK_Q_FRACTION * q]
     if loaded:
-        worst_alpha = max(loaded, key=lambda s: abs(s.alpha))
+        worst_alpha = max(loaded, key=lambda s: s.total_alpha)
     if free:
         worst_margin = min(free, key=lambda s: s.margin)
     top = samples[-1] if completed else None
     max_q_event = FlightEvent("max_q", "Maximum q", q_t, samples[qi].altitude, samples[qi].airspeed)
     events = sorted(events + [max_q_event], key=lambda e: e.time)
 
-    rail_alpha = None
-    if rail_exit is not None:
-        rail_alpha = math.remainder(inputs.rail_elevation - rail_exit.flight_path, math.tau)
+    rail_alpha = None if rail_exit is None else rail_exit.alpha
+    six = model.six_dof
     flight = Flight(
         inputs=inputs, samples=tuple(samples), events=tuple(events), completed=completed,
         stop_reason=stop_reason, steps=steps, largest_step=largest,
@@ -660,10 +724,15 @@ def _finish(vehicle, inputs, model, drag, samples, events, completed, stop_reaso
         max_speed=speed, max_speed_time=speed_t, max_mach=max(s.mach for s in samples),
         max_q=q, max_q_time=q_t, max_q_altitude=samples[qi].altitude,
         max_acceleration=accel,
-        max_alpha=abs(worst_alpha.alpha) if loaded else 0.0,
+        max_alpha=worst_alpha.total_alpha if loaded else 0.0,
         max_alpha_time=worst_alpha.time if loaded else 0.0,
         min_margin=worst_margin.margin if free else None,
-        min_margin_time=worst_margin.time if free else None)
+        min_margin_time=worst_margin.time if free else None,
+        six_dof=six,
+        apogee_crossrange=None if top is None else top.crossrange,
+        rail_exit_sideslip=None if rail_exit is None else rail_exit.sideslip,
+        max_roll_rate=max((abs(s.roll_rate) for s in samples), default=0.0),
+        roll_inertia=getattr(model, "roll_inertia", 0.0))
     return Solution(flight, *_diagnose(vehicle, inputs, flight))
 
 
@@ -694,9 +763,11 @@ def _diagnose(vehicle, inputs, flight: Flight) -> tuple[Status, tuple[Diagnostic
             f"|α| reaches {math.degrees(flight.max_alpha):.3g}° at t = {flight.max_alpha_time:.3g}"
             " s, above the 10° linear range of the normal-force model; the trajectory there is "
             "outside its domain.", "alpha")
-    if flight.rail_exit_alpha is not None and abs(flight.rail_exit_alpha) > LINEAR_ANGLE_LIMIT:
+    exit_angle = (None if flight.rail_exit_alpha is None else math.atan(math.hypot(
+        math.tan(flight.rail_exit_alpha), math.tan(flight.rail_exit_sideslip or 0.0))))
+    if exit_angle is not None and exit_angle > LINEAR_ANGLE_LIMIT:
         add("RAIL_EXIT_ANGLE_ABOVE_LINEAR", Severity.WARNING,
-            f"The angle of attack at rail exit is {math.degrees(flight.rail_exit_alpha):.3g}°: "
+            f"The angle of attack at rail exit is {math.degrees(exit_angle):.3g}°: "
             "the exit speed is low for this wind.", "rail_length")
     if inputs.aero_source == AERO_ESTIMATE:
         if flight.max_mach >= 0.5:

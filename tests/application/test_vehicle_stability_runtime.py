@@ -198,6 +198,36 @@ def _drive() -> dict:
     named("flightSource").selected.emit(1); settle(0.3)
     out["flight_status_after_source"] = named("flightStatus").property("text")
     out["flight_computations_after_source"] = flight.computations
+
+    # 9. Flight Simulation in 6-DOF: the model is one more question; the ground
+    #    track and the rear view move with the frame and compute nothing
+    named("flightSource").selected.emit(0)
+    named("flightModel").selected.emit(1); settle(0.3)
+    for key, text in (("launch_azimuth_deg", "30"), ("wind_from_deg", "120"),
+                      ("fin_cant_deg", "1"), ("roll_inertia", "0.0003")):
+        flight.setInput(key, text)
+    settle(0.3)
+    out["flight6_inputs_visible"] = named("flight_fin_cant_deg").property("visible")
+    named("flightCompute").clicked.emit(); settle(2.5)
+    out["flight6_computations"] = flight.computations
+    out["flight6_status"] = named("flightStatus").property("text")
+    out["flight6_six_dof"] = flight.property("sixDof")
+    out["flight6_crossrange"] = named("flightValue_crossrange").property("text")
+    out["flight6_rear_visible"] = named("flightRearView").property("visible")
+    toggle = named("flightTopView")
+    toggle.setProperty("checked", True); toggle.toggled.emit(); settle(0.5)
+    out["flight6_track_visible"] = named("flightGroundTrack").property("visible")
+    out["flight6_side_hidden"] = not named("flightTrajectory").property("visible")
+    dot = named("flightTrackMarker")
+    flight.setFrame(0); settle(0.3)
+    start = (dot.property("x"), dot.property("y"))
+    flight.setFrame(flight.property("frameCount") - 1); settle(0.5)
+    out["flight6_track_moved"] = (abs(dot.property("x") - start[0])
+                                  + abs(dot.property("y") - start[1])) > 5.0
+    out["flight6_frame_label"] = named("flightFrameLabel").property("text")
+    out["flight6_computations_after_play"] = flight.computations
+    for theme in ("dark", "light"):
+        window.setProperty("themeMode", theme); settle(0.3)
     out["warnings"] = warnings
     return out
 
@@ -306,6 +336,19 @@ def test_flight_page_computes_only_on_compute(run):
     # choosing the stated table makes this result stale, and computes nothing
     assert run["flight_status_after_source"] == "Stale — compute again"
     assert run["flight_computations_after_source"] == 1
+
+
+def test_six_dof_flight_shows_the_ground_track_and_the_roll(run):
+    assert run["flight6_inputs_visible"]
+    assert run["flight6_computations"] == 2
+    assert run["flight6_status"].startswith("Computed")
+    assert run["flight6_six_dof"]
+    assert abs(float(run["flight6_crossrange"])) > 1.0
+    assert run["flight6_rear_visible"]
+    assert run["flight6_track_visible"] and run["flight6_side_hidden"]
+    assert run["flight6_track_moved"]
+    assert "β" in run["flight6_frame_label"]
+    assert run["flight6_computations_after_play"] == 2
 
 
 def test_no_warning_and_no_accumulating_pages(run):

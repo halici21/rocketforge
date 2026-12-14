@@ -160,8 +160,8 @@ QtObject {
         // Flight Simulation (AER-6a): 3-DOF pad-to-apogee flight with the drag
         // build-up, wind and turbulence. Computes on Compute.
         { key: "flightsimulation", label: "Flight Simulation", page: "FlightSimulationPage.qml",
-          computed: true, solverNote: "RocketForge 3-DOF flight · OpenRocket techdoc 13.05 drag and turbulence; RK4",
-          computedNote: "Pitch plane, pad to apogee; linear normal force; stops where the aerodynamic source ends" }
+          computed: true, solverNote: "RocketForge 3-DOF and 6-DOF flight · OpenRocket techdoc 13.05 drag, turbulence and roll; RK4",
+          computedNote: "Pitch plane or six degrees of freedom, pad to apogee; linear normal force; stops where the aerodynamic source ends" }
     ]
 
     // ---- Analysis Experience R2: progressive-disclosure families --------

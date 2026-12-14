@@ -30,13 +30,14 @@ __all__ = ["FlightController"]
 
 ROW_ROLES = ("key", "label", "rowValue", "unit", "note")
 SOURCES = (AERO_ESTIMATE, AERO_TABLE)
+MODELS = ("3dof", "6dof")
 PROFILES = (FinProfile.SQUARE, FinProfile.ROUNDED, FinProfile.AIRFOIL)
 
 # Inputs as the page states them (degrees, percent, µm, mm and kPa in the
 # application layer only).
 FIELDS = ("site_altitude", "rail_length", "rail_elevation_deg", "wind_speed",
           "turbulence_pct", "seed", "roughness_um", "nozzle_exit_mm", "thrust_reference_kpa",
-          "jet_damping")
+          "jet_damping", "launch_azimuth_deg", "wind_from_deg", "fin_cant_deg", "roll_inertia")
 REQUIRED = ("site_altitude", "rail_length", "rail_elevation_deg", "wind_speed",
             "turbulence_pct", "seed")
 
@@ -91,6 +92,7 @@ class FlightController(QObject):
         QObject.__init__(self, parent)
         self._source = vehicle_source
         self._aero = AERO_ESTIMATE
+        self._model = "3dof"
         self._profile = FinProfile.ROUNDED
         self._values: dict[str, float | None] = dict.fromkeys(FIELDS)
         self._table_text = ""
@@ -98,7 +100,9 @@ class FlightController(QObject):
         self._result: service.FlightResult | None = None
         self._frames: list[dict] = []
         self._frame = 0
-        self._curves: dict = {k: [] for k in ("altitude", "speed", "q", "alpha", "margin")}
+        self._curves: dict = {k: [] for k in ("altitude", "speed", "q", "alpha", "margin",
+                                               "roll")}
+        self._track: dict = {}
         self._drag: list = []
         self._trajectory: dict = {}
         self._drawing: dict = {}
@@ -127,7 +131,9 @@ class FlightController(QObject):
                 "wind_speed": e["wind_speed"],
                 "turbulence_pct": 100.0 * e["turbulence_intensity"], "seed": float(e["seed"]),
                 "roughness_um": 1e6 * e["roughness"], "nozzle_exit_mm": None,
-                "thrust_reference_kpa": None, "jet_damping": None}
+                "thrust_reference_kpa": None, "jet_damping": None,
+                "launch_azimuth_deg": 0.0, "wind_from_deg": None, "fin_cant_deg": 0.0,
+                "roll_inertia": None}
             self._table_text = format_table(e["table"])
         self.inputsChanged.emit()
         self.resultChanged.emit()
@@ -155,6 +161,15 @@ class FlightController(QObject):
         def scaled(key, factor):
             return None if v[key] is None else v[key] * factor
 
+        six = self._model == "6dof"
+        vehicle = self._source.vehicle()
+        cant = math.radians(v["fin_cant_deg"] or 0.0)
+        # The stated cant applies to the aft-most fin set, the tail.
+        cants = ()
+        if six and cant != 0.0 and vehicle is not None and vehicle.fin_sets:
+            aft = max(range(len(vehicle.fin_sets)),
+                      key=lambda i: vehicle.fin_sets[i].root_leading_edge)
+            cants = tuple(cant if i == aft else 0.0 for i in range(len(vehicle.fin_sets)))
         return FlightInputs(
             aero_source=self._aero, site_altitude=v["site_altitude"],
             rail_length=v["rail_length"], rail_elevation=math.radians(v["rail_elevation_deg"]),
@@ -162,13 +177,17 @@ class FlightController(QObject):
             seed=int(seed), roughness=scaled("roughness_um", 1e-6), fin_profile=self._profile,
             table=table, nozzle_exit_diameter=scaled("nozzle_exit_mm", 1e-3),
             thrust_reference_pressure=scaled("thrust_reference_kpa", 1e3),
-            jet_damping=v["jet_damping"])
+            jet_damping=v["jet_damping"],
+            launch_azimuth=math.radians(v["launch_azimuth_deg"] or 0.0) if six else 0.0,
+            wind_from=(math.radians(v["wind_from_deg"])
+                       if six and v["wind_from_deg"] is not None else None),
+            fin_cant=cants, roll_inertia=v["roll_inertia"] if six else None)
 
     def _question(self):
         vehicle = self._vehicle()
         if vehicle is None:
             return None
-        return (vehicle_fingerprint(vehicle), self._aero, self._profile,
+        return (vehicle_fingerprint(vehicle), self._model, self._aero, self._profile,
                 tuple(self._values[k] for k in FIELDS), self._table())
 
     def _announce(self) -> None:
@@ -189,6 +208,16 @@ class FlightController(QObject):
         if 0 <= index < len(SOURCES) and SOURCES[index] != self._aero:
             self._aero = SOURCES[index]
             self._announce()
+
+    @Slot(int)
+    def setModel(self, index: int) -> None:
+        if 0 <= index < len(MODELS) and MODELS[index] != self._model:
+            self._model = MODELS[index]
+            self._announce()
+
+    @Property(int, notify=inputsChanged)
+    def modelIndex(self) -> int:
+        return MODELS.index(self._model)
 
     @Slot(int)
     def setProfile(self, index: int) -> None:
@@ -282,7 +311,8 @@ class FlightController(QObject):
             self.resultChanged.emit()
             return
         vehicle = self._vehicle()
-        r = service.compute(vehicle, self._inputs(), self._question())
+        r = service.compute(vehicle, self._inputs(), self._question(),
+                            six_dof=self._model == "6dof")
         self.computations += 1
         self._result = r
         self._message = ""
@@ -293,7 +323,9 @@ class FlightController(QObject):
         self._curves = service.curves(r)
         self._drag = service.drag_curve(r)
         self._trajectory = service.trajectory(r)
-        self._drawing = service.drawing(vehicle)
+        self._drawing = service.drawing(vehicle, r.inputs.fin_cant)
+        self._track = service.ground_track(r)
+        self._assumptions.set_rows(service.assumptions(self._model == "6dof"))
         self._frames = service.frames(r)
         self._frame = 0
         self.resultChanged.emit()
@@ -387,6 +419,19 @@ class FlightController(QObject):
     @Property("QVariantList", notify=resultChanged)
     def marginCurve(self):
         return self._curves["margin"]
+
+    @Property("QVariantList", notify=resultChanged)
+    def rollCurve(self):
+        return self._curves["roll"]
+
+    @Property("QVariantMap", notify=resultChanged)
+    def groundTrack(self):
+        return self._track if self._flight() is not None else {}
+
+    @Property(bool, notify=resultChanged)
+    def sixDof(self) -> bool:
+        f = self._flight()
+        return f is not None and f.six_dof
 
     @Property("QVariantList", notify=resultChanged)
     def dragCurve(self):
@@ -489,6 +534,23 @@ class FlightController(QObject):
     def frameXcp(self) -> float:
         return self._frame_value("xcp")
 
+    @Property(float, notify=frameChanged)
+    def frameEast(self) -> float:
+        return self._frame_value("east")
+
+    @Property(float, notify=frameChanged)
+    def frameNorth(self) -> float:
+        return self._frame_value("north")
+
+    @Property(float, notify=frameChanged)
+    def frameRoll(self) -> float:
+        """Roll angle about the body axis, rad (the rear view turns by it)."""
+        return self._frame_value("roll")
+
+    @Property(float, notify=frameChanged)
+    def frameBeta(self) -> float:
+        return self._frame_value("beta")
+
     @Property(str, notify=frameChanged)
     def frameLabel(self) -> str:
         if not self._frames:
@@ -496,4 +558,6 @@ class FlightController(QObject):
         f = self._frames[self._frame]
         return (f"t {f['t']:.2f} s · h {f['z']:.0f} m · x {f['x']:.0f} m · V {f['speed']:.0f} m/s · "
                 f"M {f['mach']:.2f} · q {f['q'] / 1000:.1f} kPa · θ {math.degrees(f['theta']):.1f}° · "
-                f"α {math.degrees(f['alpha']):.2f}° · wind {f['wind']:.1f} m/s")
+                f"α {math.degrees(f['alpha']):.2f}° · wind {f['wind']:.1f} m/s"
+                + (f" · β {math.degrees(f['beta']):.2f}° · p {math.degrees(f['rollRate']):.0f}°/s"
+                   if self.sixDof else ""))

@@ -129,3 +129,67 @@ def test_thinning_keeps_events_and_alpha_starts_at_rail_exit():
     assert all(b["y"] >= a["y"] - 1e-12 for s1, s2 in zip(drag, drag[1:])
                for a, b in zip(s1["points"], s2["points"]))
     assert total[0]["x"] == pytest.approx(0.05)
+
+
+# ---------------------------------------------------------------- AER-6b
+
+
+def test_the_six_dof_model_is_one_more_question_and_matches_the_engine(pair):
+    import dataclasses
+
+    from rocketforge.engineering.vehicle import simulate_flight_6dof
+
+    source, c = pair
+    source.load("small")
+    c.compute()
+    assert not c.sixDof and c.groundTrack == {} and c.rollCurve == []
+    c.setModel(1)
+    assert c.modelIndex == 1 and c.statusLabel == "Stale — compute again"
+    for key, text in (("launch_azimuth_deg", "30"), ("wind_from_deg", "120"),
+                      ("fin_cant_deg", "1"), ("roll_inertia", "0.0003")):
+        c.setInput(key, text)
+    c.compute()
+    assert c.computations == 2 and c.sixDof and c.completed
+    vehicle = EXAMPLE_VEHICLES["small"]()
+    aft = max(range(len(vehicle.fin_sets)), key=lambda i: vehicle.fin_sets[i].root_leading_edge)
+    cants = tuple(math.radians(1.0) if i == aft else 0.0 for i in range(len(vehicle.fin_sets)))
+    inputs = dataclasses.replace(example_flight_inputs("small"),
+                                 launch_azimuth=math.radians(30.0),
+                                 wind_from=math.radians(120.0), fin_cant=cants,
+                                 roll_inertia=3e-4)
+    direct = simulate_flight_6dof(vehicle, inputs).value
+    rows = {r["key"]: r for r in c.summaryModel.rows()}
+    assert float(rows["apogee"]["rowValue"]) == pytest.approx(direct.apogee, rel=1e-3)
+    assert float(rows["crossrange"]["rowValue"]) == pytest.approx(direct.apogee_crossrange,
+                                                                 rel=1e-3)
+    assert "max_roll" in rows and "rail_beta" in rows
+    # The ground track turns the launch axes to east and north.
+    track = c.groundTrack
+    end = track["path"][-1]
+    psi = math.radians(30.0)
+    assert end["x"] == pytest.approx(direct.apogee_downrange * math.sin(psi)
+                                     - direct.apogee_crossrange * math.cos(psi), rel=1e-6)
+    assert end["z"] == pytest.approx(direct.apogee_downrange * math.cos(psi)
+                                     + direct.apogee_crossrange * math.sin(psi), rel=1e-6)
+    assert track["windFrom"] == pytest.approx(math.radians(120.0))
+    assert len(c.rollCurve[0]["points"]) > 10 and len(c.alphaCurve) == 2
+    assert [d["cant"] for d in c.drawing["rear"]] == list(cants)
+    c.setFrame(c.frameCount // 2)
+    assert c.frameRoll != 0.0 and "β" in c.frameLabel
+    titles = [e["title"] for e in c.equationModel.rows()]
+    assert "Roll of canted fins" in titles
+    assert c.assumptionModel.rows()[0]["text"].startswith("Six degrees")
+    assert c.computations == 2
+
+
+def test_the_pitch_plane_model_ignores_the_six_dof_inputs(pair):
+    source, c = pair
+    source.load("small")
+    c.setInput("wind_from_deg", "90")
+    c.setInput("fin_cant_deg", "2")
+    c.compute()
+    assert c.hasFlight and not c.sixDof
+    direct = simulate_flight(EXAMPLE_VEHICLES["small"](), example_flight_inputs("small")).value
+    apogee = next(r for r in c.summaryModel.rows() if r["key"] == "apogee")
+    assert float(apogee["rowValue"]) == pytest.approx(direct.apogee, rel=1e-3)
+    assert not any(r["key"] == "crossrange" for r in c.summaryModel.rows())

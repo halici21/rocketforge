@@ -54,6 +54,7 @@ from .flight import (
     FlightSample,
     simulate_flight,
 )
+from .flight6 import MAX_CANT, roll_damping_moment_of_area, simulate_flight_6dof
 from .pitch_control import (
     LqrWeights,
     PidGains,
@@ -117,6 +118,9 @@ __all__ = [
     "ROUGHNESS_TABLE",
     "drag_model",
     "simulate_flight",
+    "MAX_CANT",
+    "roll_damping_moment_of_area",
+    "simulate_flight_6dof",
     "CG_CLEARANCE_CALIBERS",
     "MAX_SURFACE_DEFLECTION",
     "Actuator",

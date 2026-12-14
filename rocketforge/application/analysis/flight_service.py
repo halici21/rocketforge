@@ -27,6 +27,7 @@ from rocketforge.engineering.vehicle.flight import (
     FREQUENCY_STEP,
     MAX_STEP,
 )
+from rocketforge.engineering.vehicle.flight6 import simulate_flight_6dof
 
 __all__ = [
     "CHART_POINTS",
@@ -41,6 +42,7 @@ __all__ = [
     "equations",
     "event_rows",
     "frames",
+    "ground_track",
     "roughness_presets",
     "summary_rows",
     "trajectory",
@@ -60,8 +62,10 @@ class FlightResult:
     solution: Solution[Flight]
 
 
-def compute(vehicle: Vehicle, inputs: FlightInputs, question: tuple) -> FlightResult:
-    return FlightResult(question, inputs, simulate_flight(vehicle, inputs))
+def compute(vehicle: Vehicle, inputs: FlightInputs, question: tuple,
+            six_dof: bool = False) -> FlightResult:
+    run = simulate_flight_6dof if six_dof else simulate_flight
+    return FlightResult(question, inputs, run(vehicle, inputs))
 
 
 def roughness_presets() -> list[str]:
@@ -74,7 +78,9 @@ def _row(key, label, value, unit="", note="", digits=4):
     elif isinstance(value, str):
         text = value
     else:
-        text = f"{value:.{digits}g}"
+        # Below 1e-9 in its display unit a value is round-off (an angle of attack in a
+        # pure crosswind, say), so it reads as zero rather than as 7.9e-15.
+        text = f"{0.0 if abs(value) < 1e-9 else value:.{digits}g}"
     return {"key": key, "label": label, "rowValue": text, "unit": unit, "note": note}
 
 
@@ -127,6 +133,16 @@ def summary_rows(r: FlightResult) -> list[dict]:
         _row("steps", "Integration steps", f"{f.steps}", "",
              f"RK4; largest step {1000 * f.largest_step:.3g} ms"),
     ]
+    if f.six_dof:
+        rows[3:3] = [_row("crossrange", "Crossrange at apogee", f.apogee_crossrange, "m",
+                          partial or "positive: left of the launch azimuth")]
+        rows.append(_row("max_roll", "Largest roll rate  |p|",
+                         math.degrees(f.max_roll_rate), "°/s",
+                         f"{f.max_roll_rate / (2 * math.pi):.3g} rev/s; roll inertia "
+                         f"{f.roll_inertia:.3g} kg·m²"))
+        rows.append(_row("rail_beta", "Sideslip at rail exit",
+                         None if f.rail_exit_sideslip is None
+                         else math.degrees(f.rail_exit_sideslip), "°"))
     return rows
 
 
@@ -146,7 +162,7 @@ def curves(r: FlightResult) -> dict:
     """Time histories in page units: altitude m, speed m/s, q kPa, α °, margin cal."""
     f = r.solution.value
     if f is None:
-        return {k: [] for k in ("altitude", "speed", "q", "alpha", "margin")}
+        return {k: [] for k in ("altitude", "speed", "q", "alpha", "margin", "roll")}
     s = _thin(f, CHART_POINTS)
     # α from rail exit until q last falls below 1 % of its peak: near apogee
     # q -> 0 and α no longer says anything about the loads (the α advisory
@@ -158,8 +174,12 @@ def curves(r: FlightResult) -> dict:
         "altitude": [_series("altitude", [{"x": p.time, "y": p.altitude} for p in s])],
         "speed": [_series("air speed", [{"x": p.time, "y": p.airspeed} for p in s])],
         "q": [_series("q", [{"x": p.time, "y": p.dynamic_pressure / 1000} for p in s])],
-        "alpha": [_series("α", [{"x": p.time, "y": math.degrees(p.alpha)} for p in loaded])],
+        "alpha": [_series("α", [{"x": p.time, "y": math.degrees(p.alpha)} for p in loaded])]
+        + ([_series("β", [{"x": p.time, "y": math.degrees(p.sideslip)} for p in loaded],
+                    dashed=True)] if f.six_dof else []),
         "margin": [_series("margin", [{"x": p.time, "y": p.margin} for p in s])],
+        "roll": ([_series("p", [{"x": p.time, "y": math.degrees(p.roll_rate)} for p in s])]
+                 if f.six_dof else []),
     }
 
 
@@ -213,23 +233,47 @@ def trajectory(r: FlightResult) -> dict:
     }
 
 
+def ground_track(r: FlightResult) -> dict:
+    """The path seen from above, in metres east and north of the pad."""
+    f = r.solution.value
+    if f is None or not f.six_dof:
+        return {}
+    psi = r.inputs.launch_azimuth
+    s = _thin(f, FRAME_COUNT)
+    east = [p.x * math.sin(psi) - p.crossrange * math.cos(psi) for p in s]
+    north = [p.x * math.cos(psi) + p.crossrange * math.sin(psi) for p in s]
+    out = {"path": [{"x": e, "z": n} for e, n in zip(east, north)],
+           "xMin": min(east + [0.0]), "xMax": max(east + [0.0]),
+           "zMin": min(north + [0.0]), "zMax": max(north + [0.0])}
+    if r.inputs.wind_from is not None:
+        out["windFrom"] = r.inputs.wind_from
+    return out
+
+
 def frames(r: FlightResult) -> list[dict]:
     """Player frames: positions in m, angles in rad, the normal force as a share."""
     f = r.solution.value
     if f is None:
         return []
     s = _thin(f, FRAME_COUNT)
+    psi = r.inputs.launch_azimuth
     top_n = max([abs(p.normal_force) for p in s] + [1e-12])
-    top_w = max([abs(p.wind) for p in s] + [1e-12])
+    # the side and attitude views show the wind along the launch azimuth, on one scale
+    top_w = max([math.hypot(p.wind, p.wind_cross) for p in s] + [1e-12])
     return [{"t": p.time, "x": p.x, "z": p.altitude, "theta": p.theta, "gamma": p.flight_path,
              "alpha": p.alpha, "speed": p.airspeed, "mach": p.mach, "q": p.dynamic_pressure,
              "thrusting": p.thrust > 0.0, "normalShare": p.normal_force / top_n,
-             "windShare": p.wind / top_w, "wind": p.wind, "xcg": p.x_cg, "xcp": p.x_cp,
-             "onRail": p.on_rail, "margin": p.margin}
+             "windShare": p.wind / top_w, "wind": math.hypot(p.wind, p.wind_cross),
+             "xcg": p.x_cg, "xcp": p.x_cp,
+             "onRail": p.on_rail, "margin": p.margin,
+             "east": p.x * math.sin(psi) - p.crossrange * math.cos(psi),
+             "north": p.x * math.cos(psi) + p.crossrange * math.sin(psi),
+             "roll": p.roll, "rollRate": p.roll_rate, "beta": p.sideslip,
+             "heading": p.heading}
             for p in s]
 
 
-def drawing(vehicle: Vehicle) -> dict:
+def drawing(vehicle: Vehicle, cants: tuple = ()) -> dict:
     """The side outline for the attitude view, metres from the nose tip."""
     outline = body_outline(vehicle)
     span = max([y for fs in vehicle.fin_sets for _, y in fin_outline(vehicle, fs)]
@@ -241,6 +285,11 @@ def drawing(vehicle: Vehicle) -> dict:
         "fins": [{"label": fs.label,
                   "points": [{"x": x, "y": y} for x, y in fin_outline(vehicle, fs)]}
                  for fs in vehicle.fin_sets],
+        # the rear view: body radius and, per fin set, count, span and cant (rad)
+        "radius": vehicle.reference_diameter / 2.0,
+        "rear": [{"count": fs.count, "span": fs.span,
+                  "cant": cants[i] if i < len(cants) else 0.0}
+                 for i, fs in enumerate(vehicle.fin_sets)],
     }
 
 
@@ -298,14 +347,42 @@ def equations(r: FlightResult) -> list[dict]:
          "substituted": f"{f.steps} steps, largest {1000 * f.largest_step:.3g} ms "
                         f"(limits {1000 * MAX_STEP:g} ms and {FREQUENCY_STEP:g}/ω_n)"},
     ]
+    if f.six_dof:
+        out[0] = {
+            "title": "Translation (6-DOF)",
+            "equation": "m v′ = R [T − q A C_A,  F_n] − m g e_z,  "
+                        "F_n = q A C_Nα α_t along −v_b,⊥",
+            "source": "body forces turned to launch axes by the attitude quaternion "
+                      "(OpenRocket Eqs. 4.13–4.16); α_t = atan2(|v_b,⊥|, u_b)",
+            "substituted": out[0]["substituted"]}
+        out[1] = {
+            "title": "Rotation (6-DOF, axisymmetric)",
+            "equation": "I_x p′ = L,  I_t q′ = M_y − p r (I_x − I_t),  "
+                        "I_t r′ = M_z − p q (I_t − I_x),  quat′ = ½ quat ⊗ (0, p, q, r)",
+            "source": "Euler's equations for principal axes; quaternion rate in place of the "
+                      "printed update Eq. 4.24 (AER-6b G2)",
+            "substituted": f"I_x = {f.roll_inertia:.4g} kg·m²; largest |p| "
+                           f"{math.degrees(f.max_roll_rate):.4g}°/s"}
+        out.insert(2, {
+            "title": "Roll of canted fins",
+            "equation": "L = q A d [N (y_MAC + r_t)(C_Nα)₁ δ / d − N C_Nα0 p Σ c ξ² Δξ / (A d V)]",
+            "source": "OpenRocket Eqs. 3.66, 3.69 and 3.70, C_Nα0 = 2π/β (Eq. 3.38); "
+                      "subsonic strip theory",
+            "substituted": "fin cants " + (", ".join(f"{math.degrees(c):.3g}°"
+                                                    for c in r.inputs.fin_cant) or "none")})
     return out
 
 
-def assumptions() -> list[dict]:
+def assumptions(six_dof: bool = False) -> list[dict]:
+    first = ({"text": "Six degrees of freedom over a flat Earth without rotation.",
+              "consequence": "The Coriolis drift and the Earth's curvature are absent; roll "
+                             "comes only from canted fins (subsonic strip theory)."}
+             if six_dof else
+             {"text": "Pitch plane only: x downrange, z up, a flat Earth without rotation.",
+              "consequence": "Yaw, roll and the Coriolis drift are absent; a crosswind out of "
+                             "the plane needs the 6-DOF model."})
     return [
-        {"text": "Pitch plane only: x downrange, z up, a flat Earth without rotation.",
-         "consequence": "Yaw, roll and the Coriolis drift are absent; a crosswind out of the "
-                        "plane cannot be stated (AER-6b)."},
+        first,
         {"text": "Linear normal force, C_A = C_D0.",
          "consequence": "Above |α| 10° the forces are outside the model and the page warns; "
                         "the source's α-growth of the axial force is not given in closed form."},

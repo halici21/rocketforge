@@ -8,9 +8,10 @@ import "../components"
 import "../data"
 
 /*
- * Flight Simulation - the 3-DOF pitch-plane flight of the vehicle Vehicle
- * Stability holds, from the pad to apogee, with the drag build-up, wind and
- * turbulence (AER-6a).
+ * Flight Simulation - the flight of the vehicle Vehicle Stability holds,
+ * from the pad to apogee, with the drag build-up, wind and turbulence: in
+ * the pitch plane (3-DOF, AER-6a) or in six degrees of freedom with a
+ * launch azimuth, a wind direction and canted fins (6-DOF, AER-6b).
  *
  * Nothing is computed until Compute is pressed; changing the vehicle or an
  * input marks the result stale. Every number comes from the
@@ -20,7 +21,9 @@ import "../data"
  *  - the trajectory view moves a marker along the stored path at the stored
  *    attitude θ(t);
  *  - the attitude view turns the vehicle about its CG by θ(t) and shows the
- *    air-relative velocity, the wind and the normal force of that frame.
+ *    air-relative velocity, the wind and the normal force of that frame;
+ *  - in 6-DOF a ground track shows the path from above, and a rear view
+ *    turns the fins by the roll angle of the frame.
  * The path and hull Canvases repaint only on a new result, theme or size.
  */
 Item {
@@ -29,6 +32,8 @@ Item {
     signal workspaceRequested(int index)
     property int section: 0
     property bool stretch: false
+    property bool topView: false
+    readonly property var track: FlightSimulation.groundTrack
 
     readonly property var traj: FlightSimulation.trajectory
     readonly property var view: FlightSimulation.drawing
@@ -185,7 +190,7 @@ Item {
                     spacing: Metrics.spacing.s
                     RFStatusChip {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "3-DOF pitch plane · pad to apogee · RK4"
+                        text: (FlightSimulation.modelIndex === 1 ? "6-DOF" : "3-DOF pitch plane") + " · pad to apogee · RK4"
                         showDot: false
                     }
                     RFStatusChip {
@@ -217,6 +222,13 @@ Item {
             Layout.fillWidth: true
             visible: FlightSimulation.hasVehicle
             spacing: Metrics.spacing.m
+            RFSegmentedControl {
+                objectName: "flightModel"
+                Layout.preferredWidth: 200
+                model: ["3-DOF plane", "6-DOF"]
+                currentIndex: FlightSimulation.modelIndex
+                onSelected: function (index) { FlightSimulation.setModel(index) }
+            }
             RFSegmentedControl {
                 objectName: "flightSource"
                 Layout.preferredWidth: 240
@@ -278,6 +290,21 @@ Item {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            visible: FlightSimulation.hasVehicle && FlightSimulation.modelIndex === 1
+            spacing: Metrics.spacing.m
+            Input { key: "launch_azimuth_deg"; label: "Launch azimuth  ψ"; unit: "°"; step: 5; decimals: 1 }
+            Input { key: "wind_from_deg"; label: "Wind from"; unit: "°"; step: 15; decimals: 0 }
+            Input { key: "fin_cant_deg"; label: "Tail fin cant  δ_f"; unit: "°"; step: 0.5; decimals: 2 }
+            Input { key: "roll_inertia"; label: "Roll inertia  I_x"; unit: "kg·m²"; step: 0.0001; decimals: 5 }
+            Note {
+                text: "Azimuths clockwise from north. Wind from: the direction it blows from; empty means "
+                      + "along the launch azimuth with the signed U above. Cant rolls the vehicle (+p). "
+                      + "Without I_x the fins' own roll inertia is used: a lower bound."
+            }
+        }
+
         RFEmptyState {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -325,9 +352,102 @@ Item {
                         spacing: Metrics.spacing.m
 
                         // ---- trajectory, equal scales ---------------------
+                        // ---- ground track, 6-DOF: east and north on one scale ----
+                        Item {
+                            id: trackView
+                            objectName: "flightGroundTrack"
+                            visible: FlightSimulation.sixDof && page.topView
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: 3
+                            clip: true
+                            readonly property real pad: 34
+                            readonly property real spanE: Math.max(1, (page.track.xMax || 0) - (page.track.xMin || 0))
+                            readonly property real spanN: Math.max(1, (page.track.zMax || 0) - (page.track.zMin || 0))
+                            readonly property real k: Math.min((width - 2 * pad) / spanE, (height - 2 * pad) / spanN)
+                            readonly property real ox: (width - k * spanE) / 2 - k * (page.track.xMin || 0)
+                            readonly property real oy: (height + k * spanN) / 2 + k * (page.track.zMin || 0)
+                            function se(e) { return ox + k * e }
+                            function sn(n) { return oy - k * n }
+                            Canvas {
+                                anchors.fill: parent
+                                property var path: page.track.path
+                                property real k: trackView.k
+                                property real ox: trackView.ox
+                                property real oy: trackView.oy
+                                property color line: Theme.accent
+                                onPathChanged: requestPaint()
+                                onKChanged: requestPaint()
+                                onOxChanged: requestPaint()
+                                onOyChanged: requestPaint()
+                                onLineChanged: requestPaint()
+                                onPaint: {
+                                    var ctx = getContext("2d")
+                                    ctx.reset()
+                                    if (path === undefined || path.length < 2) return
+                                    ctx.strokeStyle = line
+                                    ctx.lineWidth = 2
+                                    ctx.beginPath()
+                                    for (var i = 0; i < path.length; ++i) {
+                                        var qx = trackView.se(path[i].x), qy = trackView.sn(path[i].z)
+                                        if (i === 0) ctx.moveTo(qx, qy); else ctx.lineTo(qx, qy)
+                                    }
+                                    ctx.stroke()
+                                }
+                            }
+                            Rectangle {   // the pad
+                                id: padDot
+                                x: trackView.se(0) - 5; y: trackView.sn(0) - 5
+                                width: 10; height: 10; radius: 5
+                                color: Theme.textSecondary
+                            }
+                            Text {
+                                x: padDot.x + 14; y: padDot.y - 4
+                                text: "pad"
+                                color: Theme.textSecondary
+                                font.family: Typography.sans
+                                font.pixelSize: Typography.meta
+                            }
+                            Rectangle {   // the vehicle seen from above
+                                objectName: "flightTrackMarker"
+                                x: trackView.se(FlightSimulation.frameEast) - 5
+                                y: trackView.sn(FlightSimulation.frameNorth) - 5
+                                width: 10; height: 10; radius: 5
+                                color: Theme.text
+                            }
+                            // the wind, blowing from its stated azimuth
+                            Text {
+                                visible: page.track.windFrom !== undefined
+                                x: trackView.width - 50 - width / 2; y: 88
+                                text: "wind from " + page.deg(page.track.windFrom || 0).toFixed(0) + "°"
+                                color: Theme.accent
+                                font.family: Typography.sans
+                                font.pixelSize: Typography.meta
+                            }
+                            Arrow {
+                                visible: page.track.windFrom !== undefined
+                                readonly property real a: page.track.windFrom || 0
+                                x1: trackView.width - 50 + 30 * Math.sin(a)
+                                y1: 50 - 30 * Math.cos(a)
+                                x2: trackView.width - 50 - 30 * Math.sin(a)
+                                y2: 50 + 30 * Math.cos(a)
+                                color: Theme.accent
+                            }
+                            Text {
+                                x: 8; y: 6
+                                text: "seen from above · north up · east " + (page.track.xMin || 0).toFixed(0)
+                                      + " to " + (page.track.xMax || 0).toFixed(0) + " m · north "
+                                      + (page.track.zMin || 0).toFixed(0) + " to " + (page.track.zMax || 0).toFixed(0) + " m"
+                                color: Theme.textMuted
+                                font.family: Typography.sans
+                                font.pixelSize: Typography.meta
+                            }
+                        }
+
                         Item {
                             id: trajView
                             objectName: "flightTrajectory"
+                            visible: !(FlightSimulation.sixDof && page.topView)
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             Layout.preferredWidth: 3
@@ -601,8 +721,10 @@ Item {
                                 color: Theme.accent
                             }
                             Text {
+                                // the Arrow above hides itself below 3 px; so does its label
+                                visible: 80 * Math.abs(FlightSimulation.frameWindShare) > 3
                                 x: attView.cx + 46; y: attView.height - 22 - height / 2
-                                text: "wind"
+                                text: FlightSimulation.sixDof ? "wind along ψ" : "wind"
                                 color: Theme.accent
                                 font.family: Typography.sans
                                 font.pixelSize: Typography.meta
@@ -624,6 +746,54 @@ Item {
                                       + (FlightSimulation.frameOnRail ? " · on the rail" : "")
                                 color: Theme.textSecondary
                                 font.family: Typography.mono
+                                font.pixelSize: Typography.meta
+                            }
+                        }
+                        // rear view, 6-DOF: the body from behind, turned by the roll angle
+                        Item {
+                            id: rear
+                            objectName: "flightRearView"
+                            visible: FlightSimulation.sixDof
+                            Layout.preferredWidth: 96
+                            Layout.fillHeight: true
+                            readonly property real disc: Math.max(0, Math.min(84, width - 8, height - 40))
+                            readonly property real cy: (height - 32) / 2
+                            readonly property var spec: (page.view.rear || []).length > 0
+                                                         ? page.view.rear[page.view.rear.length - 1] : ({})
+                            readonly property real scale: disc / 2 / Math.max(1e-9, (page.view.radius || 0) + (spec.span || 0))
+                            Rectangle {
+                                x: rear.width / 2 - width / 2
+                                y: rear.cy - height / 2
+                                width: 2 * (page.view.radius || 0) * rear.scale
+                                height: width; radius: width / 2
+                                color: Theme.surfaceElevated
+                                border.width: 1.2
+                                border.color: Theme.text
+                            }
+                            Repeater {
+                                model: rear.spec.count || 0
+                                delegate: Rectangle {
+                                    required property int index
+                                    width: (rear.spec.span || 0) * rear.scale
+                                    height: 3
+                                    x: rear.width / 2 + (page.view.radius || 0) * rear.scale
+                                    y: rear.cy - 1.5
+                                    color: Theme.accent
+                                    transform: Rotation {
+                                        origin.x: -(page.view.radius || 0) * rear.scale
+                                        origin.y: 1.5
+                                        angle: index * 360 / (rear.spec.count || 1)
+                                               + page.deg(FlightSimulation.frameRoll)
+                                    }
+                                }
+                            }
+                            Text {
+                                anchors.bottom: parent.bottom
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                horizontalAlignment: Text.AlignHCenter
+                                text: "from behind\nroll " + page.deg(FlightSimulation.frameRoll).toFixed(0) + "°"
+                                color: Theme.textMuted
+                                font.family: Typography.sans
                                 font.pixelSize: Typography.meta
                             }
                         }
@@ -658,6 +828,13 @@ Item {
                                                                  / Math.max(1, FlightSimulation.frameCount - 1))
                                 player.start()
                             }
+                        }
+                        RFToggle {
+                            objectName: "flightTopView"
+                            visible: FlightSimulation.sixDof
+                            text: "Ground track"
+                            checked: page.topView
+                            onToggled: page.topView = checked
                         }
                         RFToggle {
                             objectName: "flightStretch"
@@ -713,19 +890,24 @@ Item {
                         guides: FlightSimulation.eventGuides
                     }
                     Chart {
-                        title: "Angle of attack, rail exit to q < 1 % of its peak"
+                        title: FlightSimulation.sixDof ? "Angle of attack α and sideslip β, rail exit to q < 1 % of its peak"
+                                                       : "Angle of attack, rail exit to q < 1 % of its peak"
                         chartName: "flightAlphaChart"
-                        yLabel: "α [°]"
-                        series: page.tinted(FlightSimulation.alphaCurve, Theme.textSecondary)
+                        yLabel: FlightSimulation.sixDof ? "α, β [°]" : "α [°]"
+                        series: FlightSimulation.sixDof ? page.stacked(FlightSimulation.alphaCurve)
+                                                        : page.tinted(FlightSimulation.alphaCurve, Theme.textSecondary)
+                        legend: FlightSimulation.sixDof ? page.stacked(FlightSimulation.alphaCurve) : []
                         guides: FlightSimulation.eventGuides.concat([
                             { value: 10, axis: "y", label: "10°" }, { value: -10, axis: "y", label: "−10°" }])
                     }
                     Chart {
-                        title: "Static margin"
+                        title: FlightSimulation.sixDof ? "Roll rate" : "Static margin"
                         chartName: "flightMarginChart"
-                        yLabel: "(X_CP − X_CG)/d [cal]"
-                        series: page.tinted(FlightSimulation.marginCurve, Theme.success)
-                        guides: FlightSimulation.eventGuides.concat([{ value: 0, axis: "y", label: "neutral" }])
+                        yLabel: FlightSimulation.sixDof ? "p [°/s]" : "(X_CP − X_CG)/d [cal]"
+                        series: FlightSimulation.sixDof ? page.tinted(FlightSimulation.rollCurve, Theme.success)
+                                                        : page.tinted(FlightSimulation.marginCurve, Theme.success)
+                        guides: FlightSimulation.sixDof ? FlightSimulation.eventGuides
+                                : FlightSimulation.eventGuides.concat([{ value: 0, axis: "y", label: "neutral" }])
                     }
                     Chart {
                         title: FlightSimulation.sourceIndex === 0 ? "Zero-angle drag build-up, at the site"
