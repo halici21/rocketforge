@@ -2,13 +2,13 @@
 
 The LIQ-7 engine concept record crosses to the vehicle side as its JSON text
 (schema ``rocketforge.engine-concept``, version 1). :func:`read_concept`
-checks the schema, the version and the fingerprint, then reads the rows the
-motor needs by id; a row that is not Computed or Stated refuses, carrying
-the record's own reason. :func:`concept_motor` builds a constant-thrust
+loads it with LIQ-7's own :class:`ConceptRecord` (schema, version,
+fingerprint and every row checked there), then reads the rows the motor
+needs by id; a row that is not Computed or Stated refuses, carrying the
+record's own reason. :func:`concept_motor` builds a constant-thrust
 motor at the concept's design point (M3, M4). Nothing has a fallback.
 
-Design record: ``docs/engineering/design/AER6D_CONCEPT_MOTOR.md``. After the
-LIQ-7 and vehicle branches merge, the reader uses ``ConceptRecord`` (M1).
+Design record: ``docs/engineering/design/AER6D_CONCEPT_MOTOR.md``.
 Pure, Qt-free, SI.
 """
 
@@ -23,7 +23,8 @@ from typing import Any
 
 from rocketforge.engineering.vehicle import Motor
 
-from .propulsion_system.records import fingerprint
+from .concept import CONCEPT_SCHEMA, CONCEPT_SCHEMA_VERSION, ConceptRecord, RowState
+from .requirement import RequirementFormatError
 
 __all__ = [
     "CONCEPT_SCHEMA",
@@ -38,9 +39,6 @@ __all__ = [
     "read_concept_json",
 ]
 
-CONCEPT_SCHEMA = "rocketforge.engine-concept"
-CONCEPT_SCHEMA_VERSION = 1
-
 #: The rows a motor needs (M2): (row id, what it is used for).
 MOTOR_ROWS = (
     ("requirement.target_thrust", "design thrust"),
@@ -49,7 +47,7 @@ MOTOR_ROWS = (
     ("chamber.mass_flow", "propellant mass flow"),
     ("chamber.exit_diameter", "nozzle exit diameter"),
 )
-_KNOWN = ("computed", "stated")
+_KNOWN = (RowState.COMPUTED, RowState.STATED)
 
 
 class ConceptMotorError(ValueError):
@@ -96,40 +94,28 @@ def read_concept(payload: Mapping[str, Any]) -> ConceptCarried:
     """The motor's rows from a record payload, or a refusal (M1, M2)."""
     if not isinstance(payload, Mapping):
         raise _invalid("An engine concept record is a JSON object.")
-    if payload.get("schema") != CONCEPT_SCHEMA:
-        raise _invalid(f"Not an engine concept record (schema {payload.get('schema')!r}).")
-    if payload.get("version") != CONCEPT_SCHEMA_VERSION:
-        raise _invalid(f"Engine concept record version {payload.get('version')!r} "
-                       "is not supported.")
-    body = {k: v for k, v in payload.items() if k not in ("schema", "version", "fingerprint")}
-    if payload.get("fingerprint") != fingerprint(body):
-        raise _invalid("The engine concept record does not match its fingerprint: "
-                       "it was changed after it was recorded.")
     try:
-        rows = {f"{r['group']}.{r['key']}" + (f".{r['branch']}" if r.get("branch") else ""): r
-                for r in payload["rows"]}
-        upstream = tuple((str(u["gate"]), str(u["fingerprint"]), str(u["status"]))
-                         for u in payload.get("upstream", ()))
-    except (KeyError, TypeError) as error:
-        raise _invalid(f"Malformed engine concept record: {error}") from error
+        record = ConceptRecord.from_dict(payload)
+    except RequirementFormatError as error:
+        text = str(error)
+        raise _invalid(text[:1].upper() + text[1:] + ".") from error
 
-    def known(row_id: str) -> Mapping[str, Any] | None:
-        row = rows.get(row_id)
-        return row if row is not None and row.get("state") in _KNOWN else None
+    def known(row_id: str):
+        row = record.row(row_id)
+        return row if row is not None and row.state in _KNOWN else None
 
     def number(row_id: str) -> float | None:
         row = known(row_id)
-        if row is None or row.get("value") is None:
+        if row is None or row.value is None:
             return None
-        value = float(row["value"])
-        return value if math.isfinite(value) else None
+        return row.value if math.isfinite(row.value) else None
 
     def required(row_id: str, use: str) -> float:
         value = number(row_id)
         if value is None:
-            row = rows.get(row_id)
+            row = record.row(row_id)
             why = "the record has no such row" if row is None else (
-                row.get("reason") or f"it is {row.get('state', 'not known')}")
+                row.reason or f"it is {row.state.value}")
             raise ConceptMotorError("CONCEPT_ROW_UNRESOLVED",
                                     f"The concept does not give the {use} "
                                     f"({row_id}): {why}.", row_id)
@@ -145,14 +131,14 @@ def read_concept(payload: Mapping[str, Any]) -> ConceptCarried:
                                 "The concept's design ambient pressure is negative.",
                                 "requirement.design_ambient_pressure")
     pair = known("requirement.propellant_pair")
-    corrected = rows.get("chamber.corrected_specific_impulse")
+    corrected = record.row("chamber.corrected_specific_impulse")
     corrected_value = number("chamber.corrected_specific_impulse")
     reason = "" if corrected_value is not None else (
         "the record has no corrected Isp row" if corrected is None
-        else corrected.get("reason") or "the corrected Isp is not known")
+        else corrected.reason or "the corrected Isp is not known")
     return ConceptCarried(
-        fingerprint=str(payload["fingerprint"]),
-        pair="" if pair is None else str(pair.get("text") or ""),
+        fingerprint=record.fingerprint,
+        pair="" if pair is None else pair.text,
         thrust=values["requirement.target_thrust"],
         burn_time=values["requirement.burn_time"],
         design_ambient=values["requirement.design_ambient_pressure"],
@@ -163,7 +149,7 @@ def read_concept(payload: Mapping[str, Any]) -> ConceptCarried:
         isp_corrected=corrected_value,
         corrected_reason=reason,
         engine_mass=number("mass.engine_mass"),
-        upstream=upstream)
+        upstream=tuple((u.gate, u.fingerprint, u.status) for u in record.upstream))
 
 
 def read_concept_json(text: str) -> ConceptCarried:

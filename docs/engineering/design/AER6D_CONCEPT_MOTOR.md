@@ -42,12 +42,13 @@ reader in `rocketforge/engine/concept_motor.py` checks the schema name, the
 version and the fingerprint (recomputed over the body with
 `engine/propulsion_system/records.fingerprint`), then reads rows by id.
 
-Why the record text and not a live link: the LIQ-7 code lives on another
-branch, and the owner reserves merges. The text also travels between
-sessions, the way a motor file does. **Follow-up after both branches merge:** the reader uses
-`ConceptRecord.from_dict` instead of its own checks, and a test proves the
-vehicle side reads what LIQ-7 writes. Until then a record written by the
-LIQ-7 code is a tracked test fixture.
+Why the record text and not a live link: the LIQ-7 code lived on another
+branch while AER-6d was built, and the owner reserves merges. The text also
+travels between sessions, the way a motor file does. **Done at the merge
+(2026-12-14):** the reader loads the record with `ConceptRecord.from_dict`,
+so LIQ-7 is the one owner of the format, and
+`test_the_fixtures_are_records_liq7_reads_and_writes_unchanged` proves the
+fixtures are records LIQ-7 reads and writes back unchanged.
 
 Not taken: merging the LIQ-7 branch into the vehicle branch (reserved for
 the owner); copying `engine/concept.py` (two owners of one format).

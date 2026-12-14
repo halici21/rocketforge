@@ -116,6 +116,15 @@ def test_a_missing_needed_row_is_refused():
     assert caught.value.row == "chamber.exit_diameter" and "no such row" in str(caught.value)
 
 
+def test_the_fixtures_are_records_liq7_reads_and_writes_unchanged():
+    """The contract after the merge (M1): one owner of the format."""
+    from rocketforge.engine.concept import ConceptRecord
+
+    for name in ("corrected", "ideal_only"):
+        text = (DATA / f"engine_concept_36kn_{name}.json").read_text(encoding="utf-8")
+        assert ConceptRecord.from_json(text).to_json() + "\n" == text
+
+
 # -- M3, M4: the motor -----------------------------------------------------------
 
 VEHICLE_MOTOR = large_example().motor
