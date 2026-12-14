@@ -1,0 +1,370 @@
+"""The QObject the Engine Concept page binds to (LIQ-7).
+
+It reads the trade, sizing, geometry, injector and feed-network controllers,
+holds the four inputs the concept page states (engine mass and its basis,
+η_c*, η_CF), and records **only** from :meth:`recordConcept`. Opening the
+page, editing an input, expanding the database context, or any change
+upstream never records: a change only re-announces this controller's state,
+and a recorded concept whose inputs have moved is reported stale, with each
+changed input named.
+"""
+
+from __future__ import annotations
+
+import math
+import pathlib
+from dataclasses import replace
+
+from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtGui import QGuiApplication
+
+from rocketforge.engine.concept import ConceptInputs, ConceptRecord, MassBasis
+from rocketforge.engine.requirement import RequirementFormatError
+
+from ..rowmodel import RowListModel
+from . import engine_concept_service as service
+
+__all__ = ["EngineConceptController"]
+
+LEDGER_ROLES = ("rowKey", "group", "groupTitle", "firstInGroup", "groupBranched", "rowLabel",
+                "branched",
+                "rowValue", "oxValue", "fuelValue", "rowUnit", "rowState", "oxState",
+                "fuelState", "known", "rowSource", "rowReason", "rowNote")
+UPSTREAM_ROLES = ("gate", "name", "identity", "rowStatus")
+CONTEXT_ROLES = ("configurationId", "label", "valuesText")
+MASS_BASES = (None, MassBasis.DRY, MassBasis.WET, MassBasis.DRY_WITH_ACCESSORIES)
+MASS_BASIS_LABELS = ("Not stated", "Dry", "Wet", "Dry with accessories")
+UNDER_SIZING = ("LIQ-4 sized the flow with the ideal Isp. A real engine at the same thrust "
+                "needs more flow, by the factor 1/(η_c*·η_CF). No corrected flow is computed "
+                "here: feeding the factors into sizing would change LIQ-4.")
+
+
+def _parse(text: str) -> tuple[bool, float | None]:
+    """``(accepted, value)``. Empty text clears; text that is not a finite number is ignored."""
+    text = str(text).strip()
+    if not text:
+        return True, None
+    try:
+        value = float(text)
+    except ValueError:
+        return False, None
+    return math.isfinite(value), value
+
+
+def _text(value: float | None) -> str:
+    return "" if value is None else f"{value:.12g}"
+
+
+class EngineConceptController(QObject):
+    """Application-side facade for the Engine Concept page."""
+
+    inputsChanged = Signal()
+    resultChanged = Signal()
+    contextChanged = Signal()
+
+    def __init__(self, trade_source, sizing_source, geometry_source, injector_source,
+                 feed_source, parent: QObject | None = None) -> None:
+        QObject.__init__(self, parent)
+        self._trade = trade_source
+        self._sizing = sizing_source
+        self._geometry = geometry_source
+        self._injector = injector_source
+        self._feed = feed_source
+        self._inputs = ConceptInputs()
+        self._record: ConceptRecord | None = None
+        self._refused = False
+        self._message = ""
+        self._live = None              # (basis, issues), until something upstream changes
+        self._records = 0
+        self._context_open = False
+        self._catalog = None
+        self._context: dict = {}
+        self._ledger = RowListModel(LEDGER_ROLES, self)
+        self._upstream_model = RowListModel(UPSTREAM_ROLES, self)
+        self._context_model = RowListModel(CONTEXT_ROLES, self)
+        for source in (trade_source, sizing_source, geometry_source, injector_source,
+                       feed_source):
+            source.resultChanged.connect(self._on_upstream_changed)
+
+    # -- what the page would read now -------------------------------------
+
+    def _results(self):
+        return (self._trade.result(), self._sizing.result(), self._geometry.result(),
+                self._injector.result(), self._feed.result())
+
+    def _resolve(self):
+        if self._live is None:
+            trade, sizing, geometry, injector, feed = self._results()
+            self._live = service.resolve_basis(
+                trade, sizing, bool(self._sizing.property("resultStale")),
+                geometry, bool(self._geometry.property("resultStale")),
+                injector, bool(self._injector.property("resultStale")),
+                feed, bool(self._feed.property("resultStale")))
+        return self._live
+
+    def _on_upstream_changed(self) -> None:
+        # Announce only: nothing is recorded here.
+        self._live = None
+        self.inputsChanged.emit()
+        self.resultChanged.emit()
+
+    def _set_inputs(self, inputs: ConceptInputs) -> None:
+        if inputs != self._inputs:
+            self._inputs = inputs
+            self.inputsChanged.emit()
+            self.resultChanged.emit()
+
+    # -- stated inputs ------------------------------------------------------
+
+    @Property(str, notify=inputsChanged)
+    def engineMassText(self) -> str:
+        return _text(self._inputs.engine_mass)
+
+    @Slot(str)
+    def setEngineMass(self, text: str) -> None:
+        ok, value = _parse(text)
+        if ok:
+            self._set_inputs(replace(self._inputs, engine_mass=value))
+
+    @Property("QVariantList", constant=True)
+    def massBasisOptions(self):
+        return list(MASS_BASIS_LABELS)
+
+    @Property(int, notify=inputsChanged)
+    def massBasisIndex(self) -> int:
+        return MASS_BASES.index(self._inputs.mass_basis)
+
+    @Slot(int)
+    def setMassBasis(self, index: int) -> None:
+        if 0 <= index < len(MASS_BASES):
+            self._set_inputs(replace(self._inputs, mass_basis=MASS_BASES[index]))
+
+    @Property(str, notify=inputsChanged)
+    def etaCstarText(self) -> str:
+        return _text(self._inputs.eta_cstar)
+
+    @Slot(str)
+    def setEtaCstar(self, text: str) -> None:
+        ok, value = _parse(text)
+        if ok:
+            self._set_inputs(replace(self._inputs, eta_cstar=value))
+
+    @Property(str, notify=inputsChanged)
+    def etaCfText(self) -> str:
+        return _text(self._inputs.eta_cf)
+
+    @Slot(str)
+    def setEtaCf(self, text: str) -> None:
+        ok, value = _parse(text)
+        if ok:
+            self._set_inputs(replace(self._inputs, eta_cf=value))
+
+    @Property("QVariantList", notify=inputsChanged)
+    def issues(self):
+        """Every reason Record would refuse now: the chain (§3), then this page's inputs."""
+        _basis, issues = self._resolve()
+        found = list(issues) + list(service.input_issues(self._inputs))
+        return [{"code": i.code, "field": i.field, "message": i.message} for i in found]
+
+    @Property(bool, notify=inputsChanged)
+    def canRecord(self) -> bool:
+        return self._resolve()[0] is not None and not service.input_issues(self._inputs)
+
+    # -- recording ----------------------------------------------------------
+
+    @Slot()
+    def recordConcept(self) -> None:
+        """The only entry point that records (§7.1)."""
+        basis, issues = self._resolve()
+        problems = list(issues) + list(service.input_issues(self._inputs))
+        if basis is None or problems:
+            self._refused = True
+            self._message = ("Not recorded: " + "; ".join(i.code for i in problems)
+                             if problems else "Not recorded.")
+            self.resultChanged.emit()
+            return
+        self._record = service.record_concept(basis, self._inputs)
+        self._records += 1
+        self._refused = False
+        self._message = (f"Recorded: {len(self._record.rows)} rows, "
+                         f"{self._record.open_count} open.")
+        self._publish()
+
+    def _publish(self) -> None:
+        record = self._record
+        self._ledger.set_rows([] if record is None else service.ledger_rows(record))
+        self._upstream_model.set_rows([] if record is None else service.upstream_rows(record))
+        self._refresh_context()
+        self.inputsChanged.emit()
+        self.resultChanged.emit()
+
+    def result(self) -> ConceptRecord | None:
+        return self._record
+
+    @Property(int, notify=resultChanged)
+    def recordCount(self) -> int:
+        """How many times Record has recorded. For the runtime checks."""
+        return self._records
+
+    @Property(bool, notify=resultChanged)
+    def hasResult(self) -> bool:
+        return self._record is not None
+
+    def _stale_reasons(self) -> list[str]:
+        if self._record is None:
+            return []
+        basis, issues = self._resolve()
+        present = any(r is not None for r in self._results()[:4])
+        return service.stale_reasons(self._record, basis, issues, self._inputs, present)
+
+    @Property(bool, notify=resultChanged)
+    def resultStale(self) -> bool:
+        return bool(self._stale_reasons())
+
+    @Property("QVariantList", notify=resultChanged)
+    def staleReasons(self):
+        return self._stale_reasons()
+
+    @Property(bool, notify=resultChanged)
+    def resultOk(self) -> bool:
+        return self._record is not None and not self._refused
+
+    @Property(str, notify=resultChanged)
+    def resultStatus(self) -> str:
+        if self._record is None:
+            return ""
+        return "refused" if self._refused else "ok"
+
+    @Property(str, notify=resultChanged)
+    def statusLabel(self) -> str:
+        return service.status(self._record, self.resultStale, self._refused)[0]
+
+    @Property(str, notify=resultChanged)
+    def statusTone(self) -> str:
+        return service.status(self._record, self.resultStale, self._refused)[1]
+
+    @Property(str, notify=resultChanged)
+    def message(self) -> str:
+        return self._message
+
+    @Property(int, notify=resultChanged)
+    def openCount(self) -> int:
+        return 0 if self._record is None else self._record.open_count
+
+    @Property(bool, notify=resultChanged)
+    def correctedShown(self) -> bool:
+        if self._record is None:
+            return False
+        row = self._record.row("chamber.corrected_specific_impulse")
+        return row is not None and row.known
+
+    @Property(str, constant=True)
+    def underSizingNote(self) -> str:
+        return UNDER_SIZING
+
+    @Property(QObject, constant=True)
+    def ledgerModel(self):
+        return self._ledger
+
+    @Property(QObject, constant=True)
+    def upstreamModel(self):
+        return self._upstream_model
+
+    # -- the database context (§6): read only when opened --------------------
+
+    @Property(bool, notify=contextChanged)
+    def contextOpen(self) -> bool:
+        return self._context_open
+
+    @Slot(bool)
+    def setContextOpen(self, open_: bool) -> None:
+        if bool(open_) == self._context_open:
+            return
+        self._context_open = bool(open_)
+        self._refresh_context()
+
+    def _refresh_context(self) -> None:
+        if not self._context_open or self._record is None:
+            self._context = {}
+        else:
+            if self._catalog is None:
+                from .reference_engine_catalog import load_reference_engines
+
+                self._catalog = load_reference_engines()
+            self._context = service.database_context(self._record, self._catalog)
+        rows = []
+        for match in self._context.get("matches", []):
+            lines = [f"{v['label']}: {v['valueText']}"
+                     + (f" · {v['conditions']}" if v["conditions"] else "")
+                     + (f" · {v['rowStatus']}" if v["rowStatus"] else "")
+                     + (f" · {v['locator']}" if v["locator"] else "")
+                     for v in match["values"]]
+            rows.append({"configurationId": match["configurationId"], "label": match["label"],
+                         "valuesText": "\n".join(lines)})
+        self._context_model.set_rows(rows)
+        self.contextChanged.emit()
+
+    @Property(QObject, constant=True)
+    def contextModel(self):
+        return self._context_model
+
+    @Property(str, notify=contextChanged)
+    def contextNote(self) -> str:
+        """What the open section says above its list."""
+        if not self._context_open:
+            return ""
+        if self._record is None:
+            return "Record a concept to list recorded engines with the same pair and cycle."
+        if self._context.get("open"):
+            return f"No list is formed: {self._context['open']}."
+        if not self._context.get("matches"):
+            return ("No matching engine recorded. This means none is recorded, not that none "
+                    "exists.")
+        return ""
+
+    @Property(str, notify=contextChanged)
+    def contextCoverage(self) -> str:
+        return self._context.get("coverage", "") if self._context_open else ""
+
+    # -- persistence (§7.3) -------------------------------------------------
+
+    @Property(str, notify=resultChanged)
+    def recordJson(self) -> str:
+        return "" if self._record is None else self._record.to_json()
+
+    @Slot(str, result=bool)
+    def loadRecordJson(self, text: str) -> bool:
+        try:
+            record = ConceptRecord.from_json(text)
+        except RequirementFormatError as error:
+            self._message = f"Not loaded: {error}"
+            self.resultChanged.emit()
+            return False
+        self._record = record
+        self._refused = False
+        self._message = "Loaded a recorded concept."
+        self._publish()
+        return True
+
+    @Slot(result=bool)
+    def copyRecord(self) -> bool:
+        """The recorded concept on the clipboard, for Vehicle Stability (AER-6d)."""
+        clipboard = QGuiApplication.clipboard()
+        if self._record is None or clipboard is None:
+            return False
+        clipboard.setText(self._record.to_json())
+        return True
+
+    @Slot(str, result=bool)
+    def saveRecord(self, location: str) -> bool:
+        if self._record is None:
+            return False
+        url = QUrl(str(location))
+        path = pathlib.Path(url.toLocalFile() if url.isLocalFile() else str(location))
+        try:
+            path.write_text(self._record.to_json(), encoding="utf-8")
+        except OSError as error:
+            self._message = f"Not saved: {error}"
+            self.resultChanged.emit()
+            return False
+        return True

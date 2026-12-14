@@ -300,7 +300,7 @@ CONTROLLER_SINGLETONS = {
     "FluidProperties", "Line", "Isentropic", "MassFlow", "NormalShock",
     "ObliqueShock", "Fanno", "PrandtlMeyer", "Rayleigh", "Nozzle", "MockData",
     "AnalysisSession", "Viewport3D", "PropulsionEvidence", "EngineRequirement",
-    "PropellantTrade", "ChamberSizing", "ChamberGeometry", "Injector",
+    "PropellantTrade", "ChamberSizing", "ChamberGeometry", "Injector", "EngineConcept",
     "PropellantInventory", "PropellantTanks", "PropellantManagement", "TankPressurization", "FeedNetwork",
     "ReferenceEngines", "ReferenceCases",
 }

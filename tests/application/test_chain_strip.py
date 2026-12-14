@@ -26,7 +26,8 @@ import time
 import pytest
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[2]
-LIQUID = ["requirement", "propellanttrade", "chambersizing", "chambergeometry", "injector"]
+LIQUID = ["requirement", "propellanttrade", "chambersizing", "chambergeometry", "injector",
+          "engineconcept"]
 SYSTEM = ["propellantinventory", "tankgeometry", "propellantmanagement", "tankpressurization",
           "feednetwork"]
 

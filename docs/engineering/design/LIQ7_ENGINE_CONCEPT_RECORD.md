@@ -1,6 +1,7 @@
 # LIQ-7 — Engine concept record
 
-**Status: ACCEPTED (2026-12-14). Nothing is implemented.** §1–§5 were
+**Status: IMPLEMENTED (2026-12-14), on branch `design/engine-concept-scope`;
+not merged.** The implementation and its checks are in §11. §1–§5 were
 accepted by the owner section by section (2026-12-13). On 2026-12-13 the
 owner delegated the remaining decisions ("kararları sen alıp iteratif
 ilerle"); §6–§9 were accepted under that delegation on 2026-12-14, and each
@@ -502,3 +503,61 @@ per-section review and can be reopened by the owner:
 | L4 | §7.1 | editing a stated input on this page marks the concept stale; it does not record | record on every edit |
 | L5 | §7.3 | JSON round trip in LIQ-7; session save is not | defer persistence |
 | L6 | §7.4 | "Recorded with open terms" is a status, not a warning | warn on any Unresolved row |
+| L7 | §3 | while the sizing anchor fails, only its issue is listed; the geometry and injector issues follow once it holds | list every issue at once |
+| L8 | §1 | the ledger is built in the application service; `engine/concept.py` holds the types and the cycle table only | build the ledger in the engine layer |
+| L9 | §4.1 | the design ambient pressure is Computed when it comes from a standard-atmosphere altitude, Stated otherwise | always Stated |
+| L10 | §5.2 | the correction rows sit in the chamber group, under the ideal Isp | a separate group |
+| L11 | §4.3 | a SYS-5 margin of another pressurization mode is Not applicable, with the reason | Unresolved |
+| L12 | §4 | the ledger shows the display units of the source pages (bar, mm, cm², °); the record keeps SI | SI on screen |
+| L13 | §4.4–§4.6 | the cycle, cooling and envelope rows have source LIQ-7 and say which phase fills them | name the later phase as the source |
+| L14 | §7.2 | the LIQ-3 identity in the snapshot is the trade fingerprint with the selected candidate's status | the candidate alone |
+| L15 | §7.3 | Copy record puts the record's JSON on the clipboard, as Engine Requirement does; Vehicle Stability pastes it (AER-6d M1) | a file dialog |
+
+## 11. Implementation and verification (2026-12-14)
+
+**Files.** `rocketforge/engine/concept.py` (row, inputs, record, cycle
+table, JSON); `application/analysis/engine_concept_service.py` (basis
+resolution, ledger, staleness, status, display, database context);
+`engine_concept_controller.py` (singleton `EngineConcept`);
+`ui/pages/EngineConceptPage.qml` (sixth Liquid Engine step). Registration:
+`main.py`, `ui/data/Navigation.qml` (page, family, and the four
+`GEOMETRY_*` issue links), `RFDesignChainStrip.qml`.
+
+**Tests, against §8:**
+
+| §8 item | Test | Result |
+| --- | --- | --- |
+| 1–7, 9, 10 | `tests/application/test_engine_concept.py` | 58 passed |
+| 4, rows and record | `tests/engine/test_engine_concept_model.py` | 12 passed |
+| 8 | `tests/application/test_engine_concept_runtime.py` | 7 passed |
+
+The runtime test builds the chain through each page's controller with the
+stub thermochemistry provider. Browsing, theme, size and the context
+call no solver and record nothing; one press of Record concept records once
+and calls no solver; Copy record puts the record's JSON on the clipboard and
+records nothing (L15); a changed stated input makes the concept stale and
+records nothing; no QML warning.
+
+**Full suite** (base environment, 2026-12-14, before Copy record was
+added): 9 881 passed, 459 skipped, 1 failed in 1 687 s. The failure is
+`test_theme_repaint.py`, on the Nozzle and Isentropic pages. It fails in
+the same way on a clean `master` (5e769dc) on the same machine at the same
+time, so LIQ-7 does not cause it; the machine was loaded by other jobs,
+and the exact cause is not known. After Copy record, the LIQ-7 tests and
+`test_architecture.py` were run again: 131 passed.
+
+**Mutations.** Each was applied alone and the files restored:
+
+| Mutation | Tests failed |
+| --- | --- |
+| staged combustion no longer makes the dumped-exhaust row Not applicable | 2 |
+| η_CF left out of the corrected Isp product | 1 |
+| a margin of another pressurization mode carried, not Not applicable | 1 |
+| a changed trade selection not marked stale | 1 |
+| the database context ignores the cycle | 7 |
+| the database context ignores the propellant pair | 8 |
+
+**Screenshots** at 1920 × 1080 and 1366 × 768, dark and light, with an
+O₂/CH₄ pump-fed concept (cycle open) and an O₂/H₂ gas-generator concept: no
+QML warning. The gas-generator concept lists CFG-J2-230K with its chamber
+pressure, vacuum thrust and area ratio as printed.

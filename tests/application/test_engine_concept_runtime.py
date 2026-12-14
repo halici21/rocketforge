@@ -1,0 +1,307 @@
+"""LIQ-7 in the running application: only Record concept records (§8.8).
+
+The real shell is started in a subprocess with the stub thermochemistry
+provider (so the test needs no NASA CEA) and with every service entry point
+wrapped in a counter, plus ``record_concept`` and the reference-engine loader.
+Then:
+
+1. **positive control** -- a real Isentropic solve registers calls;
+2. **setup** -- requirement, trade, sizing, geometry and injector through their
+   own controllers;
+3. **browsing** -- open Engine Concept, type the stated inputs through the real
+   fields, change theme and size, open the database context: **no** record and
+   no solver call;
+4. **Record concept** -- the real button records once;
+5. **after recording** -- theme, size and re-entry record nothing; a changed
+   stated input makes the concept stale and records nothing; opening the
+   context reads the catalog and records nothing;
+6. **negative control** -- another real solve registers calls again.
+"""
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import time
+
+import pytest
+
+PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+
+def _drive() -> dict:
+    sys.path.insert(0, str(PROJECT_ROOT))
+    sys.path.insert(0, str(PROJECT_ROOT / "tests" / "application"))
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    if sys.platform == "win32":
+        os.environ.setdefault("QT_QPA_FONTDIR", "C:/Windows/Fonts")
+    import functools
+    import importlib
+    import inspect
+    import pkgutil
+    import re
+
+    import rocketforge
+
+    for info in pkgutil.walk_packages(rocketforge.__path__, "rocketforge."):
+        try:
+            importlib.import_module(info.name)
+        except Exception:
+            pass
+
+    from conftest import StubProvider
+    from rocketforge.application.analysis import thermochemistry_provider as gateway
+
+    gateway._availability = gateway.ProviderAvailability(
+        status="available", usable=True, version="stub", library_version="0.0-stub")
+    gateway._provider = StubProvider()
+
+    service_module = re.compile(r"^rocketforge\.application\.analysis\.\w+_service$")
+    entry = re.compile(r"^(solve|generate|run|evaluate|compute|calculate|reanalyse)")
+    named_calls = {"rocketforge.application.analysis.engine_concept_service": ("record_concept",),
+                   "rocketforge.application.analysis.reference_engine_catalog":
+                       ("load_reference_engines",)}
+    calls: dict[str, int] = {}
+
+    def wrap(original, key):
+        @functools.wraps(original)
+        def counted(*args, **kwargs):
+            calls[key] = calls.get(key, 0) + 1
+            return original(*args, **kwargs)
+        return counted
+
+    wrappers: dict[int, object] = {}
+    for name, module in list(sys.modules.items()):
+        if module is None or not (service_module.match(name) or name in named_calls):
+            continue
+        for attr, value in list(vars(module).items()):
+            if not (inspect.isfunction(value) and value.__module__ == name):
+                continue
+            if entry.search(attr) or attr in named_calls.get(name, ()):
+                wrappers[id(value)] = wrap(value, f"{name}.{attr}")
+    for name, module in list(sys.modules.items()):
+        if module is None or not (name.startswith("rocketforge") or name == "main"):
+            continue
+        for attr, value in list(vars(module).items()):
+            if inspect.isfunction(value) and id(value) in wrappers:
+                setattr(module, attr, wrappers[id(value)])
+
+    from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QtMsgType, QUrl
+    from PySide6.QtCore import qInstallMessageHandler
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtQml import QQmlComponent
+
+    import main as app_main
+
+    warnings: list[str] = []
+    qInstallMessageHandler(lambda kind, _c, message: warnings.append(str(message))
+                           if kind in (QtMsgType.QtWarningMsg, QtMsgType.QtCriticalMsg) else None)
+    app_main.configure_application()
+    app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
+    engine, _env = app_main.build_engine(app)
+    engine.load(QUrl.fromLocalFile(str(app_main.UI_DIR / "Main.qml")))
+    window = engine.rootObjects()[0]
+    window.setProperty("width", 1920); window.setProperty("height", 1080)
+    probe = QQmlComponent(engine)
+    probe.setData(b'import QtQuick\nimport RocketForge 1.0\nimport "data" as D\n'
+                  b'QtObject { property var nav: D.Navigation; property var iso: Isentropic;'
+                  b' property var req: EngineRequirement; property var trade: PropellantTrade;'
+                  b' property var sizing: ChamberSizing; property var geo: ChamberGeometry;'
+                  b' property var inj: Injector; property var concept: EngineConcept }',
+                  QUrl.fromLocalFile(str(app_main.UI_DIR / "_engine_concept_runtime.qml")))
+    holder = probe.create()
+    nav, iso, req, trade, sizing, geo, inj, concept = (
+        holder.property(n) for n in ("nav", "iso", "req", "trade", "sizing", "geo", "inj",
+                                     "concept"))
+
+    def settle(seconds=0.3):
+        end = time.perf_counter() + seconds
+        while time.perf_counter() < end:
+            app.processEvents()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            time.sleep(0.005)
+
+    def items():
+        out, stack = [], [window.contentItem()]
+        while stack:
+            node = stack.pop()
+            for child in node.childItems():
+                out.append(child)
+                stack.append(child)
+        return out
+
+    def named(name):
+        found = [i for i in items() if i.objectName() == name]
+        return found[0] if found else None
+
+    def type_into(name, text):
+        field = named(name)
+        field.setProperty("text", text)
+        QMetaObject.invokeMethod(field, "edited"); settle()
+
+    def total():
+        # solver and service entry points only; recording and catalog reads count apart
+        return sum(v for k, v in calls.items()
+                   if not k.endswith(("load_reference_engines", "record_concept")))
+
+    def recorded():
+        return calls.get("rocketforge.application.analysis.engine_concept_service."
+                         "record_concept", 0)
+
+    def catalog_reads():
+        return calls.get("rocketforge.application.analysis.reference_engine_catalog."
+                         "load_reference_engines", 0)
+
+    out: dict = {"wrapped": len(wrappers)}
+    settle(0.8)
+    calls.clear()
+    iso.setMachAndSolve(2.5); settle()
+    out["positive_control_calls"] = total()
+
+    # 1. setup, through each page's own controller
+    req.setThrust("1000"); req.setBurnTime("200"); req.setPair("sutton-o2-ch4"); settle()
+    trade.setStudyPressure("10"); trade.setRatioMode("catalogue")
+    trade.setPerformanceBasis("ideal_area_ratio"); trade.setAreaRatio("40")
+    trade.runTrade()
+    deadline = time.perf_counter() + 120
+    settle(0.2)
+    while trade.property("busy") and time.perf_counter() < deadline:
+        settle(0.1)
+    trade.selectCandidate("sutton-o2-ch4"); settle()
+    sizing.runSizing(); settle()
+    geo.setCharacteristicLength("1"); geo.setContractionRatio("3"); geo.setHalfAngle("25")
+    geo.computeGeometry(); settle()
+    for branch, dp, cd, rho in (("oxidiser", "20", "0.8", "1141"), ("fuel", "15", "0.75", "422.6")):
+        inj.setValue(branch, "pressure_drop", dp); inj.setValue(branch, "discharge_coefficient", cd)
+        inj.setValue(branch, "density", rho)
+    inj.computeInjector(); settle()
+    out["chain_ok"] = [sizing.property("resultOk"), geo.property("resultOk"),
+                       inj.property("resultOk")]
+
+    # 2. browsing: nothing records, nothing solves
+    calls.clear()
+    index = nav.indexOfKey("engineconcept")
+    out["nav_index"] = index
+    out["family"] = [f["groups"][0]["items"] for f in nav.property("families").toVariant()
+                     if f["key"] == "liquidengine"]
+    window.setProperty("currentPageIndex", index); settle(0.8)
+    out["status_before"] = named("conceptStatus").property("text")
+    out["record_enabled_before"] = named("conceptRecord").property("enabled")
+    type_into("conceptMass", "850")
+    concept.setMassBasis(1); settle()
+    type_into("conceptEtaCstar", "0.97"); type_into("conceptEtaCf", "0.98")
+    for theme in ("dark", "light"):
+        window.setProperty("themeMode", theme); settle(0.3)
+    for w, h in ((1366, 768), (1920, 1080)):
+        window.setProperty("width", w); window.setProperty("height", h); settle(0.3)
+    QMetaObject.invokeMethod(named("conceptContextToggle"), "clicked"); settle(0.3)
+    out["context_before_record"] = concept.property("contextNote")
+    QMetaObject.invokeMethod(named("conceptContextToggle"), "clicked"); settle(0.3)
+    out["browse_records"], out["browse_calls"] = recorded(), total()
+    out["browse_catalog_reads"] = catalog_reads()
+
+    # 3. Record concept, through the real button
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
+    out["record_records"], out["record_calls"] = recorded(), total()
+    out["record_count"] = concept.property("recordCount")
+    out["status_after"] = named("conceptStatus").property("text")
+    out["ledger_rows"] = concept.property("ledgerModel").count()
+    value = named("conceptValue_chamber.throat_diameter")
+    out["throat_text"] = value.property("text") if value else None
+    out["sizing_throat"] = sizing.result().quantities["throat_diameter"]
+    state = named("conceptState_requirement.burn_time")
+    out["burn_state"] = state.property("text") if state else None
+    QMetaObject.invokeMethod(named("conceptCopy"), "clicked"); settle(0.2)
+    out["copied_is_record"] = (QGuiApplication.clipboard().text()
+                               == concept.property("recordJson"))
+    out["copy_records"] = recorded()
+
+    # 4. after recording: browsing records nothing; a stated input makes it stale
+    calls.clear()
+    window.setProperty("themeMode", "dark"); settle(0.3)
+    window.setProperty("currentPageIndex", nav.indexOfKey("injector")); settle(0.5)
+    window.setProperty("currentPageIndex", index); settle(0.5)
+    out["revisit_records"], out["revisit_calls"] = recorded(), total()
+    type_into("conceptEtaCf", "0.95")
+    out["stale_status"] = named("conceptStatus").property("text")
+    out["stale_reasons"] = [i.property("text") for i in items()
+                            if i.objectName() == "conceptStaleReason"]
+    QMetaObject.invokeMethod(named("conceptContextToggle"), "clicked"); settle(0.5)
+    out["context_note"] = concept.property("contextNote")
+    out["context_coverage"] = named("conceptCoverage").property("text")
+    out["after_records"], out["after_calls"] = recorded(), total()
+    out["after_catalog_reads"] = catalog_reads()
+    out["record_count_after"] = concept.property("recordCount")
+
+    # 5. negative control
+    calls.clear()
+    iso.setMachAndSolve(3.0); settle()
+    out["negative_control_calls"] = total()
+    out["warnings"] = warnings
+    return out
+
+
+def _run() -> dict:
+    completed = subprocess.run(
+        [sys.executable, str(pathlib.Path(__file__).resolve())], cwd=PROJECT_ROOT,
+        env=dict(os.environ, QT_QPA_PLATFORM="offscreen", PYTHONUNBUFFERED="1"),
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=400)
+    assert completed.returncode == 0, completed.stderr[-3000:]
+    lines = [line for line in completed.stdout.splitlines() if line.startswith("RESULT ")]
+    assert lines, completed.stdout[-2000:] + completed.stderr[-2000:]
+    return json.loads(lines[-1][len("RESULT "):])
+
+
+@pytest.fixture(scope="module")
+def run():
+    return _run()
+
+
+def test_the_instrument_is_live(run):
+    assert run["wrapped"] > 20 and run["positive_control_calls"] > 0
+    assert run["negative_control_calls"] > 0
+
+
+def test_the_chain_was_built_through_its_pages(run):
+    assert run["chain_ok"] == [True, True, True]
+
+
+def test_the_page_is_the_sixth_liquid_engine_step(run):
+    assert run["nav_index"] >= 0 and run["family"][0][5] == run["nav_index"]
+
+
+def test_browsing_records_and_solves_nothing(run):
+    assert run["status_before"] == "Not recorded" and run["record_enabled_before"]
+    assert run["browse_records"] == 0 and run["browse_calls"] == 0
+    assert run["browse_catalog_reads"] == 0          # no record yet: the catalog is not read
+    assert run["context_before_record"].startswith("Record a concept")
+
+
+def test_one_press_records_once(run):
+    assert run["record_records"] == 1 and run["record_count"] == 1
+    assert run["record_calls"] == 0                  # recording solves nothing
+    assert run["status_after"].startswith("Recorded with") and run["ledger_rows"] > 50
+    assert run["throat_text"] == format(run["sizing_throat"] * 1e3, ",.2f")
+    assert run["burn_state"] == "Stated"
+    assert run["copied_is_record"] and run["copy_records"] == 1   # copying records nothing
+
+
+def test_after_recording_nothing_records_and_an_input_makes_it_stale(run):
+    assert run["revisit_records"] == 0 and run["revisit_calls"] == 0
+    assert run["stale_status"] == "Stale — record again"
+    assert run["stale_reasons"] == ["• a stated input on this page changed"]
+    assert run["after_records"] == 0 and run["after_calls"] == 0
+    assert run["record_count_after"] == 1
+    assert run["after_catalog_reads"] == 1           # opening the context reads, once
+    assert run["context_note"] == "No list is formed: feed architecture open in LIQ-2."
+    assert "configurations record a pair and a cycle" in run["context_coverage"]
+
+
+def test_no_qml_warning(run):
+    assert run["warnings"] == [], run["warnings"]
+
+
+if __name__ == "__main__":
+    print("RESULT " + json.dumps(_drive(), default=str), flush=True)
