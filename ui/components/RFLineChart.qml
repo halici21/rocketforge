@@ -50,6 +50,14 @@ Item {
     // continuous curve into a sampled one.
     property bool showPoints: false
     property real pointRadius: 2.0
+    // A scatter plot: draw the reference points even when no curve is given.
+    property bool pointsAlone: false
+    // The soft fill under each solid curve; off for a bundle of paths.
+    property bool fillUnder: true
+    // The thinnest stroke drawn; a bundle of many paths may go below 2 px.
+    property real minLineWidth: 2.0
+    // The colour of the reference points.
+    property color pointColor: Theme.textSecondary
 
     property bool logScale: true
     // Whether the log axis actually applied. It cannot when the data touches
@@ -209,6 +217,11 @@ Item {
         if (av >= 100000 || av < 0.001)
             return v.toExponential(av >= 100000 ? 0 : 1)
         var dec = Math.max(0, -Math.floor(Math.log(step) / Math.LN10 + 1e-9))
+        // A 2.5 step needs one decimal more than its decade: 2.5 must not
+        // read "3" beside a 5 that reads "5".
+        var scaled = step * Math.pow(10, dec)
+        if (Math.abs(scaled - Math.round(scaled)) > 1e-6)
+            dec += 1
         return v.toFixed(Math.min(6, dec))
     }
 
@@ -460,6 +473,8 @@ Item {
             var total = 0
             for (var s = 0; s < all.length; ++s)
                 total += all[s].points.length
+            if (root.pointsAlone && root.referencePoints)
+                total += root.referencePoints.length
             if (total < 2)
                 return
 
@@ -722,7 +737,7 @@ Item {
             for (var si = 0; si < all.length; ++si) {
                 var line = { points: drawnPoints(si), color: all[si].color,
                              dashed: all[si].dashed, width: all[si].width }
-                if (line.points.length > 1 && !line.dashed) {
+                if (line.points.length > 1 && !line.dashed && root.fillUnder) {
                     // Soft gradient fill under curve
                     ctx.save()
                     ctx.beginPath()
@@ -741,7 +756,7 @@ Item {
                 }
 
                 ctx.strokeStyle = line.color
-                ctx.lineWidth = Math.max(line.width, 2.0)
+                ctx.lineWidth = Math.max(line.width, root.minLineWidth)
                 ctx.lineJoin = "round"
                 ctx.lineCap = "round"
                 if (line.dashed) ctx.setLineDash([6, 4])
@@ -780,7 +795,7 @@ Item {
 
             // published values, as discrete points and never joined
             if (root.referencePoints && root.referencePoints.length > 0) {
-                ctx.fillStyle = Theme.textSecondary
+                ctx.fillStyle = root.pointColor
                 for (var ri = 0; ri < root.referencePoints.length; ++ri) {
                     var rp = root.referencePoints[ri]
                     var rx = tx(rp.x), ry = ty(rp.y)

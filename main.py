@@ -45,6 +45,18 @@ from rocketforge.application.analysis.fanno_controller import FannoController
 from rocketforge.application.analysis.prandtl_meyer_controller import PrandtlMeyerController
 from rocketforge.application.analysis.nozzle_controller import NozzleController
 from rocketforge.application.analysis.rayleigh_controller import RayleighController
+from rocketforge.application.analysis.vehicle_stability_controller import (
+    VehicleStabilityController,
+)
+from rocketforge.application.analysis.fin_design_controller import FinDesignController
+from rocketforge.application.analysis.control_surface_controller import (
+    ControlSurfaceController,
+)
+from rocketforge.application.analysis.pitch_control_controller import (
+    PitchControlController,
+)
+from rocketforge.application.analysis.dispersion_controller import FlightDispersionController
+from rocketforge.application.analysis.flight_controller import FlightController
 from rocketforge.application.analysis.performance_controller import (
     RocketPerformanceController,
 )
@@ -450,6 +462,38 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     feed_network = FeedNetworkController(tank_pressurization, injector, parent)
     qmlRegisterSingletonInstance(FeedNetworkController, QML_URI, 1, 0,
                                  "FeedNetwork", feed_network)
+
+    # Vehicle Stability (AER-1/AER-2): Barrowman CP, CG over the burn and the
+    # static margin of a stated vehicle. Closed-form algebra; it evaluates on
+    # a user action only (an example, an edit, the Mach number).
+    vehicle_stability = VehicleStabilityController(parent)
+    qmlRegisterSingletonInstance(VehicleStabilityController, QML_URI, 1, 0,
+                                 "VehicleStability", vehicle_stability)
+
+    # Fin Sizing & Flutter (AER-3). It reads the vehicle Vehicle Stability
+    # holds and computes only from its Compute action.
+    fin_design = FinDesignController(vehicle_stability, parent)
+    qmlRegisterSingletonInstance(FinDesignController, QML_URI, 1, 0, "FinDesign", fin_design)
+
+    # Control Surfaces (AER-4): control power, trim, hinge moments, actuator
+    # and TVC for the same vehicle; computes only from its Compute action.
+    control_surface = ControlSurfaceController(vehicle_stability, parent)
+    qmlRegisterSingletonInstance(ControlSurfaceController, QML_URI, 1, 0, "ControlSurface",
+                                 control_surface)
+
+    # Pitch Control (AER-5): the linear pitch-plane model, PID and LQR with
+    # the actuator Control Surfaces states; computes only from its Compute action.
+    pitch_control = PitchControlController(vehicle_stability, control_surface, parent)
+    qmlRegisterSingletonInstance(PitchControlController, QML_URI, 1, 0, "PitchControl",
+                                 pitch_control)
+
+    # Flight Simulation (AER-6a): the 3-DOF pad-to-apogee flight of the same
+    # vehicle; computes only from its Compute action.
+    flight = FlightController(vehicle_stability, parent)
+    qmlRegisterSingletonInstance(FlightController, QML_URI, 1, 0, "FlightSimulation", flight)
+    dispersion = FlightDispersionController(flight, parent)
+    qmlRegisterSingletonInstance(FlightDispersionController, QML_URI, 1, 0, "FlightDispersion",
+                                 dispersion)
 
     # Interactive views. Viewport3D says whether Qt Quick 3D is installed (the
     # optional requirements-3d.txt profile); the QML host adds the second

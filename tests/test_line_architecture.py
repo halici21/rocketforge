@@ -302,7 +302,9 @@ CONTROLLER_SINGLETONS = {
     "AnalysisSession", "Viewport3D", "PropulsionEvidence", "EngineRequirement",
     "PropellantTrade", "ChamberSizing", "ChamberGeometry", "Injector",
     "PropellantInventory", "PropellantTanks", "PropellantManagement", "TankPressurization", "FeedNetwork",
-    "ReferenceEngines", "ReferenceCases",
+    "ReferenceEngines", "ReferenceCases", "VehicleStability", "FinDesign", "ControlSurface", "PitchControl",
+    "FlightSimulation",
+    "FlightDispersion",
 }
 
 

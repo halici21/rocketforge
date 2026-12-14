@@ -136,7 +136,37 @@ QtObject {
         // explicit Run; compared, never judged.
         { key: "referencecases", label: "Reference Cases", page: "ReferenceCasesPage.qml",
           computed: true, solverNote: "NASA CEA · RocketForge ideal performance, run on request",
-          computedNote: "Published code printouts beside NASA CEA; compared, never judged" }
+          computedNote: "Published code printouts beside NASA CEA; compared, never judged" },
+        // Vehicle Stability (AER-1/AER-2): Barrowman CP, CG over the burn and
+        // static margin of a stated vehicle; evaluates on a user action only.
+        { key: "vehiclestability", label: "Vehicle Stability", page: "VehicleStabilityPage.qml",
+          computed: true, solverNote: "RocketForge Barrowman static stability · OpenRocket techdoc ch. 3",
+          computedNote: "Subsonic CP, CG over the burn and static margin; no drag, trajectory or control" },
+        // Fin Sizing & Flutter (AER-3): span for a target margin, fin load and
+        // the NACA TN 4197 flutter screen; computes on its Compute action only.
+        { key: "findesign", label: "Fin Sizing & Flutter", page: "FinDesignPage.qml",
+          computed: true, solverNote: "RocketForge fin design · NACA TN 4197 Eq. 18, Barrowman",
+          computedNote: "Span for a stated margin, one-fin load and a flutter screen; never a clearance" },
+        // Control Surfaces (AER-4): all-moving fins and TVC -- control power,
+        // trim over the burn, hinge moment, actuator check. Computes on Compute.
+        { key: "controlsurface", label: "Control Surfaces", page: "ControlSurfacePage.qml",
+          computed: true, solverNote: "RocketForge control · NACA Report 1307, OpenRocket Eqs. 3.34–3.36",
+          computedNote: "Subsonic all-moving panels and TVC; canard–tail interference not modelled" },
+        // Pitch Control (AER-5): linear pitch-plane dynamics, PID and LQR with
+        // the stated actuator, step and gust responses. Computes on Compute.
+        { key: "pitchcontrol", label: "Pitch Control", page: "PitchControlPage.qml",
+          computed: true, solverNote: "RocketForge pitch dynamics · Box, Bishop & Hunt 2011; LQR (NumPy)",
+          computedNote: "Linear pitch plane, frozen q, rigid body; PID and LQR with actuator limits" },
+        // Flight Simulation (AER-6a): 3-DOF pad-to-apogee flight with the drag
+        // build-up, wind and turbulence. Computes on Compute.
+        { key: "flightsimulation", label: "Flight Simulation", page: "FlightSimulationPage.qml",
+          computed: true, solverNote: "RocketForge 3-DOF and 6-DOF flight · OpenRocket techdoc 13.05 drag, turbulence and roll; RK4",
+          computedNote: "Pitch plane or six degrees of freedom, pad to apogee; linear normal force; stops where the aerodynamic source ends" },
+        // Flight Dispersion (AER-6c): the nominal flight flown again with
+        // stated input spreads. Runs on Run, one flight per event-loop turn.
+        { key: "flightdispersion", label: "Flight Dispersion", page: "FlightDispersionPage.qml",
+          computed: true, solverNote: "RocketForge Monte Carlo · SplitMix64 + Box–Muller draws over the Flight Simulation model",
+          computedNote: "Independent normal input spreads; statistics over the runs that reach apogee" }
     ]
 
     // ---- Analysis Experience R2: progressive-disclosure families --------
@@ -193,6 +223,14 @@ QtObject {
             hasStatus: false,
             groups: [ { label: "", items: keys(["propellantinventory", "tankgeometry", "propellantmanagement",
                                                  "tankpressurization", "feednetwork"]) } ]
+        },
+        {
+            // The vehicle around the engine: geometry, mass, stability and,
+            // in later AER phases, control (VEHICLE_AERO_CONTROL_SCOPE.md).
+            key: "vehicle", label: "Vehicle", short: "VEH", icon: "rocket",
+            hasStatus: false,
+            groups: [ { label: "", items: keys(["vehiclestability", "findesign", "controlsurface", "pitchcontrol",
+                                                       "flightsimulation", "flightdispersion"]) } ]
         },
         {
             key: "reference", label: "Reference", short: "REF", icon: "reference",

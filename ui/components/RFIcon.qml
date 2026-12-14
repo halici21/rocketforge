@@ -243,6 +243,18 @@ Canvas {
             ctx.moveTo(8, 15); ctx.lineTo(8, 15.6)
             break
 
+        case "rocket":
+            // Vehicle: a finned rocket in side view, nose up -- the body
+            // with its CP/CG question, not the engine (that is "prop").
+            ctx.moveTo(8, 1.2)
+            ctx.quadraticCurveTo(10.4, 3.6, 10.4, 6.4)
+            ctx.lineTo(10.4, 11.6); ctx.lineTo(5.6, 11.6); ctx.lineTo(5.6, 6.4)
+            ctx.quadraticCurveTo(5.6, 3.6, 8, 1.2)
+            ctx.moveTo(5.6, 9.2); ctx.lineTo(3, 12.6); ctx.lineTo(3, 14.2); ctx.lineTo(5.6, 11.6)
+            ctx.moveTo(10.4, 9.2); ctx.lineTo(13, 12.6); ctx.lineTo(13, 14.2); ctx.lineTo(10.4, 11.6)
+            ctx.moveTo(8, 11.6); ctx.lineTo(8, 15)
+            break
+
         case "reference":
             // An open reference book with a bookmark tab on the right
             // page -- the tab distinguishes this from a generic book at
