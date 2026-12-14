@@ -41,7 +41,7 @@ Item {
         function onSweepChanged() { chart.refresh() }
     }
 
-    readonly property var palette: Theme.series
+    readonly property var seriesColours: Theme.series
 
     RFPanel {
         id: tilePanel
@@ -69,7 +69,7 @@ Item {
                 var out = []
                 for (var i = 0; i < chart.speciesValue.length; ++i) {
                     var entry = chart.speciesValue[i]
-                    var colour = chart.palette[i % chart.palette.length]
+                    var colour = chart.seriesColours[i % chart.seriesColours.length]
                     for (var s = 0; s < entry.segments.length; ++s)
                         out.push({ points: entry.segments[s],
                                    color: colour, width: 1.5 })
@@ -105,7 +105,7 @@ Item {
                         height: 2
                         radius: 1
                         anchors.verticalCenter: parent.verticalCenter
-                        color: chart.palette[index % chart.palette.length]
+                        color: chart.seriesColours[index % chart.seriesColours.length]
                     }
                     Text {
                         text: Notation.species(modelData.name)
