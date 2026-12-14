@@ -171,7 +171,7 @@ self-contained and needs no Python. A release is a tagged version, and
 `master` may be ahead of it. Every package names the commit it was built from:
 see Settings → **Copy build info**.
 
-**From source** (Python 3.13, PySide6 6.10.2):
+**From source** (Python 3.13, PySide6 6.12.0):
 
 ```bash
 python -m venv .venv

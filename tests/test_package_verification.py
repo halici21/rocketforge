@@ -81,7 +81,7 @@ def test_the_verifier_refuses_parallel_builds_and_extra_executables(tmp_path):
 
 def test_the_verifier_refuses_a_pyside6_other_than_the_pin(tmp_path):
     vp = verifier()
-    assert vp.pinned(ROOT / "requirements.txt", "PySide6-Essentials") == "6.10.2"
+    assert vp.pinned(ROOT / "requirements.txt", "PySide6-Essentials") == "6.12.0"
     pins = {"pyside6": vp.pinned(ROOT / "requirements.txt", "PySide6-Essentials"),
             "cea": vp.pinned(ROOT / "requirements-thermochemistry.txt", "cea"),
             "coolprop": vp.pinned(ROOT / "requirements-fluids.txt", "CoolProp")}

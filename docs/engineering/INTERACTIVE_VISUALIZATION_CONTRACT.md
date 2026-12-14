@@ -444,7 +444,7 @@ each call. A Nozzle Lab zoom step took 300 ms; it now takes 4 ms.
 
 ## 11. Packaging
 
-`requirements-3d.txt` pins `PySide6-Addons==6.10.2`, the same Qt as
+`requirements-3d.txt` pins `PySide6-Addons==6.12.0`, the same Qt as
 PySide6-Essentials; `build_release.py` refuses any other version. Of the Addons
 wheel the package keeps only the 13 files the 3D view was measured to load
 (`packaging/qt3d_runtime.py`, 11.4 MB) and drops the rest (800 files, about

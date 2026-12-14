@@ -73,7 +73,7 @@ Item {
         return false
     }
 
-    readonly property var palette: Theme.series
+    readonly property var seriesColours: Theme.series
 
     ColumnLayout {
         anchors.fill: parent
@@ -113,7 +113,7 @@ Item {
                         var entry = sweepFocus.speciesValue[i]
                         if (!sweepFocus.isShown(entry.name))
                             continue
-                        var colour = sweepFocus.palette[i % sweepFocus.palette.length]
+                        var colour = sweepFocus.seriesColours[i % sweepFocus.seriesColours.length]
                         for (var s = 0; s < entry.segments.length; ++s)
                             out.push({ points: entry.segments[s], color: colour, width: 1.8,
                                        label: entry.name })
@@ -161,7 +161,7 @@ Item {
                     Rectangle {
                         width: 12; height: 3; radius: 1
                         anchors.verticalCenter: parent.verticalCenter
-                        color: sweepFocus.palette[index % sweepFocus.palette.length]
+                        color: sweepFocus.seriesColours[index % sweepFocus.seriesColours.length]
                     }
                     RFToolButton {
                         text: modelData.name

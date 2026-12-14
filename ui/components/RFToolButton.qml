@@ -8,6 +8,10 @@ import "../theme"
  * uses: ISO, Side, Fit, Cutaway, ROI. `checked` marks a mode that is on; the
  * button never flips it itself -- the owner decides what a click means, so
  * the state has exactly one writer.
+ *
+ * `enabled` is Item's own property, not a redeclaration: Qt 6.12 warns that a
+ * redeclared `enabled` overrides a member of the base object, and Item's
+ * already disables the MouseArea and key handling below.
  */
 Rectangle {
     id: root
@@ -15,7 +19,6 @@ Rectangle {
     property string text: ""
     property string tooltip: ""
     property bool checked: false
-    property bool enabled: true
 
     signal clicked()
 
