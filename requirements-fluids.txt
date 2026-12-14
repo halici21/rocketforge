@@ -34,4 +34,4 @@
 # NIST reference table by 0.4-1.4%. Nothing in this phase consumes viscosity;
 # see acceptance/fluids_foundation/fluid_external_reference.json before the
 # hydraulic components do.
-CoolProp==8.0.0
+CoolProp==8.1.0
