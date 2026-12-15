@@ -225,9 +225,9 @@ def test_warnings_come_from_the_rows(gg, stub_gateway):
         service.power_warnings(carbon)
 
 
-def test_another_cycle_ignores_the_power_inputs(stub_gateway):
+def test_an_engine_without_a_stated_cycle_ignores_the_power_inputs(stub_gateway):
     for feed, cycle in ((FeedArchitecture.PRESSURE_FED, None),
-                        (FeedArchitecture.PUMP_FED, CyclePreference.EXPANDER)):
+                        (FeedArchitecture.PUMP_FED, CyclePreference.AUTO)):
         c = concept_tests.chain(replace(GG, feed=feed, cycle=cycle), with_feed=False)
         inputs = ConceptInputs(power=replace(POWER, turbine_efficiency=7.0))   # invalid, unused
         r = concept_tests.record(c, inputs)

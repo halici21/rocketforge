@@ -1,12 +1,13 @@
-"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-9).
+"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-10).
 
 It reads the trade, sizing, geometry, injector and feed-network controllers,
 holds the inputs the concept page states (engine mass and its basis, η_c*,
-η_CF, the regenerative-cooling inputs and, for a gas-generator engine, the
-power-balance inputs), and records **only** from :meth:`recordConcept`. Opening the page, editing an input, expanding the database context, or any change
-upstream never records: a change only re-announces this controller's state,
-and a recorded concept whose inputs have moved is reported stale, with each
-changed input named.
+η_CF, the regenerative-cooling inputs and, for a pump-fed engine with a stated
+cycle, that cycle's power-balance inputs), and records **only** from
+:meth:`recordConcept`. Opening the page, editing an input, expanding the
+database context, or any change upstream never records: a change only
+re-announces this controller's state, and a recorded concept whose inputs have
+moved is reported stale, with each changed input named.
 """
 
 from __future__ import annotations
@@ -19,12 +20,12 @@ from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from rocketforge.engine.concept import ConceptInputs, ConceptRecord, MassBasis
-from rocketforge.engine.requirement import RequirementFormatError
+from rocketforge.engine.requirement import CyclePreference, RequirementFormatError
 
 from ..rowmodel import RowListModel
 from . import engine_concept_service as service
 from .engine_cooling_service import COOLING_FIELD_DISPLAY
-from .engine_power_service import FIELD_DISPLAY
+from .engine_power_service import FIELD_DISPLAY, field_display
 
 __all__ = ["EngineConceptController"]
 
@@ -35,12 +36,37 @@ LEDGER_ROLES = ("rowKey", "group", "groupTitle", "firstInGroup", "groupBranched"
 UPSTREAM_ROLES = ("gate", "name", "identity", "rowStatus")
 CONTEXT_ROLES = ("configurationId", "label", "valuesText")
 POWER_ROLES = ("fieldKey", "fieldLabel", "fieldUnit", "fieldStep", "fieldText")
-POWER_NOTE = ("The LIQ-6 required pressure is read as the pump discharge, so its loss terms must "
-              "cover pump discharge to injector. Each pump also carries its share of the "
-              "gas-generator flow. The model takes a constant density through a pump, which is "
-              "poorer for liquid hydrogen. State the exhaust Isp as 0 when the exhaust gives no "
-              "thrust. Stated gas T, cp and γ replace the NASA CEA gas; leave them empty to use "
-              "CEA.")
+GAS_GENERATOR_NOTE = (
+    "The LIQ-6 required pressure is read as the pump discharge, so its loss terms must "
+    "cover pump discharge to injector. Each pump also carries its share of the "
+    "gas-generator flow. The model takes a constant density through a pump, which is "
+    "poorer for liquid hydrogen. State the exhaust Isp as 0 when the exhaust gives no "
+    "thrust. Stated gas T, cp and γ replace the NASA CEA gas; leave them empty to use "
+    "CEA.")
+_SERIES = ("The turbine exhaust enters the main chamber, so the turbine's pressure drop is added "
+           "to the pump discharge. Every LIQ-6 loss term is read as upstream of the turbine. The "
+           "model takes a constant density through a pump, which is poorer for liquid hydrogen. ")
+#: cycle -> (section title, note). A cycle without a model has no entry.
+POWER_SECTIONS = {
+    CyclePreference.GAS_GENERATOR: ("Power balance · gas generator", GAS_GENERATOR_NOTE),
+    CyclePreference.EXPANDER: (
+        "Power balance · closed expander",
+        _SERIES + "The turbine takes its gas from the cooling section below: the jacket outlet "
+        "temperature and pressure, and the coolant flow. Raise the coolant inlet pressure there to "
+        "give the turbine more pressure ratio. The flow the turbine does not need bypasses it."),
+    CyclePreference.STAGED_COMBUSTION: (
+        "Power balance · staged combustion",
+        _SERIES + "A preburner O/F below the chamber's gives a fuel-rich drive gas, above it an "
+        "oxidiser-rich one. The preburner pressure is an output: the lowest one that closes the "
+        "loop. The CEA gas leaves out pump work and jacket heat, so the real gas is hotter. "
+        "Stated gas T, cp and γ replace it."),
+    CyclePreference.FULL_FLOW_STAGED_COMBUSTION: (
+        "Power balance · full-flow staged combustion",
+        _SERIES + "The fuel-rich gas drives the fuel pump and the oxidiser-rich gas drives the "
+        "oxidiser pump. All the propellant passes the two preburners, and each pump delivers at "
+        "the higher of the two feed pressures. The CEA gases leave out pump work and jacket heat, "
+        "so the real gases are hotter."),
+}
 COOLING_NOTE = ("A first estimate: the gas side by one correlation, the coolant by its enthalpy "
                 "balance. No channel, wall or coolant-side film is modelled, so the wall "
                 "temperature is yours to state. The cooled wall runs from the injector face; 1 "
@@ -125,6 +151,7 @@ class EngineConceptController(QObject):
     def _on_upstream_changed(self) -> None:
         # Announce only: nothing is recorded here.
         self._live = None
+        self._publish_inputs()     # another cycle has other power inputs
         self.inputsChanged.emit()
         self.resultChanged.emit()
 
@@ -180,11 +207,14 @@ class EngineConceptController(QObject):
         if ok:
             self._set_inputs(replace(self._inputs, eta_cf=value))
 
-    # -- the power balance (LIQ-8): shown for a gas-generator engine only ------
+    # -- the power balance (LIQ-8, LIQ-10): a pump-fed engine with a stated cycle --
+
+    def _cycle(self) -> CyclePreference | None:
+        return service.balanced_cycle(self._resolve()[0])
 
     def _publish_inputs(self) -> None:
         for model, table, inputs in (
-                (self._power_model, FIELD_DISPLAY, self._inputs.power),
+                (self._power_model, field_display(self._cycle()), self._inputs.power),
                 (self._cooling_model, COOLING_FIELD_DISPLAY, self._inputs.cooling)):
             rows = []
             for key, label, unit, scale, step in table:
@@ -200,11 +230,15 @@ class EngineConceptController(QObject):
 
     @Property(bool, notify=inputsChanged)
     def powerApplies(self) -> bool:
-        return service.power_applies(self._resolve()[0])
+        return self._cycle() is not None
 
-    @Property(str, constant=True)
+    @Property(str, notify=inputsChanged)
+    def powerTitle(self) -> str:
+        return POWER_SECTIONS.get(self._cycle(), ("", ""))[0]
+
+    @Property(str, notify=inputsChanged)
     def powerNote(self) -> str:
-        return POWER_NOTE
+        return POWER_SECTIONS.get(self._cycle(), ("", ""))[1]
 
     @Slot(str, str)
     def setPower(self, key: str, text: str) -> None:
@@ -355,7 +389,9 @@ class EngineConceptController(QObject):
     def _warnings(self):
         if self._record is None:
             return ()
-        return service.power_warnings(self._record) + service.cooling_warnings(self._record)
+        return (service.power_warnings(self._record)
+                + service.closed_cycle_warnings(self._record)
+                + service.cooling_warnings(self._record))
 
     @Property("QVariantList", notify=resultChanged)
     def warnings(self):

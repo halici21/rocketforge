@@ -52,7 +52,6 @@ from rocketforge.engine.injector import (
     InjectorResult,
     LossMode,
 )
-from rocketforge.engine.power import PowerInputs
 from rocketforge.engine.propellant_trade import CandidateResult, TradeResult
 from rocketforge.engine.propulsion_system.feed_network import FEED_BRANCH_QUANTITIES
 from rocketforge.engine.propulsion_system.records import StudyResult, Upstream
@@ -64,6 +63,11 @@ from rocketforge.engine.requirement import (
     FeedArchitecture,
 )
 
+from .engine_closed_cycle_service import (
+    CLOSED_NOTE_ROWS,
+    closed_cycle_rows,
+    closed_cycle_warnings,
+)
 from .engine_cooling_service import COOLING_NOTE_ROWS, cooling_rows, cooling_warnings
 from .engine_power_service import GAS_ROWS, power_rows, power_warnings
 
@@ -72,6 +76,8 @@ __all__ = [
     "ConceptIssue",
     "PAIR_TOKENS",
     "CYCLE_TOKENS",
+    "balanced_cycle",
+    "closed_cycle_warnings",
     "database_context",
     "cooling_warnings",
     "display_value",
@@ -251,19 +257,26 @@ def resolve_basis(trade: TradeResult | None,
 
 
 def power_applies(basis: ConceptBasis | None) -> bool:
-    """Whether this engine has the cycle LIQ-8 balances."""
-    return basis is not None and power_balance_applies(basis.requirement.feed,
-                                                       basis.requirement.cycle)
+    """Whether this engine has a cycle that LIQ-8 or LIQ-10 balances."""
+    return balanced_cycle(basis) is not None
+
+
+def balanced_cycle(basis: ConceptBasis | None) -> CyclePreference | None:
+    """The cycle whose power balance this engine gets, or None."""
+    if basis is None or not power_balance_applies(basis.requirement.feed,
+                                                  basis.requirement.cycle):
+        return None
+    return basis.requirement.cycle
 
 
 def effective_inputs(basis: ConceptBasis | None, inputs: ConceptInputs) -> ConceptInputs:
-    """The inputs this engine uses: power inputs count only for a gas generator.
+    """The inputs this engine uses: each cycle has its own power inputs.
 
     The page keeps what was typed, so changing the cycle back restores it.
     """
-    if basis is None or power_applies(basis) or inputs.power.empty:
+    if basis is None or inputs.power.empty:
         return inputs
-    return replace(inputs, power=PowerInputs())
+    return replace(inputs, power=inputs.power.used_by(balanced_cycle(basis)))
 
 
 def input_issues(inputs: ConceptInputs) -> tuple[ConceptIssue, ...]:
@@ -514,16 +527,14 @@ def _feed_rows(basis: ConceptBasis, branch: Branch) -> list[ConceptRow]:
 
 
 def _cycle_rows(req: EngineRequirement) -> list[ConceptRow]:
-    """The cycle rows of an engine whose cycle has no model here (§4.4)."""
+    """The cycle rows of an engine without a cycle, or with an open one (§4.4)."""
     rows = []
-    open_choice = req.feed is FeedArchitecture.AUTO or req.cycle in (None, CyclePreference.AUTO)
-    fills = "LIQ-8 or LIQ-10" if open_choice else "LIQ-10"
+    state, reason = cycle_state(req.feed, req.cycle)
     for key, label, unit, branched in CYCLE_ROWS:
-        state, reason = cycle_state(req.feed, req.cycle, key)
         for branch in (("oxidiser", "fuel") if branched else ("",)):
             rows.append(ConceptRow(key, label, "cycle", state, unit=unit, source=OWN_GATE,
                                    branch=branch, reason=reason,
-                                   note="" if state is NA else f"filled by {fills}"))
+                                   note="" if state is NA else "filled by LIQ-8 or LIQ-10"))
     return rows
 
 
@@ -550,11 +561,15 @@ def record_concept(basis: ConceptBasis, inputs: ConceptInputs) -> ConceptRecord:
     if problems:
         raise ValueError("; ".join(i.message for i in problems))
     chamber, operands = _chamber_rows(basis, inputs)
-    if power_applies(basis):
-        cycle, gas_source = power_rows(basis, inputs.power)
-    else:
-        cycle, gas_source = _cycle_rows(basis.requirement), {}
     cooling, coolant_source = cooling_rows(basis, inputs.cooling)
+    cycle_choice = balanced_cycle(basis)
+    if cycle_choice is None:
+        cycle, gas_source = _cycle_rows(basis.requirement), {}
+    elif cycle_choice is CyclePreference.GAS_GENERATOR:
+        cycle, gas_source = power_rows(basis, inputs.power)
+    else:                                  # an expander's turbine reads the cooling rows
+        cycle, gas_source = closed_cycle_rows(basis, inputs.power, cooling,
+                                              inputs.cooling.coolant)
     rows = (_requirement_rows(basis) + chamber
             + _branch_rows(basis, Branch.OXIDISER) + _branch_rows(basis, Branch.FUEL)
             + cycle + cooling + _mass_rows(inputs))
@@ -642,6 +657,8 @@ _KEY_DISPLAY: dict[str, tuple[str, float, str]] = {
     "exit_mach": ("", 1.0, ".4f"), "characteristic_length": ("m", 1.0, ".4g"),
     "exit_diameter": ("mm", 1.0e3, ",.1f"), "exit_area": ("cm²", 1.0e4, ",.2f"),
     "pump_head": ("m", 1.0, ",.1f"), "turbine_flow_share": ("%", 100.0, ".3f"),
+    "turbine_bypass": ("%", 100.0, ".3f"), "preburner_share": ("%", 100.0, ".4g"),
+    "preburner_drop": ("%", 100.0, ".4g"), "turbine_pressure_ratio": ("", 1.0, ".5g"),
     "turbine_gas_condensed": ("%", 100.0, ".3g"), "turbine_gas_gamma": ("", 1.0, ".5f"),
     "cooled_wall_area": ("m²", 1.0, ",.4g"), "coolant_share": ("%", 100.0, ".4g"),
     "gas_prandtl": ("", 1.0, ".4f"), "heat_load": ("MW", 1.0e-6, ",.4g"),
@@ -649,7 +666,7 @@ _KEY_DISPLAY: dict[str, tuple[str, float, str]] = {
 _STATE_WORDS = {"computed": "Computed", "stated": "Stated", "unresolved": "Unresolved",
                 "not_applicable": "Not applicable"}
 #: Rows whose note is on the page at all times, not in a tooltip.
-_NOTES_SHOWN = frozenset(GAS_ROWS) | COOLING_NOTE_ROWS
+_NOTES_SHOWN = frozenset(GAS_ROWS) | COOLING_NOTE_ROWS | CLOSED_NOTE_ROWS
 _TEXT_KEYS = frozenset({"feed_architecture", "power_cycle", "design_priority", "flow_regime",
                         "gamma_basis"})
 _WORDS = {"pressure_fed": "Pressure-fed", "pump_fed": "Pump-fed",

@@ -300,7 +300,7 @@ def test_the_page_renders_what_the_controller_holds(run):
     assert run["reference_ratio_text"].startswith("O/F 3 ")         # Sutton LOX/CH4
     assert run["summary_pair"] == "Oxygen / Methane"
     assert run["summary_cycle"] == "Full-flow staged combustion"
-    assert "future-modelled intent" in run["cycle_note"]
+    assert "Recorded intent" in run["cycle_note"]
     assert run["open_decisions"] == "None"
 
 

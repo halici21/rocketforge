@@ -36,39 +36,28 @@ def test_a_known_row_has_a_value_and_an_unknown_row_says_why():
         ConceptRow("x", "x", "requirement", RowState.UNRESOLVED, source="LIQ-2")
     with pytest.raises(ValueError):
         ConceptRow("x", "x", "requirement", RowState.COMPUTED, value=math.nan, source="LIQ-4")
-    for bad in ({"group": "nozzle"}, {"branch": "both"}, {"source": "LIQ-10"}):
+    for bad in ({"group": "nozzle"}, {"branch": "both"}, {"source": "LIQ-11"}):
         with pytest.raises(ValueError):
             ConceptRow(**{**ROW.to_dict(), "state": RowState.STATED, **bad})
     assert ConceptRow.from_dict(ROW.to_dict()) == ROW and ROW.id == "requirement.burn_time"
 
 
-@pytest.mark.parametrize("feed, cycle, key, state, reason", [
-    (Fa.PRESSURE_FED, None, "turbine_power", RowState.NOT_APPLICABLE, "pressure-fed"),
-    (Fa.AUTO, None, "turbine_power", RowState.UNRESOLVED, "feed architecture open in LIQ-2"),
-    (Fa.PUMP_FED, Cy.AUTO, "pump_power", RowState.UNRESOLVED, "cycle open in LIQ-2"),
-    (Fa.PUMP_FED, Cy.GAS_GENERATOR, "dumped_exhaust_penalty", RowState.UNRESOLVED,
-     "power balance not computed"),
-    (Fa.PUMP_FED, Cy.STAGED_COMBUSTION, "engine_impulse", RowState.NOT_APPLICABLE,
-     "staged combustion"),
-    (Fa.PUMP_FED, Cy.EXPANDER, "dumped_exhaust_penalty", RowState.UNRESOLVED,
-     "no cycle model in this build"),
-    (Fa.PUMP_FED, Cy.STAGED_COMBUSTION, "dumped_exhaust_penalty", RowState.NOT_APPLICABLE,
-     "staged combustion"),
-    (Fa.PUMP_FED, Cy.FULL_FLOW_STAGED_COMBUSTION, "dumped_exhaust_penalty",
-     RowState.NOT_APPLICABLE, "staged combustion"),
-    (Fa.PUMP_FED, Cy.STAGED_COMBUSTION, "turbine_power", RowState.UNRESOLVED,
-     "no cycle model in this build"),
+@pytest.mark.parametrize("feed, cycle, state, reason", [
+    (Fa.PRESSURE_FED, None, RowState.NOT_APPLICABLE, "pressure-fed"),
+    (Fa.AUTO, None, RowState.UNRESOLVED, "feed architecture open in LIQ-2"),
+    (Fa.PUMP_FED, Cy.AUTO, RowState.UNRESOLVED, "cycle open in LIQ-2"),
+    (Fa.PUMP_FED, Cy.GAS_GENERATOR, RowState.UNRESOLVED, "power balance not computed"),
+    (Fa.PUMP_FED, Cy.EXPANDER, RowState.UNRESOLVED, "power balance not computed"),
 ])
-def test_the_cycle_table(feed, cycle, key, state, reason):
-    got, why = cycle_state(feed, cycle, key)
+def test_the_cycle_table(feed, cycle, state, reason):
+    got, why = cycle_state(feed, cycle)
     assert got is state and why.startswith(reason)
 
 
 def test_no_cycle_row_is_ever_computed():
     for feed in Fa:
         for cycle in (None, *Cy):
-            for key, *_ in CYCLE_ROWS:
-                assert cycle_state(feed, cycle, key)[0] is not RowState.COMPUTED
+            assert cycle_state(feed, cycle)[0] is not RowState.COMPUTED
 
 
 def test_stated_inputs():

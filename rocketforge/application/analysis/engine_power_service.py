@@ -26,7 +26,8 @@ from rocketforge.engine.concept import (
     ConceptRow,
     RowState,
 )
-from rocketforge.engine.power import PowerInputs
+from rocketforge.engine.power import CYCLE_FIELDS, PowerInputs
+from rocketforge.engine.requirement import CyclePreference
 from rocketforge.engineering.power_cycle import (
     BalanceError,
     PumpBranch,
@@ -42,7 +43,18 @@ from .thermochemistry_service import CONDENSED_REPORTING_THRESHOLD
 if TYPE_CHECKING:
     from .engine_concept_service import ConceptBasis
 
-__all__ = ["FIELD_DISPLAY", "GAS_ROWS", "Ledger", "ConceptWarning", "power_rows", "power_warnings"]
+__all__ = [
+    "ConceptWarning",
+    "DriveGas",
+    "FIELD_DISPLAY",
+    "GAS_ROWS",
+    "Ledger",
+    "bar_text",
+    "equilibrium_gas",
+    "field_display",
+    "power_rows",
+    "power_warnings",
+]
 
 S, C, U, NA = RowState.STATED, RowState.COMPUTED, RowState.UNRESOLVED, RowState.NOT_APPLICABLE
 BAR = 1.0e5
@@ -54,16 +66,21 @@ SEE_FLOW = "the balance is not closed; the turbine-drive flow row says why"
 #: the gas, and that its cp and γ are frozen (scope D7).
 GAS_ROWS = ("turbine_gas_temperature", "turbine_gas_cp", "turbine_gas_gamma")
 
-#: input field -> (page label, display unit, SI per display unit, step). Page order.
+#: input field -> (page label, display unit, SI per display unit, step). Page order,
+#: all cycles together; :func:`field_display` gives one cycle's.
 FIELD_DISPLAY: tuple[tuple[str, str, str, float, float], ...] = (
     ("oxidiser_inlet_pressure", "Oxidiser pump inlet", "bar", BAR, 0.5),
     ("fuel_inlet_pressure", "Fuel pump inlet", "bar", BAR, 0.5),
     ("oxidiser_pump_efficiency", "Oxidiser pump efficiency", "", 1.0, 0.01),
     ("fuel_pump_efficiency", "Fuel pump efficiency", "", 1.0, 0.01),
     ("drive_mixture_ratio", "Gas-generator O/F", "", 1.0, 0.05),
+    ("oxidiser_mixture_ratio", "Oxidiser-rich preburner O/F", "", 1.0, 1.0),
+    ("preburner_share", "Rich branch to preburner", "%", 0.01, 5.0),
+    ("preburner_drop", "Preburner injector drop", "% of p", 0.01, 1.0),
     ("drive_pressure", "Gas-generator pressure", "bar", BAR, 1.0),
     ("turbine_pressure_ratio", "Turbine pressure ratio", "", 1.0, 1.0),
     ("turbine_efficiency", "Turbine efficiency", "", 1.0, 0.01),
+    ("oxidiser_turbine_efficiency", "Oxidiser turbine efficiency", "", 1.0, 0.01),
     ("mechanical_efficiency", "Mechanical efficiency", "", 1.0, 0.01),
     ("temperature_limit", "Turbine-inlet limit", "K", 1.0, 10.0),
     ("exhaust_impulse", "Exhaust Isp", "s", 1.0, 5.0),
@@ -71,6 +88,23 @@ FIELD_DISPLAY: tuple[tuple[str, str, str, float, float], ...] = (
     ("gas_cp", "Stated gas cp", "J/(kg·K)", 1.0, 10.0),
     ("gas_gamma", "Stated gas γ", "", 1.0, 0.01),
 )
+#: What one cycle calls a field that another names differently.
+_FIELD_LABELS: dict[CyclePreference, dict[str, str]] = {
+    CyclePreference.STAGED_COMBUSTION: {"drive_mixture_ratio": "Preburner O/F"},
+    CyclePreference.FULL_FLOW_STAGED_COMBUSTION: {
+        "drive_mixture_ratio": "Fuel-rich preburner O/F",
+        "turbine_efficiency": "Fuel turbine efficiency"},
+}
+
+
+def field_display(cycle: CyclePreference | None) -> tuple[tuple[str, str, str, float, float], ...]:
+    """The input fields this cycle uses, in page order; none for a cycle without a model."""
+    if cycle not in CYCLE_FIELDS:
+        return ()
+    labels = _FIELD_LABELS.get(cycle, {})
+    return tuple((key, labels.get(key, label), unit, scale, step)
+                 for key, label, unit, scale, step in FIELD_DISPLAY
+                 if key in CYCLE_FIELDS[cycle])
 
 
 # =============================================================================
@@ -78,7 +112,7 @@ FIELD_DISPLAY: tuple[tuple[str, str, str, float, float], ...] = (
 # =============================================================================
 
 @dataclass(frozen=True, slots=True)
-class _Gas:
+class DriveGas:
     state: RowState
     temperature: float | None = None
     cp: float | None = None
@@ -89,8 +123,9 @@ class _Gas:
     notes: tuple[str, str, str] = ("", "", "")      # for T, cp and γ; the page shows them
 
 
-def _equilibrium_gas(basis: "ConceptBasis", ratio: float, pressure: float) -> _Gas:
-    """The drive gas from the gateway at the stated gas-generator state."""
+def equilibrium_gas(basis: "ConceptBasis", ratio: float, pressure: float,
+                    burner: str = "gas-generator") -> DriveGas:
+    """The drive gas from the gateway at a gas generator's or a preburner's state."""
     from .propellant_trade_service import provenance
     from .thermochemistry_provider import propellant_named
     from .thermochemistry_service import ChamberCase, solve_case
@@ -98,7 +133,7 @@ def _equilibrium_gas(basis: "ConceptBasis", ratio: float, pressure: float) -> _G
     oxidiser = propellant_named(basis.candidate.oxidiser)
     fuel = propellant_named(basis.candidate.fuel)
     if oxidiser is None or fuel is None:
-        return _Gas(U, reason="a reactant of this pair is not in this build's propellant "
+        return DriveGas(U, reason="a reactant of this pair is not in this build's propellant "
                               "catalogue")
     point = basis.sizing.definition.point
     outcome = solve_case(ChamberCase(
@@ -106,36 +141,36 @@ def _equilibrium_gas(basis: "ConceptBasis", ratio: float, pressure: float) -> _G
         chamber_pressure=pressure, fuel_temperature=point.fuel_temperature,
         oxidiser_temperature=point.oxidiser_temperature))
     if outcome.state is None:
-        return _Gas(U, reason=f"gas-generator equilibrium: {outcome.status_label}. "
+        return DriveGas(U, reason=f"{burner} equilibrium: {outcome.status_label}. "
                               f"{outcome.message}".strip())
     gas = outcome.state
     if gas.cp_frozen is None or gas.gamma_frozen is None:
-        return _Gas(U, reason="the provider gives no frozen cp and γ for this state")
+        return DriveGas(U, reason="the provider gives no frozen cp and γ for this state")
     model = provenance().get("chamber", "") or "the equilibrium provider"
-    return _Gas(C, temperature=float(gas.temperature), cp=float(gas.cp_frozen),
+    return DriveGas(C, temperature=float(gas.temperature), cp=float(gas.cp_frozen),
                 gamma=float(gas.gamma_frozen), condensed=gas.condensed_mass_fraction,
                 source=f"{model}; frozen cp and γ",
-                notes=(f"{model}, chemical equilibrium assumed; a fuel-rich gas may not reach it",
+                notes=(f"{model}, chemical equilibrium assumed; a cool, rich gas may not reach it",
                        "frozen composition", "frozen composition"))
 
 
-def _drive_gas(basis: "ConceptBasis", power: PowerInputs) -> _Gas:
+def _drive_gas(basis: "ConceptBasis", power: PowerInputs) -> DriveGas:
     ratio, pressure = power.drive_mixture_ratio, power.drive_pressure
     found = None
     if ratio is not None and pressure is not None:
-        found = _equilibrium_gas(basis, ratio, pressure)
+        found = equilibrium_gas(basis, ratio, pressure)
     if power.gas_stated:
         notes = ("", "", "")
         if found is not None and found.state is C:
             notes = (f"for comparison, the equilibrium model gives {found.temperature:,.1f} K",
                      f"for comparison, the equilibrium model gives {found.cp:,.1f} J/(kg·K), frozen",
                      f"for comparison, the equilibrium model gives {found.gamma:.5f}, frozen")
-        return _Gas(S, power.gas_temperature, power.gas_cp, power.gas_gamma,
+        return DriveGas(S, power.gas_temperature, power.gas_cp, power.gas_gamma,
                     source="stated by the designer", notes=notes)
     if found is None:
         missing = [name for name, value in (("O/F", ratio), ("pressure", pressure))
                    if value is None]
-        return _Gas(U, reason=f"gas-generator {' and '.join(missing)} not stated")
+        return DriveGas(U, reason=f"gas-generator {' and '.join(missing)} not stated")
     return found
 
 
@@ -179,7 +214,7 @@ class Ledger:
                 for branch in (_BRANCHES if branched else ("",))]
 
 
-def _bar(value: float) -> str:
+def bar_text(value: float) -> str:
     return f"{value / BAR:.6g} bar"
 
 
@@ -204,8 +239,8 @@ def _pump(basis: "ConceptBasis", power: PowerInputs, branch: str, ledger: Ledger
     if inlet is not None and discharge is not None:
         rise = discharge - inlet
         if not rise > 0.0:
-            why.append(f"pump inlet pressure ({_bar(inlet)}) not below the required discharge "
-                       f"({_bar(discharge)})")
+            why.append(f"pump inlet pressure ({bar_text(inlet)}) not below the required discharge "
+                       f"({bar_text(discharge)})")
             rise = None
     ledger.computed("pump_pressure_rise", rise, "; ".join(why), branch)
     if density is None:
@@ -279,8 +314,8 @@ def power_rows(basis: "ConceptBasis", power: PowerInputs) -> tuple[list[ConceptR
             blocked.append(f"{name} not stated")
     for branch, discharge in discharges.items():
         if p_g is not None and discharge is not None and p_g >= discharge:
-            blocked.append(f"the gas-generator pressure ({_bar(p_g)}) is not below the {branch} "
-                           f"pump discharge ({_bar(discharge)}), so that pump cannot feed it")
+            blocked.append(f"the gas-generator pressure ({bar_text(p_g)}) is not below the "
+                           f"{branch} pump discharge ({bar_text(discharge)}), so that pump cannot feed it")
     balance = None
     if not blocked:
         assert turbine is not None
@@ -336,14 +371,21 @@ def power_warnings(record: ConceptRecord) -> tuple[ConceptWarning, ...]:
         row = record.row(key)
         return row.value if row is not None and row.known else None
 
+    # a full-flow engine has a turbine per branch; every other one has a single turbine
+    turbines = [(branch, words) for branch, words in (
+        ("", "the drive gas"), (".oxidiser", "the oxidiser-rich drive gas"),
+        (".fuel", "the fuel-rich drive gas"))
+        if record.row(f"cycle.turbine_gas_temperature{branch}") is not None]
     out = []
-    temperature = value("cycle.turbine_gas_temperature")
     limit = value("cycle.turbine_temperature_limit")
-    if temperature is not None and limit is not None and temperature > limit:
-        out.append(ConceptWarning("TURBINE_TEMPERATURE_OVER_LIMIT",
-                                f"The drive gas is at {temperature:,.0f} K, above the stated "
-                                f"turbine-inlet limit of {limit:,.0f} K."))
-    if value("cycle.turbine_flow") is not None and limit is None:
+    for branch, words in turbines:
+        temperature = value(f"cycle.turbine_gas_temperature{branch}")
+        if temperature is not None and limit is not None and temperature > limit:
+            out.append(ConceptWarning("TURBINE_TEMPERATURE_OVER_LIMIT",
+                                      f"T{words[1:]} is at {temperature:,.0f} K, above the "
+                                      f"stated turbine-inlet limit of {limit:,.0f} K."))
+    if limit is None and any(value(f"cycle.turbine_power{branch}") is not None
+                             for branch, _words in turbines):
         out.append(ConceptWarning("TURBINE_LIMIT_NOT_STATED",
                                 "No turbine-inlet temperature limit is stated, so the drive-gas "
                                 "temperature is not checked."))
@@ -351,13 +393,14 @@ def power_warnings(record: ConceptRecord) -> tuple[ConceptWarning, ...]:
     ambient = value("requirement.design_ambient_pressure")
     if exit_pressure is not None and ambient is not None and exit_pressure < ambient:
         out.append(ConceptWarning("TURBINE_EXIT_BELOW_AMBIENT",
-                                f"The turbine exit pressure ({_bar(exit_pressure)}) is below the "
-                                f"design ambient ({_bar(ambient)}): the exhaust cannot leave the "
-                                "engine there. Lower the turbine pressure ratio."))
-    condensed = value("cycle.turbine_gas_condensed")
-    if condensed is not None and condensed > CONDENSED_REPORTING_THRESHOLD:
-        out.append(ConceptWarning("DRIVE_GAS_CONDENSED",
-                                f"{condensed * 100.0:.3g} % of the drive gas by mass is condensed "
-                                "(such as carbon). The turbine model treats the mixture as one "
-                                "ideal gas."))
+                                f"The turbine exit pressure ({bar_text(exit_pressure)}) is below "
+                                f"the design ambient ({bar_text(ambient)}): the exhaust cannot "
+                                "leave the engine there. Lower the turbine pressure ratio."))
+    for branch, words in turbines:
+        condensed = value(f"cycle.turbine_gas_condensed{branch}")
+        if condensed is not None and condensed > CONDENSED_REPORTING_THRESHOLD:
+            out.append(ConceptWarning("DRIVE_GAS_CONDENSED",
+                                      f"{condensed * 100.0:.3g} % of {words} by mass is condensed "
+                                      "(such as carbon). The turbine model treats the mixture as "
+                                      "one ideal gas."))
     return tuple(out)

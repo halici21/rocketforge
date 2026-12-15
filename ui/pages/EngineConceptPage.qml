@@ -7,8 +7,9 @@ import "../components"
 
 /*
  * Engine Concept - the Liquid Engine chain recorded as one engine at its
- * design point (LIQ-7), with the gas-generator power balance (LIQ-8) and the
- * first-order regenerative-cooling estimate (LIQ-9).
+ * design point (LIQ-7), with the power balance of a gas generator (LIQ-8) or of
+ * an expander or staged-combustion cycle (LIQ-10), and the first-order
+ * regenerative-cooling estimate (LIQ-9).
  *
  * Nothing is recorded until Record concept is pressed. Opening the page,
  * editing an input, expanding the database context and changes upstream only
@@ -18,8 +19,9 @@ import "../components"
  *   - Each row is Computed, Stated, Unresolved or Not applicable, with its
  *     source gate. An Unresolved row says why and is never shown as zero.
  *   - Only the engine mass with its basis, the two correction factors, the
- *     cooling inputs and, for a gas-generator engine, the power-balance inputs
- *     are stated here; every other value is an upstream record's or a model's.
+ *     cooling inputs and, for a pump-fed engine with a stated cycle, that
+ *     cycle's power-balance inputs are stated here; every other value is an
+ *     upstream record's or a model's.
  *   - The database context lists recorded engines with the same pair and
  *     cycle. It is context, not a check: it gives the concept no value.
  */
@@ -160,11 +162,11 @@ Item {
                             }
                         }
 
-                        // ---- LIQ-8: a gas-generator engine's power balance ----
+                        // ---- LIQ-8, LIQ-10: the stated cycle's power balance ----
                         RFSectionLabel {
                             objectName: "conceptPowerSection"
                             visible: EngineConcept.powerApplies
-                            text: "Power balance · gas generator"
+                            text: EngineConcept.powerTitle
                         }
                         GridLayout {
                             Layout.fillWidth: true

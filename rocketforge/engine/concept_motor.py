@@ -8,7 +8,8 @@ needs by id; a row that is not Computed or Stated refuses, carrying the
 record's own reason. :func:`concept_motor` builds a constant-thrust
 motor at the concept's design point (M3, M4). A gas-generator engine also
 burns its turbine-drive flow, so that flow counts in the propellant mass when
-the record knows it (LIQ-8 §7). Nothing has a fallback.
+the record knows it (LIQ-8 §7). A closed cycle's turbine flow is already part of
+the chamber flow and is not counted again (LIQ-10 §7). Nothing has a fallback.
 
 Design record: ``docs/engineering/design/AER6D_CONCEPT_MOTOR.md``.
 Pure, Qt-free, SI.
@@ -25,7 +26,13 @@ from typing import Any
 
 from rocketforge.engineering.vehicle import Motor
 
-from .concept import CONCEPT_SCHEMA, CONCEPT_SCHEMA_VERSION, ConceptRecord, RowState
+from .concept import (
+    CLOSED_CYCLE_GATE,
+    CONCEPT_SCHEMA,
+    CONCEPT_SCHEMA_VERSION,
+    ConceptRecord,
+    RowState,
+)
 from .requirement import RequirementFormatError
 
 __all__ = [
@@ -79,8 +86,9 @@ class ConceptCarried:
     burn_time: float                 # s
     design_ambient: float            # p_d, Pa
     mass_flow: float                 # kg/s, through the chamber
-    drive_flow: float | None         # kg/s, turbine drive; None when there is none or not known
+    drive_flow: float | None         # kg/s, dumped turbine drive; None: none, or not known
     drive_flow_reason: str           # why it is missing from an engine that has one
+    closed_cycle: bool               # the turbine flow is inside mass_flow (LIQ-10)
     exit_diameter: float             # m
     exit_pressure: float | None      # Pa, for the over-expansion warning only
     isp_ideal: float | None          # s
@@ -144,7 +152,10 @@ def read_concept(payload: Mapping[str, Any]) -> ConceptCarried:
     # is Unresolved, or a pump-fed record without one, means it is missing.
     drive, drive_value = record.row("cycle.turbine_flow"), number("cycle.turbine_flow")
     drive_reason = ""
-    if drive is None:
+    closed = any(row.source == CLOSED_CYCLE_GATE for row in record.rows_of("cycle"))
+    if closed:
+        drive_value = None
+    elif drive is None:
         drive_reason = "the record has no turbine-drive flow row"
     elif drive_value is None and drive.state is not RowState.NOT_APPLICABLE:
         drive_reason = drive.reason or f"it is {drive.state.value}"
@@ -157,6 +168,7 @@ def read_concept(payload: Mapping[str, Any]) -> ConceptCarried:
         mass_flow=values["chamber.mass_flow"],
         drive_flow=drive_value,
         drive_flow_reason=drive_reason,
+        closed_cycle=closed,
         exit_diameter=values["chamber.exit_diameter"],
         exit_pressure=number("chamber.exit_pressure"),
         isp_ideal=number("chamber.specific_impulse"),
