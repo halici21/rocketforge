@@ -42,7 +42,7 @@ from .thermochemistry_service import CONDENSED_REPORTING_THRESHOLD
 if TYPE_CHECKING:
     from .engine_concept_service import ConceptBasis
 
-__all__ = ["FIELD_DISPLAY", "GAS_ROWS", "PowerWarning", "power_rows", "power_warnings"]
+__all__ = ["FIELD_DISPLAY", "GAS_ROWS", "Ledger", "ConceptWarning", "power_rows", "power_warnings"]
 
 S, C, U, NA = RowState.STATED, RowState.COMPUTED, RowState.UNRESOLVED, RowState.NOT_APPLICABLE
 BAR = 1.0e5
@@ -143,18 +143,23 @@ def _drive_gas(basis: "ConceptBasis", power: PowerInputs) -> _Gas:
 # the rows (§4)
 # =============================================================================
 
-class _Ledger:
-    """Collects the group's rows by key and returns them in the table's order."""
+class Ledger:
+    """Collects one group's rows by key and returns them in the table's order.
 
-    def __init__(self) -> None:
+    ``table`` is ``(key, label, SI unit, per branch)``.
+    """
+
+    def __init__(self, table: tuple[tuple[str, str, str, bool], ...], group: str,
+                 gate: str) -> None:
+        self._table, self._group, self._gate = table, group, gate
         self._rows: dict[tuple[str, str], ConceptRow] = {}
 
     def put(self, key: str, state: RowState, value: float | None = None, reason: str = "",
-            branch: str = "", note: str = "") -> None:
-        label, unit = next((label, unit) for k, label, unit, _b in CYCLE_ROWS if k == key)
-        self._rows[key, branch] = ConceptRow(key, label, "cycle", state, value=value, unit=unit,
-                                             source=POWER_GATE, branch=branch, reason=reason,
-                                             note=note)
+            branch: str = "", note: str = "", text: str = "") -> None:
+        label, unit = next((label, unit) for k, label, unit, _b in self._table if k == key)
+        self._rows[key, branch] = ConceptRow(key, label, self._group, state, value=value,
+                                             text=text, unit=unit, source=self._gate,
+                                             branch=branch, reason=reason, note=note)
 
     def stated(self, key: str, value: float | None, branch: str = "") -> None:
         if value is None:
@@ -162,14 +167,15 @@ class _Ledger:
         else:
             self.put(key, S, value, branch=branch)
 
-    def computed(self, key: str, value: float | None, reason: str, branch: str = "") -> None:
+    def computed(self, key: str, value: float | None, reason: str, branch: str = "",
+                 note: str = "") -> None:
         if value is None:
             self.put(key, U, reason=reason, branch=branch)
         else:
-            self.put(key, C, value, branch=branch)
+            self.put(key, C, value, branch=branch, note=note)
 
     def rows(self) -> list[ConceptRow]:
-        return [self._rows[key, branch] for key, _label, _unit, branched in CYCLE_ROWS
+        return [self._rows[key, branch] for key, _label, _unit, branched in self._table
                 for branch in (_BRANCHES if branched else ("",))]
 
 
@@ -177,7 +183,7 @@ def _bar(value: float) -> str:
     return f"{value / BAR:.6g} bar"
 
 
-def _pump(basis: "ConceptBasis", power: PowerInputs, branch: str, ledger: _Ledger,
+def _pump(basis: "ConceptBasis", power: PowerInputs, branch: str, ledger: Ledger,
           blocked: list[str]) -> tuple[PumpBranch | None, float | None]:
     """One pump's rows before the balance; what blocks the balance goes to ``blocked``."""
     inlet = getattr(power, f"{branch}_inlet_pressure")
@@ -219,7 +225,7 @@ def _pump(basis: "ConceptBasis", power: PowerInputs, branch: str, ledger: _Ledge
 def power_rows(basis: "ConceptBasis", power: PowerInputs) -> tuple[list[ConceptRow],
                                                                   dict[str, str]]:
     """The gas-generator engine's cycle rows and the provenance of its drive gas."""
-    ledger, blocked = _Ledger(), []
+    ledger, blocked = Ledger(CYCLE_ROWS, "cycle", POWER_GATE), []
     pumps, discharges = {}, {}
     for branch in _BRANCHES:
         pumps[branch], discharges[branch] = _pump(basis, power, branch, ledger, blocked)
@@ -319,12 +325,12 @@ def power_rows(basis: "ConceptBasis", power: PowerInputs) -> tuple[list[ConceptR
 # =============================================================================
 
 @dataclass(frozen=True, slots=True)
-class PowerWarning:
+class ConceptWarning:
     code: str
     message: str
 
 
-def power_warnings(record: ConceptRecord) -> tuple[PowerWarning, ...]:
+def power_warnings(record: ConceptRecord) -> tuple[ConceptWarning, ...]:
     """What the designer should look at. Nothing here stops a record."""
     def value(key: str) -> float | None:
         row = record.row(key)
@@ -334,23 +340,23 @@ def power_warnings(record: ConceptRecord) -> tuple[PowerWarning, ...]:
     temperature = value("cycle.turbine_gas_temperature")
     limit = value("cycle.turbine_temperature_limit")
     if temperature is not None and limit is not None and temperature > limit:
-        out.append(PowerWarning("TURBINE_TEMPERATURE_OVER_LIMIT",
+        out.append(ConceptWarning("TURBINE_TEMPERATURE_OVER_LIMIT",
                                 f"The drive gas is at {temperature:,.0f} K, above the stated "
                                 f"turbine-inlet limit of {limit:,.0f} K."))
     if value("cycle.turbine_flow") is not None and limit is None:
-        out.append(PowerWarning("TURBINE_LIMIT_NOT_STATED",
+        out.append(ConceptWarning("TURBINE_LIMIT_NOT_STATED",
                                 "No turbine-inlet temperature limit is stated, so the drive-gas "
                                 "temperature is not checked."))
     exit_pressure = value("cycle.turbine_exit_pressure")
     ambient = value("requirement.design_ambient_pressure")
     if exit_pressure is not None and ambient is not None and exit_pressure < ambient:
-        out.append(PowerWarning("TURBINE_EXIT_BELOW_AMBIENT",
+        out.append(ConceptWarning("TURBINE_EXIT_BELOW_AMBIENT",
                                 f"The turbine exit pressure ({_bar(exit_pressure)}) is below the "
                                 f"design ambient ({_bar(ambient)}): the exhaust cannot leave the "
                                 "engine there. Lower the turbine pressure ratio."))
     condensed = value("cycle.turbine_gas_condensed")
     if condensed is not None and condensed > CONDENSED_REPORTING_THRESHOLD:
-        out.append(PowerWarning("DRIVE_GAS_CONDENSED",
+        out.append(ConceptWarning("DRIVE_GAS_CONDENSED",
                                 f"{condensed * 100.0:.3g} % of the drive gas by mass is condensed "
                                 "(such as carbon). The turbine model treats the mixture as one "
                                 "ideal gas."))

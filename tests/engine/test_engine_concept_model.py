@@ -36,7 +36,7 @@ def test_a_known_row_has_a_value_and_an_unknown_row_says_why():
         ConceptRow("x", "x", "requirement", RowState.UNRESOLVED, source="LIQ-2")
     with pytest.raises(ValueError):
         ConceptRow("x", "x", "requirement", RowState.COMPUTED, value=math.nan, source="LIQ-4")
-    for bad in ({"group": "nozzle"}, {"branch": "both"}, {"source": "LIQ-9"}):
+    for bad in ({"group": "nozzle"}, {"branch": "both"}, {"source": "LIQ-10"}):
         with pytest.raises(ValueError):
             ConceptRow(**{**ROW.to_dict(), "state": RowState.STATED, **bad})
     assert ConceptRow.from_dict(ROW.to_dict()) == ROW and ROW.id == "requirement.burn_time"

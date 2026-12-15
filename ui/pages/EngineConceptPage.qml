@@ -7,7 +7,8 @@ import "../components"
 
 /*
  * Engine Concept - the Liquid Engine chain recorded as one engine at its
- * design point (LIQ-7), with the gas-generator power balance (LIQ-8).
+ * design point (LIQ-7), with the gas-generator power balance (LIQ-8) and the
+ * first-order regenerative-cooling estimate (LIQ-9).
  *
  * Nothing is recorded until Record concept is pressed. Opening the page,
  * editing an input, expanding the database context and changes upstream only
@@ -16,9 +17,9 @@ import "../components"
  *
  *   - Each row is Computed, Stated, Unresolved or Not applicable, with its
  *     source gate. An Unresolved row says why and is never shown as zero.
- *   - Only the engine mass with its basis, the two correction factors and, for
- *     a gas-generator engine, the power-balance inputs are stated here; every
- *     other value is an upstream record's or the balance's.
+ *   - Only the engine mass with its basis, the two correction factors, the
+ *     cooling inputs and, for a gas-generator engine, the power-balance inputs
+ *     are stated here; every other value is an upstream record's or a model's.
  *   - The database context lists recorded engines with the same pair and
  *     cycle. It is context, not a check: it gives the concept no value.
  */
@@ -67,8 +68,8 @@ Item {
                     spacing: Metrics.spacing.s
                     RFStatusChip {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: EngineConcept.powerApplies ? "Record · gas-generator balance"
-                                                         : "Record only · no new physics"
+                        text: EngineConcept.powerApplies ? "Record · power balance and cooling"
+                                                         : "Record · cooling estimate"
                         showDot: false
                     }
                     RFStatusChip {
@@ -194,6 +195,44 @@ Item {
                             text: EngineConcept.powerNote
                         }
 
+                        // ---- LIQ-9: regenerative cooling, any engine ----
+                        RFSectionLabel {
+                            objectName: "conceptCoolingSection"
+                            text: "Regenerative cooling · first order"
+                        }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: Metrics.spacing.m
+                            rowSpacing: Metrics.spacing.s
+                            RFComboBox {
+                                objectName: "conceptCoolant"
+                                Layout.fillWidth: true
+                                label: "Coolant"
+                                model: EngineConcept.coolantOptions
+                                currentIndex: EngineConcept.coolantIndex
+                                onActivated: function (index) { EngineConcept.setCoolant(index) }
+                            }
+                            Repeater {
+                                model: EngineConcept.coolingModel
+                                delegate: RFNumberField {
+                                    required property string fieldKey
+                                    required property string fieldLabel
+                                    required property string fieldUnit
+                                    required property real fieldStep
+                                    required property string fieldText
+                                    objectName: "conceptCooling_" + fieldKey
+                                    Layout.fillWidth: true
+                                    label: fieldLabel
+                                    unit: fieldUnit
+                                    step: fieldStep
+                                    text: fieldText
+                                    onEdited: EngineConcept.setCooling(fieldKey, text)
+                                }
+                            }
+                        }
+                        Note { text: EngineConcept.coolingNote }
+
                         Repeater {
                             id: issueList
                             model: EngineConcept.issues
@@ -209,10 +248,10 @@ Item {
                             }
                         }
                         Repeater {
-                            model: EngineConcept.powerWarnings
+                            model: EngineConcept.warnings
                             delegate: Note {
                                 required property var modelData
-                                objectName: "conceptPowerWarning"
+                                objectName: "conceptWarning"
                                 color: Theme.warning
                                 text: "• " + modelData.message
                             }

@@ -10,12 +10,13 @@ The concept reads the Liquid Engine chain as one engine::
         record_concept     the ledger, carried verbatim; the record
         stale_reasons      what changed since the record was made
 
-**Two things are computed here, both declared.** Every other ledger value is
+**Three things are computed here, all declared.** Every other ledger value is
 copied from the record it names, with its unit and state, or is stated on the
 concept page, or is Unresolved with the reason. The corrected specific impulse
 ``η_c* · η_CF · Isp_ideal`` (``LIQ7_ENGINE_CONCEPT_RECORD.md`` §5.4) keeps its
 three operands. A gas-generator engine's power balance comes from
-``engine_power_service`` (``LIQ8_POWER_BALANCE.md``).
+``engine_power_service`` (``LIQ8_POWER_BALANCE.md``), and the cooling rows from
+``engine_cooling_service`` (``LIQ9_REGENERATIVE_COOLING.md``).
 
 **Nothing records by itself.** :func:`record_concept` runs only when the page's
 Record action calls it. Reading the database context (§6) reads the shipped
@@ -32,7 +33,6 @@ from typing import Any
 from rocketforge.engine.chamber_geometry import GEOMETRY_QUANTITIES, GeometryResult
 from rocketforge.engine.chamber_sizing import SIZING_QUANTITIES, SizingResult
 from rocketforge.engine.concept import (
-    COOLING_ROWS,
     CYCLE_ROWS,
     GROUPS,
     OWN_GATE,
@@ -64,6 +64,7 @@ from rocketforge.engine.requirement import (
     FeedArchitecture,
 )
 
+from .engine_cooling_service import COOLING_NOTE_ROWS, cooling_rows, cooling_warnings
 from .engine_power_service import GAS_ROWS, power_rows, power_warnings
 
 __all__ = [
@@ -72,6 +73,7 @@ __all__ = [
     "PAIR_TOKENS",
     "CYCLE_TOKENS",
     "database_context",
+    "cooling_warnings",
     "display_value",
     "effective_inputs",
     "input_issues",
@@ -525,12 +527,6 @@ def _cycle_rows(req: EngineRequirement) -> list[ConceptRow]:
     return rows
 
 
-def _cooling_rows() -> list[ConceptRow]:
-    return [ConceptRow(key, label, "cooling", U, unit=unit, source=OWN_GATE,
-                       reason="no cooling model in this build", note="filled by LIQ-9")
-            for key, label, unit in COOLING_ROWS]
-
-
 def _mass_rows(inputs: ConceptInputs) -> list[ConceptRow]:
     g = "mass"
     if inputs.engine_mass is not None and inputs.mass_basis is not None:
@@ -558,11 +554,13 @@ def record_concept(basis: ConceptBasis, inputs: ConceptInputs) -> ConceptRecord:
         cycle, gas_source = power_rows(basis, inputs.power)
     else:
         cycle, gas_source = _cycle_rows(basis.requirement), {}
+    cooling, coolant_source = cooling_rows(basis, inputs.cooling)
     rows = (_requirement_rows(basis) + chamber
             + _branch_rows(basis, Branch.OXIDISER) + _branch_rows(basis, Branch.FUEL)
-            + cycle + _cooling_rows() + _mass_rows(inputs))
+            + cycle + cooling + _mass_rows(inputs))
     provenance = {f"LIQ-4 {k}": v for k, v in basis.sizing.provenance.items() if v}
     provenance.update(gas_source)
+    provenance.update(coolant_source)
     return ConceptRecord(upstream=basis.upstream(), feed_state=basis.feed_state,
                          feed_reason=basis.feed_reason, inputs=inputs, rows=tuple(rows),
                          operands=operands, provenance=provenance)
@@ -635,7 +633,8 @@ _UNIT_DISPLAY: dict[str, tuple[str, float, str]] = {
     "kg/m³": ("kg/m³", 1.0, ",.2f"), "kg/mol": ("g/mol", 1.0e3, ",.3f"),
     "rad": ("°", 180.0 / math.pi, ".4g"), "kg": ("kg", 1.0, ",.6g"), "W": ("kW", 1.0e-3, ",.1f"),
     "W/m²": ("MW/m²", 1.0e-6, ",.4g"), "": ("", 1.0, ".6g"),
-    "J/(kg·K)": ("J/(kg·K)", 1.0, ",.1f"),
+    "J/(kg·K)": ("J/(kg·K)", 1.0, ",.1f"), "Pa·s": ("µPa·s", 1.0e6, ",.2f"),
+    "W/(m²·K)": ("W/(m²·K)", 1.0, ",.0f"),
 }
 _KEY_DISPLAY: dict[str, tuple[str, float, str]] = {
     "flow_area": ("mm²", 1.0e6, ",.4f"), "pressure_drop_ratio": ("%", 100.0, ".2f"),
@@ -644,9 +643,13 @@ _KEY_DISPLAY: dict[str, tuple[str, float, str]] = {
     "exit_diameter": ("mm", 1.0e3, ",.1f"), "exit_area": ("cm²", 1.0e4, ",.2f"),
     "pump_head": ("m", 1.0, ",.1f"), "turbine_flow_share": ("%", 100.0, ".3f"),
     "turbine_gas_condensed": ("%", 100.0, ".3g"), "turbine_gas_gamma": ("", 1.0, ".5f"),
+    "cooled_wall_area": ("m²", 1.0, ",.4g"), "coolant_share": ("%", 100.0, ".4g"),
+    "gas_prandtl": ("", 1.0, ".4f"), "heat_load": ("MW", 1.0e-6, ",.4g"),
 }
 _STATE_WORDS = {"computed": "Computed", "stated": "Stated", "unresolved": "Unresolved",
                 "not_applicable": "Not applicable"}
+#: Rows whose note is on the page at all times, not in a tooltip.
+_NOTES_SHOWN = frozenset(GAS_ROWS) | COOLING_NOTE_ROWS
 _TEXT_KEYS = frozenset({"feed_architecture", "power_cycle", "design_priority", "flow_regime",
                         "gamma_basis"})
 _WORDS = {"pressure_fed": "Pressure-fed", "pump_fed": "Pump-fed",
@@ -698,7 +701,7 @@ def ledger_rows(record: ConceptRecord) -> list[dict[str, Any]]:
             fuel = next((r for r in pair if r.branch == "fuel"), None)
             branched = ox is not None
             note = " · ".join(sorted({r.note for r in pair if r.note}))
-            shown = note if row.key in GAS_ROWS and row.known else ""
+            shown = note if row.key in _NOTES_SHOWN and row.known else ""
             out.append({
                 "rowKey": f"{group}.{row.key}", "group": group, "groupTitle": title,
                 "firstInGroup": first, "groupBranched": group_branched,

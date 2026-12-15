@@ -1,0 +1,337 @@
+"""LIQ-9: first-order regenerative cooling as concept ledger rows. Qt-free.
+
+``cooling_rows`` reads one concept basis and the stated cooling inputs, takes
+the hot gas's transport properties from the thermochemistry gateway, the heat
+from ``engineering.heat_transfer`` and the coolant's enthalpy from the fluid
+gateway, and returns the **Cooling** rows. Each row stands on its own: what
+can be computed is, and what cannot says which input or upstream value is
+missing. Nothing has a fallback.
+
+It runs only from the page's Record action, through
+``engine_concept_service.record_concept``. It solves the chamber gas once, when
+the wall temperature and the throat curvature are stated, and not otherwise.
+
+``cooling_warnings`` reads a record's own rows, so a loaded record warns the
+same way (``docs/engineering/design/LIQ9_REGENERATIVE_COOLING.md`` §5).
+"""
+
+from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING, Any
+
+from rocketforge.core.errors import InputError
+from rocketforge.engine.concept import COOLING_GATE, COOLING_ROWS, ConceptRecord, RowState
+from rocketforge.engine.cooling import CoolingInputs
+from rocketforge.engineering.heat_transfer import (
+    CoolantError,
+    HeatFluxError,
+    HotGas,
+    Throat,
+    adiabatic_wall_temperature,
+    coolant_outlet,
+    heat_flux,
+    heat_transfer_coefficient,
+    wall_heat,
+)
+from rocketforge.engineering.propellants import PRODUCTION_FLUID_MAPPING
+from rocketforge.physics.fluids import FluidError
+from rocketforge.physics.thermochemistry import ProviderError
+
+from .engine_power_service import Ledger, ConceptWarning
+
+if TYPE_CHECKING:
+    from .engine_concept_service import ConceptBasis
+
+__all__ = ["COOLING_FIELD_DISPLAY", "COOLING_NOTE_ROWS", "cooling_rows", "cooling_warnings"]
+
+S, C, U, NA = RowState.STATED, RowState.COMPUTED, RowState.UNRESOLVED, RowState.NOT_APPLICABLE
+BAR = 1.0e5
+_TABLE = tuple((key, label, unit, False) for key, label, unit in COOLING_ROWS)
+
+#: The transport solve repeats the chamber equilibrium; a larger difference is another gas.
+CHAMBER_TEMPERATURE_TOLERANCE = 1.0e-3
+
+#: Rows whose notes the page shows at all times (§3.1, K13).
+COOLING_NOTE_ROWS = frozenset({
+    "gas_viscosity", "gas_cp", "gas_prandtl", "throat_heat_flux", "chamber_heat_flux",
+    "heat_load", "coolant_outlet_temperature"})
+CORRELATION_NOTE = ("Bartz's closed-form correlation (JPL TR 32-387, Eq. 50), not a measurement: "
+                    "in one rocket test series it lay from 80 % above to 45 % below the throat "
+                    "data, at 5.5 to 20 bar")
+CHAMBER_NOTE = ("same correlation, which does not hold near the injector and was well below "
+                "rocket data upstream of the throat")
+LOAD_NOTE = ("convection only, at one wall temperature; the heat returned to the injector is not "
+             "fed back to LIQ-4 or LIQ-6")
+
+#: input field -> (page label, display unit, SI per display unit, step). Page order.
+COOLING_FIELD_DISPLAY: tuple[tuple[str, str, str, float, float], ...] = (
+    ("wall_temperature", "Gas-side wall", "K", 1.0, 10.0),
+    ("throat_curvature", "Throat r<sub>c</sub>/R<sub>t</sub>", "", 1.0, 0.1),
+    ("cooled_area_ratio", "Cooled to A/A<sub>t</sub>", "", 1.0, 1.0),
+    ("diverging_half_angle", "Diverging half-angle", "°", math.pi / 180.0, 1.0),
+    ("coolant_share", "Coolant share", "%", 0.01, 5.0),
+    ("inlet_temperature", "Coolant inlet T", "K", 1.0, 5.0),
+    ("inlet_pressure", "Coolant inlet p", "bar", BAR, 5.0),
+    ("temperature_limit", "Coolant outlet limit", "K", 1.0, 10.0),
+    ("coolant_cp", "Stated coolant cp", "J/(kg·K)", 1.0, 50.0),
+)
+
+
+def _bar(value: float) -> str:
+    return f"{value / BAR:.6g} bar"
+
+
+def _transport(basis: "ConceptBasis") -> tuple[Any, str]:
+    """The chamber gas's transport set at the LIQ-4 operating point, or why there is none."""
+    from .thermochemistry_provider import availability, chamber_provider
+    from .thermochemistry_service import ChamberCase, build_request
+
+    provider = chamber_provider()
+    if provider is None:
+        return None, f"hot-gas properties: {availability().headline}"
+    point = basis.sizing.definition.point
+    try:
+        found = provider.solve_chamber_transport(build_request(ChamberCase(
+            fuel=point.fuel, oxidiser=point.oxidiser,
+            oxidiser_fuel_ratio=point.oxidiser_fuel_ratio,
+            chamber_pressure=point.chamber_pressure, fuel_temperature=point.fuel_temperature,
+            oxidiser_temperature=point.oxidiser_temperature)))
+    except (ProviderError, InputError, LookupError) as error:
+        return None, f"hot-gas properties: {error}"
+    if found is None:
+        return None, "hot-gas properties: the provider did not converge"
+    expected = basis.candidate.metrics.get("chamber_temperature")
+    if expected is None or abs(found.temperature / expected - 1.0) > CHAMBER_TEMPERATURE_TOLERANCE:
+        return None, (f"hot-gas properties: their solve gives {found.temperature:,.1f} K, not the "
+                      "chamber temperature of LIQ-3")
+    return found, ""
+
+
+def _outlet_pressure(basis: "ConceptBasis", cooling: CoolingInputs) -> tuple[float | None, str]:
+    """Inlet pressure less LIQ-6's jacket loss for the coolant's branch (K8)."""
+    missing = []
+    if cooling.coolant is None:
+        missing.append("coolant not stated")
+    if cooling.inlet_pressure is None:
+        missing.append("coolant inlet pressure not stated")
+    if missing:
+        return None, "; ".join(missing)
+    branch = next(b for b in (basis.injector.oxidiser, basis.injector.fuel)
+                  if b.branch.value == cooling.coolant)
+    line = next((x for x in branch.ledger if x.key == "cooling_jacket_loss"), None)
+    if line is None or line.value is None:
+        why = "declared not applicable" if line is not None and line.status == "not_applicable" \
+            else "not stated"
+        return None, f"cooling-jacket loss of the {cooling.coolant} branch is {why} in LIQ-6"
+    outlet = cooling.inlet_pressure - line.value
+    if not outlet > 0.0:
+        return None, (f"coolant inlet pressure ({_bar(cooling.inlet_pressure)}) is not above the "
+                      f"jacket loss of LIQ-6 ({_bar(line.value)})")
+    return outlet, ""
+
+
+def _outlet(cooling: CoolingInputs, propellant: str, pressure: float | None, pressure_why: str,
+            heat_per_mass: float) -> tuple[float | None, str, str]:
+    """``(outlet temperature, reason, model)``. The inlet temperature is stated."""
+    assert cooling.inlet_temperature is not None
+    if cooling.coolant_cp is not None:
+        return (cooling.inlet_temperature + heat_per_mass / cooling.coolant_cp, "",
+                "stated mean cp")
+    if not PRODUCTION_FLUID_MAPPING.has(propellant):
+        return None, f"no fluid model for {propellant}: state its mean cp", ""
+    if pressure is None:
+        return None, pressure_why, ""
+    from . import fluid_property_provider as gateway
+
+    available = gateway.availability()
+    if not available.is_usable:
+        return None, f"no fluid model is installed. {available.detail} Or state a mean cp.", ""
+    assert cooling.inlet_pressure is not None
+    try:
+        found = coolant_outlet(
+            gateway.property_provider(), PRODUCTION_FLUID_MAPPING.require(propellant).fluid,
+            inlet_temperature=cooling.inlet_temperature, inlet_pressure=cooling.inlet_pressure,
+            outlet_pressure=pressure, heat_per_mass=heat_per_mass)
+    except (CoolantError, FluidError, InputError) as error:
+        return None, str(error), ""
+    phases = (found.phase if found.phase == found.inlet_phase
+              else f"{found.inlet_phase} to {found.phase}")
+    return found.temperature, "", f"{found.model}, {phases.replace('_', ' ')}"
+
+
+def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs) -> tuple[list, dict[str, str]]:
+    """The cooling rows and the provenance of the gas and the coolant."""
+    ledger = Ledger(_TABLE, "cooling", COOLING_GATE)
+    sizing, geometry = basis.sizing, basis.geometry
+    provenance: dict[str, str] = {}
+    wall, curvature, end = (cooling.wall_temperature, cooling.throat_curvature,
+                            cooling.cooled_area_ratio)
+    ledger.stated("wall_temperature", wall)
+    ledger.stated("throat_curvature", curvature)
+    ledger.stated("cooled_area_ratio", end)
+    ledger.stated("coolant_share", cooling.coolant_share)
+    ledger.stated("coolant_inlet_temperature", cooling.inlet_temperature)
+    ledger.stated("coolant_inlet_pressure", cooling.inlet_pressure)
+    ledger.stated("coolant_temperature_limit", cooling.temperature_limit)
+    if end == 1.0:
+        ledger.put("diverging_half_angle", NA, reason="the cooled wall ends at the throat")
+    else:
+        ledger.stated("diverging_half_angle", cooling.diverging_half_angle)
+
+    # the hot gas (§3.2) and the throat (§3.1)
+    missing = [f"{name} not stated" for name, value in (
+        ("gas-side wall temperature", wall), ("throat curvature", curvature)) if value is None]
+    found, why = (None, "; ".join(missing)) if missing else _transport(basis)
+    model = ""
+    if found is not None:
+        from .propellant_trade_service import provenance as trade_provenance
+
+        model = trade_provenance().get("chamber", "") or "the equilibrium provider"
+        provenance["LIQ-9 hot gas"] = f"{model}; frozen cp and Prandtl number"
+    for key, value, note in (
+            ("gas_viscosity", None if found is None else found.viscosity,
+             f"{model}, at the chamber equilibrium"),
+            ("gas_cp", None if found is None else found.cp, "frozen composition"),
+            ("gas_prandtl", None if found is None else found.prandtl, "frozen composition")):
+        ledger.computed(key, value, why, note=note)
+    gas = throat = load = None
+    recovery = coefficient = flux = chamber_flux = None
+    flux_why = chamber_why = why
+    shape: dict[str, Any] = {}
+    if found is not None:
+        assert wall is not None and curvature is not None
+        point, metrics = sizing.definition.point, basis.candidate.metrics
+        diameter = sizing.value("throat_diameter")
+        shape = {"contraction_ratio": geometry.value("contraction_ratio"),
+                 "converging_half_angle": geometry.value("converging_half_angle"),
+                 "cylinder_length": geometry.value("cylinder_length")}
+        gas = HotGas(point.chamber_pressure, metrics["chamber_temperature"],
+                     sizing.value("characteristic_velocity"),
+                     metrics[f"gamma_{point.gamma_basis}"], found.viscosity, found.cp,
+                     found.prandtl)
+        throat = Throat(diameter, curvature * diameter / 2.0)
+        recovery = adiabatic_wall_temperature(1.0, gas)
+        coefficient = heat_transfer_coefficient(1.0, gas, throat, wall)
+        try:
+            flux = heat_flux(1.0, gas, throat, wall)
+        except HeatFluxError as error:
+            flux_why = str(error)
+        try:
+            load = wall_heat(gas, throat, wall, cooled_area_ratio=1.0,
+                             diverging_half_angle=None, **shape)
+            chamber_flux = load.chamber_flux
+        except HeatFluxError as error:
+            chamber_why = str(error)
+    ledger.computed("throat_recovery_temperature", recovery, why)
+    ledger.computed("throat_heat_transfer_coefficient", coefficient, why)
+    ledger.computed("throat_heat_flux", flux, flux_why, note=CORRELATION_NOTE)
+    ledger.computed("chamber_heat_flux", chamber_flux, chamber_why, note=CHAMBER_NOTE)
+
+    # the heat load (§3.3)
+    wall_missing = []
+    nozzle = sizing.value("area_ratio")
+    if end is None:
+        wall_missing.append("area ratio where the cooled wall ends not stated")
+    elif nozzle is not None and end > nozzle:
+        wall_missing.append(f"the cooled wall ends at A/At {end:g}, beyond the nozzle exit at "
+                            f"{nozzle:g}")
+    elif end > 1.0 and cooling.diverging_half_angle is None:
+        wall_missing.append("half-angle of the cooled diverging cone not stated")
+    load_why = "; ".join(wall_missing + ([chamber_why] if load is None else []))
+    if wall_missing:
+        load = None
+    elif load is not None and end > 1.0:
+        assert gas is not None and throat is not None
+        try:
+            load = wall_heat(gas, throat, wall, cooled_area_ratio=end,
+                             diverging_half_angle=cooling.diverging_half_angle, **shape)
+        except HeatFluxError as error:
+            load, load_why = None, str(error)
+    ledger.computed("cooled_wall_area", None if load is None else load.area, load_why)
+    heat = None if load is None else load.total
+    ledger.computed("heat_load", heat, load_why, note=LOAD_NOTE)
+
+    # the coolant (§3.4)
+    branch, share = cooling.coolant, cooling.coolant_share
+    propellant, flow = "", None
+    if branch is None:
+        ledger.put("coolant", U, reason="not stated")
+    else:
+        propellant = getattr(sizing.definition.point, branch)
+        ledger.put("coolant", S, text=f"{propellant} ({branch})")
+        if share is not None:
+            flow = share * sizing.value(f"{branch}_mass_flow")
+    flow_why = [f"{name} not stated" for name, value in (("coolant", branch),
+                                                         ("coolant share", share))
+                if value is None]
+    ledger.computed("coolant_flow", flow, "; ".join(flow_why))
+    if cooling.coolant_cp is not None:
+        ledger.put("coolant_cp", S, cooling.coolant_cp)
+    elif branch is None:
+        ledger.put("coolant_cp", U, reason="coolant not stated")
+    elif PRODUCTION_FLUID_MAPPING.has(propellant):
+        ledger.put("coolant_cp", NA, reason="the fluid model gives the enthalpy")
+    else:
+        ledger.put("coolant_cp", U, reason=f"no fluid model for {propellant}: state its mean cp")
+    pressure, pressure_why = _outlet_pressure(basis, cooling)
+    ledger.computed("coolant_outlet_pressure", pressure, pressure_why)
+
+    blocked = list(flow_why)
+    if cooling.inlet_temperature is None:
+        blocked.append("coolant inlet temperature not stated")
+    if heat is None:
+        blocked.append("total heat load not known")
+    outlet, outlet_why, source = None, "; ".join(blocked), ""
+    if not blocked:
+        assert heat is not None and flow is not None
+        outlet, outlet_why, source = _outlet(cooling, propellant, pressure, pressure_why,
+                                             heat / flow)
+    if outlet is not None:
+        provenance["LIQ-9 coolant"] = source
+    ledger.computed("coolant_outlet_temperature", outlet, outlet_why, note=source)
+    ledger.computed("coolant_temperature_rise",
+                    None if outlet is None else outlet - cooling.inlet_temperature, outlet_why)
+    return ledger.rows(), provenance
+
+
+# =============================================================================
+# warnings (§5), from a record's own rows
+# =============================================================================
+
+def cooling_warnings(record: ConceptRecord) -> tuple[ConceptWarning, ...]:
+    """What the designer should look at. Nothing here stops a record."""
+    def value(row_id: str) -> float | None:
+        row = record.row(row_id)
+        return row.value if row is not None and row.known else None
+
+    out = []
+    outlet, limit = (value("cooling.coolant_outlet_temperature"),
+                     value("cooling.coolant_temperature_limit"))
+    if outlet is not None:
+        if limit is None:
+            out.append(ConceptWarning("COOLANT_LIMIT_NOT_STATED",
+                                    "No coolant outlet temperature limit is stated, so the "
+                                    "coolant outlet is not checked."))
+        elif outlet > limit:
+            out.append(ConceptWarning("COOLANT_OVER_LIMIT",
+                                    f"The coolant leaves at {outlet:,.0f} K, above the stated "
+                                    f"limit of {limit:,.0f} K."))
+        wall = value("cooling.wall_temperature")
+        if wall is not None and outlet >= wall:
+            out.append(ConceptWarning("COOLANT_HOTTER_THAN_WALL",
+                                    f"The coolant would leave at {outlet:,.0f} K, at or above the "
+                                    f"gas-side wall ({wall:,.0f} K). That wall cannot heat it so "
+                                    "far: this coolant flow does not hold the stated wall "
+                                    "temperature."))
+    pressure, chamber = (value("cooling.coolant_outlet_pressure"),
+                         value("requirement.chamber_pressure"))
+    coolant = record.inputs.cooling.coolant
+    drop = value(f"injector.pressure_drop.{coolant}")
+    if (pressure is not None and chamber is not None and drop is not None
+            and pressure < chamber + drop):
+        out.append(ConceptWarning("COOLANT_OUTLET_BELOW_INJECTOR",
+                                f"The coolant leaves the jacket at {_bar(pressure)}, below the "
+                                f"chamber pressure plus the {coolant} injector drop "
+                                f"({_bar(chamber + drop)}), so it cannot enter that injector."))
+    return tuple(out)
