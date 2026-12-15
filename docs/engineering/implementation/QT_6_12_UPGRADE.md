@@ -198,11 +198,19 @@ incremental route, which still guards the notation allocation pattern.
 Removing the setting is a separate decision for the owner, with a longer soak
 (for example 20 runs at GC 5 on 6.12.0) as its evidence.
 
+## After the merge (2026-12-15)
+
+- **CI on the merged `master` (062d692):** all three jobs passed, the
+  production profile (NASA CEA + CoolProp) included.
+- **Addons list re-measured under 6.12.0.** `addons_usage_probe.py` drove the
+  real window (windows platform, Direct3D 11) through the 3D view, the
+  standard views, both projections, the cutaway, the flow and a theme switch.
+  It loaded the same 8 Addons modules as under 6.10.2, with no QML warning.
+  With the 5 QML metadata files, `packaging/qt3d_runtime.py` keeps its 13
+  entries; all 13 exist in the 6.12.0 wheel (13.6 MB).
+
 ## Not done here
 
 - The canonical package (`build_exe.bat` → `dist/RocketForge/`) was not
-  rebuilt. `packaging/qt3d_runtime.py` keeps the 13 Addons files the 3D view
-  was measured to load under 6.10.2; the list must be re-measured
-  (`addons_usage_probe.py`) and the package re-verified under 6.12.0 before a
-  release.
-- The full production-profile suite under 6.12 (CI: about 4 h).
+  rebuilt. `.venv-cea` must move to 6.12.0 first: the build refuses any
+  PySide6 other than the pinned one.
