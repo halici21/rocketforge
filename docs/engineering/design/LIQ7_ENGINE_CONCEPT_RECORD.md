@@ -214,6 +214,10 @@ All are Unresolved: "no cooling model in this build". LIQ-9 fills them. The
 cooling-jacket pressure loss is already a LIQ-6 ledger term (§4.3) and is
 not repeated here.
 
+*Since LIQ-9 (2026-12-15)* this group has 23 rows and is computed on Record
+from stated cooling inputs; see
+[LIQ9_REGENERATIVE_COOLING.md](LIQ9_REGENERATIVE_COOLING.md) §4.
+
 ### 4.6 Mass and envelope
 
 | Row | State |

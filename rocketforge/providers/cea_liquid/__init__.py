@@ -43,8 +43,10 @@ from .species import (
     build_liquid_species_table,
     liquid_phase_of_cea_name,
 )
+from .transport import ChamberTransport
 
 __all__ = [
+    "ChamberTransport",
     "CEALiquidProvider",
     "reactant_cea_names",
     "liquid_product_species",

@@ -35,6 +35,7 @@ from rocketforge.physics.thermochemistry import (
 )
 from rocketforge.providers.cea import CEAThermochemistryProvider
 from rocketforge.providers.cea.errors import CEAMappingError
+from rocketforge.providers.cea.mapping import build_chamber_input
 from rocketforge.providers.cea.naming import cea_name_for
 from rocketforge.providers.cea.species import CEA_FORMULAS
 
@@ -44,6 +45,7 @@ from .species import (
     PRODUCT_SPECIES_BY_ELEMENTS,
     build_liquid_species_table,
 )
+from .transport import ChamberTransport, solve_transport_raw
 
 __all__ = [
     "CEALiquidProvider",
@@ -173,6 +175,18 @@ class CEALiquidProvider(CEAThermochemistryProvider):
 
     def rocket_oracle(self, request, **options):  # type: ignore[override]
         return super().rocket_oracle(self._prepare(request), **options)
+
+    def solve_chamber_transport(self, request: ChamberEquilibriumRequest
+                                ) -> ChamberTransport | None:
+        """The chamber gas's viscosity, frozen cp and Prandtl number (LIQ-9).
+
+        The same request mapping and product set as :meth:`solve_chamber`, in
+        a second CEA solve; ``None`` when CEA does not converge.
+        """
+        request = self._prepare(request)
+        self._check_declared_ranges(request)
+        return solve_transport_raw(self._cea(), build_chamber_input(
+            request, molar_masses=self._blend_molar_masses(request)))
 
     def _species_for(self, product_species: tuple[str, ...],
                      extra: tuple[str, ...] = ()) -> dict[str, Species]:

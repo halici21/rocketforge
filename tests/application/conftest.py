@@ -115,6 +115,7 @@ class StubProvider:
         self.warn = warn
         self.condensed = condensed
         self.calls: list = []
+        self.transport_calls: list = []
 
     def species_table(self, names):
         return {name: STUB_SPECIES[name] for name in names if name in STUB_SPECIES}
@@ -186,6 +187,18 @@ class StubProvider:
             status = Status.OK_WITH_WARNINGS
         return Solution(value=state, status=status, diagnostics=diagnostics,
                         provenance=(provenance,))
+
+    def solve_chamber_transport(self, request):
+        """Test numbers at the stub's own chamber temperature, not CEA values."""
+        from rocketforge.providers.cea_liquid import ChamberTransport
+
+        self.transport_calls.append(request)
+        of = round(float(request.of_mass), 6)
+        if of in self.fail_at:
+            return None
+        cp = 2000.0 + 10.0 * of
+        return ChamberTransport(temperature=3000.0 + 100.0 * of, viscosity=1.0e-4,
+                                conductivity=1.0e-4 * cp / 0.7, cp=cp, prandtl=0.7)
 
 
 @pytest.fixture()

@@ -1,9 +1,9 @@
-"""The QObject the Engine Concept page binds to (LIQ-7, LIQ-8).
+"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-9).
 
 It reads the trade, sizing, geometry, injector and feed-network controllers,
 holds the inputs the concept page states (engine mass and its basis, η_c*,
-η_CF and, for a gas-generator engine, the power-balance inputs), and records **only** from :meth:`recordConcept`. Opening the
-page, editing an input, expanding the database context, or any change
+η_CF, the regenerative-cooling inputs and, for a gas-generator engine, the
+power-balance inputs), and records **only** from :meth:`recordConcept`. Opening the page, editing an input, expanding the database context, or any change
 upstream never records: a change only re-announces this controller's state,
 and a recorded concept whose inputs have moved is reported stale, with each
 changed input named.
@@ -23,6 +23,7 @@ from rocketforge.engine.requirement import RequirementFormatError
 
 from ..rowmodel import RowListModel
 from . import engine_concept_service as service
+from .engine_cooling_service import COOLING_FIELD_DISPLAY
 from .engine_power_service import FIELD_DISPLAY
 
 __all__ = ["EngineConceptController"]
@@ -40,6 +41,14 @@ POWER_NOTE = ("The LIQ-6 required pressure is read as the pump discharge, so its
               "poorer for liquid hydrogen. State the exhaust Isp as 0 when the exhaust gives no "
               "thrust. Stated gas T, cp and γ replace the NASA CEA gas; leave them empty to use "
               "CEA.")
+COOLING_NOTE = ("A first estimate: the gas side by one correlation, the coolant by its enthalpy "
+                "balance. No channel, wall or coolant-side film is modelled, so the wall "
+                "temperature is yours to state. The cooled wall runs from the injector face; 1 "
+                "ends it at the throat. The share is of the LIQ-4 branch flow. The jacket "
+                "pressure loss comes from LIQ-6. State a mean cp only for a coolant without a "
+                "fluid model, such as RP-1, or to replace that model.")
+COOLANT_KEYS = (None, "fuel", "oxidiser")
+COOLANT_LABELS = ("Not stated", "Fuel", "Oxidiser")
 MASS_BASES = (None, MassBasis.DRY, MassBasis.WET, MassBasis.DRY_WITH_ACCESSORIES)
 MASS_BASIS_LABELS = ("Not stated", "Dry", "Wet", "Dry with accessories")
 UNDER_SIZING = ("LIQ-4 sized the flow with the ideal Isp. A real engine at the same thrust "
@@ -91,7 +100,8 @@ class EngineConceptController(QObject):
         self._upstream_model = RowListModel(UPSTREAM_ROLES, self)
         self._context_model = RowListModel(CONTEXT_ROLES, self)
         self._power_model = RowListModel(POWER_ROLES, self)
-        self._publish_power()
+        self._cooling_model = RowListModel(POWER_ROLES, self)
+        self._publish_inputs()
         for source in (trade_source, sizing_source, geometry_source, injector_source,
                        feed_source):
             source.resultChanged.connect(self._on_upstream_changed)
@@ -121,7 +131,7 @@ class EngineConceptController(QObject):
     def _set_inputs(self, inputs: ConceptInputs) -> None:
         if inputs != self._inputs:
             self._inputs = inputs
-            self._publish_power()
+            self._publish_inputs()
             self.inputsChanged.emit()
             self.resultChanged.emit()
 
@@ -172,14 +182,17 @@ class EngineConceptController(QObject):
 
     # -- the power balance (LIQ-8): shown for a gas-generator engine only ------
 
-    def _publish_power(self) -> None:
-        rows = []
-        for key, label, unit, scale, step in FIELD_DISPLAY:
-            value = getattr(self._inputs.power, key)
-            rows.append({"fieldKey": key, "fieldLabel": label, "fieldUnit": unit,
-                         "fieldStep": step,
-                         "fieldText": _text(None if value is None else value / scale)})
-        self._power_model.set_rows(rows)
+    def _publish_inputs(self) -> None:
+        for model, table, inputs in (
+                (self._power_model, FIELD_DISPLAY, self._inputs.power),
+                (self._cooling_model, COOLING_FIELD_DISPLAY, self._inputs.cooling)):
+            rows = []
+            for key, label, unit, scale, step in table:
+                value = getattr(inputs, key)
+                rows.append({"fieldKey": key, "fieldLabel": label, "fieldUnit": unit,
+                             "fieldStep": step,
+                             "fieldText": _text(None if value is None else value / scale)})
+            model.set_rows(rows)
 
     @Property(QObject, constant=True)
     def powerModel(self):
@@ -201,6 +214,39 @@ class EngineConceptController(QObject):
             return
         self._set_inputs(replace(self._inputs, power=replace(
             self._inputs.power, **{key: None if value is None else value * scale})))
+
+    # -- regenerative cooling (LIQ-9): any engine ------------------------------
+
+    @Property(QObject, constant=True)
+    def coolingModel(self):
+        return self._cooling_model
+
+    @Property(str, constant=True)
+    def coolingNote(self) -> str:
+        return COOLING_NOTE
+
+    @Slot(str, str)
+    def setCooling(self, key: str, text: str) -> None:
+        scale = next((s for k, _l, _u, s, _st in COOLING_FIELD_DISPLAY if k == key), None)
+        ok, value = _parse(text)
+        if scale is None or not ok:
+            return
+        self._set_inputs(replace(self._inputs, cooling=replace(
+            self._inputs.cooling, **{key: None if value is None else value * scale})))
+
+    @Property("QVariantList", constant=True)
+    def coolantOptions(self):
+        return list(COOLANT_LABELS)
+
+    @Property(int, notify=inputsChanged)
+    def coolantIndex(self) -> int:
+        return COOLANT_KEYS.index(self._inputs.cooling.coolant)
+
+    @Slot(int)
+    def setCoolant(self, index: int) -> None:
+        if 0 <= index < len(COOLANT_KEYS):
+            self._set_inputs(replace(self._inputs, cooling=replace(
+                self._inputs.cooling, coolant=COOLANT_KEYS[index])))
 
     def _effective(self) -> ConceptInputs:
         return service.effective_inputs(self._resolve()[0], self._inputs)
@@ -232,7 +278,7 @@ class EngineConceptController(QObject):
         self._record = service.record_concept(basis, self._inputs)
         self._records += 1
         self._refused = False
-        warned = len(service.power_warnings(self._record))
+        warned = len(self._warnings())
         self._message = (f"Recorded: {len(self._record.rows)} rows, "
                          f"{self._record.open_count} open"
                          + (f", {warned} warning{'s' if warned != 1 else ''}." if warned else "."))
@@ -306,13 +352,15 @@ class EngineConceptController(QObject):
         row = self._record.row("chamber.corrected_specific_impulse")
         return row is not None and row.known
 
-    @Property("QVariantList", notify=resultChanged)
-    def powerWarnings(self):
-        """The recorded balance's warnings (LIQ-8 §5), read from the record's rows."""
+    def _warnings(self):
         if self._record is None:
-            return []
-        return [{"code": w.code, "message": w.message}
-                for w in service.power_warnings(self._record)]
+            return ()
+        return service.power_warnings(self._record) + service.cooling_warnings(self._record)
+
+    @Property("QVariantList", notify=resultChanged)
+    def warnings(self):
+        """The record's warnings (LIQ-8 §5, LIQ-9 §5), read from its own rows."""
+        return [{"code": w.code, "message": w.message} for w in self._warnings()]
 
     @Property(str, constant=True)
     def underSizingNote(self) -> str:

@@ -7,8 +7,9 @@ reason. The concept adds no physics: every value already exists in an
 upstream record, or the designer states it on the concept page, or it is
 Unresolved. The declared exceptions are the specific impulse with stated
 corrections, a product of three recorded operands
-(``docs/engineering/design/LIQ7_ENGINE_CONCEPT_RECORD.md`` §5.4), and the
-gas-generator power balance (``LIQ8_POWER_BALANCE.md``).
+(``docs/engineering/design/LIQ7_ENGINE_CONCEPT_RECORD.md`` §5.4), the
+gas-generator power balance (``LIQ8_POWER_BALANCE.md``) and the regenerative
+cooling estimate (``LIQ9_REGENERATIVE_COOLING.md``).
 
 This module holds the shapes: the row, the stated inputs, the cycle table
 that needs no upstream value, and the record with its versioned JSON. The
@@ -27,6 +28,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Final
 
+from .cooling import CoolingInputs
 from .power import PowerInputs
 from .propulsion_system.records import Upstream, fingerprint
 from .requirement import CyclePreference, FeedArchitecture, RequirementFormatError
@@ -35,6 +37,7 @@ __all__ = [
     "CONCEPT_SCHEMA",
     "CONCEPT_SCHEMA_VERSION",
     "CONCEPT_SCHEMA_VERSIONS",
+    "COOLING_GATE",
     "COOLING_ROWS",
     "CYCLE_ROWS",
     "ConceptInputs",
@@ -53,9 +56,12 @@ __all__ = [
 CONCEPT_SCHEMA: Final = "rocketforge.engine-concept"
 #: Version 1 is the LIQ-7 record. Version 2 is written only when the record
 #: holds power inputs (LIQ-8 §6), so a record without them stays version 1.
+#: Version 3 is written only when it holds cooling inputs (LIQ-9 §6).
 CONCEPT_SCHEMA_VERSION: Final = 1
 POWER_SCHEMA_VERSION: Final = 2
-CONCEPT_SCHEMA_VERSIONS: Final = (CONCEPT_SCHEMA_VERSION, POWER_SCHEMA_VERSION)
+COOLING_SCHEMA_VERSION: Final = 3
+CONCEPT_SCHEMA_VERSIONS: Final = (CONCEPT_SCHEMA_VERSION, POWER_SCHEMA_VERSION,
+                                  COOLING_SCHEMA_VERSION)
 
 #: The gates a concept reads, in chain order. SYS-5 is optional.
 GATES: Final = ("LIQ-2", "LIQ-3", "LIQ-4", "LIQ-5", "LIQ-6", "SYS-5")
@@ -63,6 +69,8 @@ GATES: Final = ("LIQ-2", "LIQ-3", "LIQ-4", "LIQ-5", "LIQ-6", "SYS-5")
 OWN_GATE: Final = "LIQ-7"
 #: The source of a gas-generator power-balance row (LIQ-8).
 POWER_GATE: Final = "LIQ-8"
+#: The source of a regenerative-cooling row (LIQ-9).
+COOLING_GATE: Final = "LIQ-9"
 
 
 class RowState(StrEnum):
@@ -133,12 +141,31 @@ CYCLE_ROWS: Final[tuple[tuple[str, str, str, bool], ...]] = (
 #: Rows that exist only when the turbine exhaust is dumped.
 DUMPED_ROWS: Final = frozenset({"exhaust_impulse", "engine_impulse", "dumped_exhaust_penalty"})
 
-#: (key, label, SI unit). Filled by LIQ-9 (§4.5).
+#: (key, label, SI unit). Filled by LIQ-9 (LIQ-9 §4).
 COOLING_ROWS: Final[tuple[tuple[str, str, str], ...]] = (
+    ("wall_temperature", "Gas-side wall temperature", "K"),
+    ("throat_curvature", "Throat curvature radius / throat radius", ""),
+    ("gas_viscosity", "Hot-gas viscosity at the chamber", "Pa·s"),
+    ("gas_cp", "Hot-gas cp at the chamber", "J/(kg·K)"),
+    ("gas_prandtl", "Hot-gas Prandtl number at the chamber", ""),
+    ("throat_recovery_temperature", "Adiabatic wall temperature at the throat", "K"),
+    ("throat_heat_transfer_coefficient", "Throat heat-transfer coefficient", "W/(m²·K)"),
     ("throat_heat_flux", "Throat heat flux", "W/m²"),
+    ("chamber_heat_flux", "Chamber-cylinder heat flux", "W/m²"),
+    ("cooled_area_ratio", "Cooled to area ratio", ""),
+    ("diverging_half_angle", "Half-angle of the cooled diverging cone", "rad"),
+    ("cooled_wall_area", "Cooled wall area", "m²"),
     ("heat_load", "Total heat load", "W"),
     ("coolant", "Coolant", ""),
+    ("coolant_share", "Coolant, share of its branch flow", ""),
+    ("coolant_flow", "Coolant flow", "kg/s"),
+    ("coolant_inlet_temperature", "Coolant inlet temperature", "K"),
+    ("coolant_inlet_pressure", "Coolant inlet pressure", "Pa"),
+    ("coolant_outlet_pressure", "Coolant outlet pressure", "Pa"),
+    ("coolant_cp", "Coolant mean cp", "J/(kg·K)"),
+    ("coolant_outlet_temperature", "Coolant outlet temperature", "K"),
     ("coolant_temperature_rise", "Coolant temperature rise", "K"),
+    ("coolant_temperature_limit", "Coolant outlet temperature limit", "K"),
 )
 
 FEED_OPEN: Final = "feed architecture open in LIQ-2"
@@ -204,7 +231,7 @@ class ConceptRow:
             raise ValueError(f"{self.key}: unknown group {self.group!r}")
         if self.branch not in _BRANCHES:
             raise ValueError(f"{self.key}: unknown branch {self.branch!r}")
-        if self.source not in (*GATES, OWN_GATE, POWER_GATE):
+        if self.source not in (*GATES, OWN_GATE, POWER_GATE, COOLING_GATE):
             raise ValueError(f"{self.key}: unknown source gate {self.source!r}")
         if self.value is not None and not math.isfinite(self.value):
             raise ValueError(f"{self.key}: a value is finite")
@@ -244,13 +271,17 @@ class ConceptRow:
 
 @dataclass(frozen=True, slots=True)
 class ConceptInputs:
-    """What the concept page itself states (§4.6, §5.2; LIQ-8 §2.2). No defaults."""
+    """What the concept page itself states (§4.6, §5.2; LIQ-8 §2.2; LIQ-9 §2.2).
+
+    No defaults.
+    """
 
     engine_mass: float | None = None            # kg
     mass_basis: MassBasis | None = None
     eta_cstar: float | None = None              # c*_real / c*_ideal
     eta_cf: float | None = None                 # CF_real / CF_ideal
     power: PowerInputs = PowerInputs()          # LIQ-8, a gas-generator engine only
+    cooling: CoolingInputs = CoolingInputs()    # LIQ-9, any engine
 
     def issues(self) -> tuple[tuple[str, str, str], ...]:
         """``(code, field, message)`` for every input that cannot be recorded."""
@@ -268,7 +299,7 @@ class ConceptInputs:
             value = getattr(self, name)
             if value is not None and not (math.isfinite(value) and 0.0 < value <= 1.0):
                 out.append((code, name, f"{label} must be above 0 and at most 1."))
-        return tuple(out) + self.power.issues()
+        return tuple(out) + self.power.issues() + self.cooling.issues()
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -277,6 +308,8 @@ class ConceptInputs:
             "eta_cstar": self.eta_cstar, "eta_cf": self.eta_cf}
         if not self.power.empty:
             out["power"] = self.power.to_dict()
+        if not self.cooling.empty:
+            out["cooling"] = self.cooling.to_dict()
         return out
 
     @classmethod
@@ -289,7 +322,8 @@ class ConceptInputs:
         return cls(engine_mass=number("engine_mass_kg"),
                    mass_basis=None if basis is None else MassBasis(basis),
                    eta_cstar=number("eta_cstar"), eta_cf=number("eta_cf"),
-                   power=PowerInputs.from_dict(payload.get("power") or {}))
+                   power=PowerInputs.from_dict(payload.get("power") or {}),
+                   cooling=CoolingInputs.from_dict(payload.get("cooling") or {}))
 
     @property
     def fingerprint(self) -> str:
@@ -359,6 +393,8 @@ class ConceptRecord:
 
     @property
     def schema_version(self) -> int:
+        if not self.inputs.cooling.empty:
+            return COOLING_SCHEMA_VERSION
         return CONCEPT_SCHEMA_VERSION if self.inputs.power.empty else POWER_SCHEMA_VERSION
 
     def to_dict(self) -> dict[str, Any]:

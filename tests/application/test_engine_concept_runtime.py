@@ -271,10 +271,29 @@ def _drive() -> dict:
                          for k in ("turbine_flow", "turbine_power")}
     out["power_flow_text"] = named("conceptValue_cycle.turbine_flow").property("text")
     out["power_warning"] = [i.property("text") for i in items()
-                            if i.objectName() == "conceptPowerWarning"]
+                            if i.objectName() == "conceptWarning"]
     out["power_status"] = named("conceptStatus").property("text")
 
-    # 6. negative control
+    # 6. regenerative cooling (LIQ-9), through the same page
+    calls.clear()
+    solved, transport = len(provider.calls), len(provider.transport_calls)
+    for key, text in (("wall_temperature", "800"), ("throat_curvature", "1.5"),
+                      ("cooled_area_ratio", "6"), ("diverging_half_angle", "15"),
+                      ("coolant_share", "100"), ("inlet_temperature", "120"),
+                      ("coolant_cp", "3500")):
+        type_into("conceptCooling_" + key, text)
+    concept.setCoolant(1); settle()
+    out["cooling_typed_calls"] = [total(), len(provider.transport_calls) - transport, recorded()]
+    out["cooling_field_text"] = named("conceptCooling_diverging_half_angle").property("text")
+    out["coolant_index"] = named("conceptCoolant").property("currentIndex")
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
+    out["cooling_record"] = [recorded(), len(provider.transport_calls) - transport,
+                             len(provider.calls) - solved]
+    out["cooling_flux"] = concept.result().row("cooling.throat_heat_flux").value
+    out["cooling_flux_text"] = named("conceptValue_cooling.throat_heat_flux").property("text")
+    out["cooling_version"] = concept.result().schema_version
+
+    # 7. negative control
     calls.clear()
     iso.setMachAndSolve(3.0); settle()
     out["negative_control_calls"] = total()
@@ -348,6 +367,16 @@ def test_a_gas_generator_engine_records_its_balance_with_one_equilibrium_call(ru
     assert run["power_flow_text"] == format(flow, ",.4f")
     assert len(run["power_warning"]) == 1 and "turbine-inlet limit" in run["power_warning"][0]
     assert run["power_status"].startswith("Recorded with")
+
+
+def test_cooling_is_typed_without_a_solve_and_recorded_with_one_transport_call(run):
+    assert run["cooling_typed_calls"] == [0, 0, 0]
+    assert run["cooling_field_text"] == "15" and run["coolant_index"] == 1
+    # one transport solve, and the gas generator's one equilibrium
+    assert run["cooling_record"] == [1, 1, 1]
+    assert run["cooling_flux"] > 0.0
+    assert run["cooling_flux_text"] == format(run["cooling_flux"] * 1e-6, ",.4g")
+    assert run["cooling_version"] == 3
 
 
 def test_no_qml_warning(run):

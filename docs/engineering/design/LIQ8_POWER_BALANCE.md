@@ -1,7 +1,7 @@
 # LIQ-8 — Power balance: pressure-fed and gas generator
 
-**Status: IMPLEMENTED (2026-12-15), on branch `design/liq8-power-balance`;
-not merged.** The implementation and its checks are in §11. The owner delegated the
+**Status: IMPLEMENTED (2026-12-15), merged into
+`master`.** The implementation and its checks are in §11. The owner delegated the
 decisions on 2026-12-13 ("kararları sen alıp iteratif ilerle"). Each decision
 taken is in §9 and can be reopened. The textbook equation numbers are still
 to be confirmed (§3.6).

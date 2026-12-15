@@ -367,7 +367,10 @@ def test_cycle_rows(stub_gateway, feed, cycle, rows, dumped):
 
 def test_cooling_and_envelope_are_unresolved_and_priority_not_stated_is_not_applicable(full):
     r = record(full)
-    assert {row.reason for row in r.rows_of("cooling")} == {"no cooling model in this build"}
+    cooling = r.rows_of("cooling")                       # nothing of LIQ-9 is stated
+    assert all(row.state is RowState.UNRESOLVED and row.value is None and "not stated" in row.reason
+               for row in cooling if row.key != "heat_load") and len(cooling) == 23
+    assert r.schema_version == 1
     assert r.row("mass.engine_length").reason == "engine length rule not chosen (LIQ-11)"
     assert r.row("mass.envelope_diameter").reason == "engine envelope not modelled (LIQ-11)"
     assert BASE.priority is DesignPriority.UNSTATED
