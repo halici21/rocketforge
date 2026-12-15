@@ -201,6 +201,14 @@ def stub_provider_class():
 
 
 @pytest.fixture()
+def stub_gas_constant() -> float:
+    """The stub gas's specific gas constant [J/(kg K)], from its composition."""
+    moles = sum(STUB_FRACTIONS.values())
+    mass = sum(x * STUB_SPECIES[name].molar_mass for name, x in STUB_FRACTIONS.items())
+    return 8.31446261815324 * moles / mass
+
+
+@pytest.fixture()
 def gateway():
     """The provider gateway, with its cached state restored afterwards.
 

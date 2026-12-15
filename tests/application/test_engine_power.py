@@ -16,7 +16,6 @@ import pytest
 
 import test_engine_concept as concept_tests  # noqa: E402  (same directory)
 import test_injector as injector_tests  # noqa: E402
-from conftest import STUB_FRACTIONS, STUB_SPECIES  # noqa: E402
 
 from rocketforge.application.analysis import engine_concept_service as service
 from rocketforge.application.analysis.thermochemistry_provider import availability
@@ -50,18 +49,12 @@ def value(r: ConceptRecord, key: str) -> float:
     return row.value
 
 
-def stub_gas_constant() -> float:
-    moles = sum(STUB_FRACTIONS.values())
-    mass = sum(x * STUB_SPECIES[name].molar_mass for name, x in STUB_FRACTIONS.items())
-    return 8.31446261815324 * moles / mass
-
-
-def test_the_balance_by_hand_from_the_upstream_records(gg):
+def test_the_balance_by_hand_from_the_upstream_records(gg, stub_gas_constant):
     r = recorded(gg)
     sizing, injector = gg.sizing, gg.injector
     # the stub's drive gas at O/F 0.35
     t, cp = 3000.0 + 35.0, 2000.0 + 3.5
-    gamma = cp / (cp - stub_gas_constant())
+    gamma = cp / (cp - stub_gas_constant)
     work = 0.55 * cp * t * (1.0 - 16.0 ** (-(gamma - 1.0) / gamma))
     dp_ox = injector.oxidiser.quantities["required_pressure"] - 4 * BAR
     dp_f = injector.fuel.quantities["required_pressure"] - 3 * BAR
