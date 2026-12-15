@@ -21,7 +21,9 @@ Then:
    equilibrium call and closes the balance;
 7. **staged combustion** (LIQ-10) -- the same section shows that cycle's inputs,
    keeps what was typed, and records only on Record;
-8. **negative control** -- another real solve registers calls again.
+8. **length and envelope** (LIQ-11) -- the section shows the field of the chosen
+   shape only, and typing records nothing;
+9. **negative control** -- another real solve registers calls again.
 """
 from __future__ import annotations
 
@@ -316,7 +318,39 @@ def _drive() -> dict:
     out["staged_pressure"] = staged_record.row("cycle.drive_pressure").value
     out["staged_pressure_text"] = named("conceptValue_cycle.drive_pressure").property("text")
 
-    # 8. negative control
+    # 8. length and envelope (LIQ-11)
+    def envelope_fields():
+        return sorted(i.objectName()[16:] for i in items()
+                      if i.objectName().startswith("conceptEnvelope_"))
+    calls.clear()
+    solved, before = len(provider.calls), recorded()
+    out["envelope_fields"] = [envelope_fields()]
+    for index in (1, 2):
+        concept.setNozzleShape(index); settle()
+        out["envelope_fields"].append(envelope_fields())
+    type_into("conceptEnvelope_bell_fraction", "0")
+    out["input_issue"] = [i.property("code") for i in items()
+                          if i.objectName() == "conceptIssue"]
+    out["blocked_text"] = named("conceptBlocked").property("text")
+    for key, text in (("bell_fraction", "80"), ("forward_length", "350"),
+                      ("radial_allowance", "120")):
+        type_into("conceptEnvelope_" + key, text)
+    out["envelope_typed_calls"] = [total(), len(provider.calls) - solved, recorded() - before]
+    out["envelope_shape_index"] = named("conceptNozzleShape").property("currentIndex")
+    out["envelope_field_text"] = named("conceptEnvelope_bell_fraction").property("text")
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
+    out["envelope_record"] = [recorded() - before, concept.result().schema_version]
+    out["envelope_length"] = concept.result().row("mass.engine_length").value
+    out["envelope_length_text"] = named("conceptValue_mass.engine_length").property("text")
+
+    # a cone that is not the 15 degree one the cooling section holds
+    concept.setNozzleShape(1); settle()
+    type_into("conceptEnvelope_nozzle_half_angle", "18")
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
+    out["envelope_warning"] = [i.property("text") for i in items()
+                               if i.objectName() == "conceptWarning"]
+
+    # 9. negative control
     calls.clear()
     iso.setMachAndSolve(3.0); settle()
     out["negative_control_calls"] = total()
@@ -413,6 +447,21 @@ def test_another_cycle_shows_its_own_inputs_and_keeps_what_was_typed(run):
     assert run["staged_record"] == [1, 4]
     assert run["staged_pressure"] > 0.0
     assert run["staged_pressure_text"] == format(run["staged_pressure"] * 1e-5, ",.4f")
+
+
+def test_the_envelope_section_shows_one_shape_and_records_only_on_record(run):
+    """LIQ-11."""
+    common = ["forward_length", "radial_allowance"]
+    assert run["envelope_fields"] == [common, common[:1] + ["nozzle_half_angle"] + common[1:],
+                                      ["bell_fraction"] + common]
+    assert run["input_issue"] == ["ENVELOPE_INPUT_INVALID"]
+    assert run["blocked_text"] == "1 issue stops the record; listed under the inputs."
+    assert run["envelope_typed_calls"] == [0, 0, 0]
+    assert run["envelope_shape_index"] == 2 and run["envelope_field_text"] == "80"
+    assert run["envelope_record"] == [1, 5]
+    assert run["envelope_length"] > 0.35
+    assert run["envelope_length_text"] == format(run["envelope_length"] * 1e3, ",.1f")
+    assert sum("two cones" in t for t in run["envelope_warning"]) == 1
 
 
 def test_no_qml_warning(run):

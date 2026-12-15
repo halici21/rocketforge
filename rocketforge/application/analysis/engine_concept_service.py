@@ -10,13 +10,14 @@ The concept reads the Liquid Engine chain as one engine::
         record_concept     the ledger, carried verbatim; the record
         stale_reasons      what changed since the record was made
 
-**Three things are computed here, all declared.** Every other ledger value is
+**Four things are computed here, all declared.** Every other ledger value is
 copied from the record it names, with its unit and state, or is stated on the
 concept page, or is Unresolved with the reason. The corrected specific impulse
 ``η_c* · η_CF · Isp_ideal`` (``LIQ7_ENGINE_CONCEPT_RECORD.md`` §5.4) keeps its
 three operands. A gas-generator engine's power balance comes from
 ``engine_power_service`` (``LIQ8_POWER_BALANCE.md``), and the cooling rows from
-``engine_cooling_service`` (``LIQ9_REGENERATIVE_COOLING.md``).
+``engine_cooling_service`` (``LIQ9_REGENERATIVE_COOLING.md``) and the length and
+envelope from ``engine_envelope_service`` (``LIQ11_MASS_ENVELOPE.md``).
 
 **Nothing records by itself.** :func:`record_concept` runs only when the page's
 Record action calls it. Reading the database context (§6) reads the shipped
@@ -69,6 +70,7 @@ from .engine_closed_cycle_service import (
     closed_cycle_warnings,
 )
 from .engine_cooling_service import COOLING_NOTE_ROWS, cooling_rows, cooling_warnings
+from .engine_envelope_service import ENVELOPE_NOTE_ROWS, envelope_warnings, mass_rows
 from .engine_power_service import GAS_ROWS, power_rows, power_warnings
 
 __all__ = [
@@ -82,6 +84,7 @@ __all__ = [
     "cooling_warnings",
     "display_value",
     "effective_inputs",
+    "envelope_warnings",
     "input_issues",
     "ledger_rows",
     "power_applies",
@@ -270,10 +273,12 @@ def balanced_cycle(basis: ConceptBasis | None) -> CyclePreference | None:
 
 
 def effective_inputs(basis: ConceptBasis | None, inputs: ConceptInputs) -> ConceptInputs:
-    """The inputs this engine uses: each cycle has its own power inputs.
+    """The inputs this engine uses: each cycle and each nozzle shape has its own.
 
-    The page keeps what was typed, so changing the cycle back restores it.
+    The page keeps what was typed, so changing the choice back restores it.
     """
+    if not inputs.envelope.empty:
+        inputs = replace(inputs, envelope=inputs.envelope.used())
     if basis is None or inputs.power.empty:
         return inputs
     return replace(inputs, power=inputs.power.used_by(balanced_cycle(basis)))
@@ -538,22 +543,6 @@ def _cycle_rows(req: EngineRequirement) -> list[ConceptRow]:
     return rows
 
 
-def _mass_rows(inputs: ConceptInputs) -> list[ConceptRow]:
-    g = "mass"
-    if inputs.engine_mass is not None and inputs.mass_basis is not None:
-        mass = ConceptRow("engine_mass", "Engine mass", g, S, value=inputs.engine_mass,
-                          unit="kg", source=OWN_GATE,
-                          note=inputs.mass_basis.value.replace("_", " "))
-    else:
-        mass = ConceptRow("engine_mass", "Engine mass", g, U, unit="kg", source=OWN_GATE,
-                          reason="no mass stated")
-    return [mass,
-            ConceptRow("engine_length", "Engine length", g, U, unit="m", source=OWN_GATE,
-                       reason="engine length rule not chosen (LIQ-11)"),
-            ConceptRow("envelope_diameter", "Envelope diameter", g, U, unit="m",
-                       source=OWN_GATE, reason="engine envelope not modelled (LIQ-11)")]
-
-
 def record_concept(basis: ConceptBasis, inputs: ConceptInputs) -> ConceptRecord:
     """The concept at this design point. The page's Record action is the only caller."""
     inputs = effective_inputs(basis, inputs)
@@ -572,7 +561,7 @@ def record_concept(basis: ConceptBasis, inputs: ConceptInputs) -> ConceptRecord:
                                               inputs.cooling.coolant)
     rows = (_requirement_rows(basis) + chamber
             + _branch_rows(basis, Branch.OXIDISER) + _branch_rows(basis, Branch.FUEL)
-            + cycle + cooling + _mass_rows(inputs))
+            + cycle + cooling + mass_rows(basis, inputs))
     provenance = {f"LIQ-4 {k}": v for k, v in basis.sizing.provenance.items() if v}
     provenance.update(gas_source)
     provenance.update(coolant_source)
@@ -662,13 +651,18 @@ _KEY_DISPLAY: dict[str, tuple[str, float, str]] = {
     "turbine_gas_condensed": ("%", 100.0, ".3g"), "turbine_gas_gamma": ("", 1.0, ".5f"),
     "cooled_wall_area": ("m²", 1.0, ",.4g"), "coolant_share": ("%", 100.0, ".4g"),
     "gas_prandtl": ("", 1.0, ".4f"), "heat_load": ("MW", 1.0e-6, ",.4g"),
+    "bell_fraction": ("%", 100.0, ".4g"), "thrust_to_weight": ("", 1.0, ",.4g"),
+    "nozzle_length": ("mm", 1.0e3, ",.1f"), "thrust_chamber_length": ("mm", 1.0e3, ",.1f"),
+    "forward_length": ("mm", 1.0e3, ",.1f"), "engine_length": ("mm", 1.0e3, ",.1f"),
+    "hot_gas_diameter": ("mm", 1.0e3, ",.1f"), "radial_allowance": ("mm", 1.0e3, ",.1f"),
+    "envelope_diameter": ("mm", 1.0e3, ",.1f"),
 }
 _STATE_WORDS = {"computed": "Computed", "stated": "Stated", "unresolved": "Unresolved",
                 "not_applicable": "Not applicable"}
 #: Rows whose note is on the page at all times, not in a tooltip.
-_NOTES_SHOWN = frozenset(GAS_ROWS) | COOLING_NOTE_ROWS | CLOSED_NOTE_ROWS
+_NOTES_SHOWN = frozenset(GAS_ROWS) | COOLING_NOTE_ROWS | CLOSED_NOTE_ROWS | ENVELOPE_NOTE_ROWS
 _TEXT_KEYS = frozenset({"feed_architecture", "power_cycle", "design_priority", "flow_regime",
-                        "gamma_basis"})
+                        "gamma_basis", "nozzle_shape"})
 _WORDS = {"pressure_fed": "Pressure-fed", "pump_fed": "Pump-fed",
           "full_flow_staged_combustion": "Full-flow staged combustion"}
 
