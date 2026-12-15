@@ -1,4 +1,4 @@
-"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-11).
+"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-12).
 
 It reads the trade, sizing, geometry, injector and feed-network controllers,
 holds the inputs the concept page states (engine mass and its basis, η_c*,
@@ -25,6 +25,7 @@ from rocketforge.engine.requirement import CyclePreference, RequirementFormatErr
 
 from ..rowmodel import RowListModel
 from . import engine_concept_service as service
+from . import engine_schematic_service as schematic
 from .engine_cooling_service import COOLING_FIELD_DISPLAY
 from .engine_envelope_service import ENVELOPE_FIELD_DISPLAY, envelope_field_display
 from .engine_power_service import FIELD_DISPLAY, field_display
@@ -37,6 +38,16 @@ LEDGER_ROLES = ("rowKey", "group", "groupTitle", "firstInGroup", "groupBranched"
                 "fuelState", "known", "rowSource", "rowReason", "rowNote")
 UPSTREAM_ROLES = ("gate", "name", "identity", "rowStatus")
 CONTEXT_ROLES = ("configurationId", "label", "valuesText")
+#: The cycle schematic (LIQ-12): one model per kind of thing on the drawing.
+SCHEMATIC_ROLES = {
+    "boxes": ("boxKey", "boxTitle", "boxKind", "boxBoundary", "bx", "by", "bw", "bh"),
+    "values": ("boxKey", "rowId", "shortLabel", "valueText", "valueUnit", "valueMark",
+               "valueState", "valueKnown", "detail", "bx", "by", "bw", "bh"),
+    "lines": ("lineKey", "lineKind", "linePath", "headPath"),
+    "kinds": ("kindKey", "kindWord"),
+    "notes": ("noteText",),
+    "open": ("openNames", "openReason"),
+}
 POWER_ROLES = ("fieldKey", "fieldLabel", "fieldUnit", "fieldStep", "fieldText")
 GAS_GENERATOR_NOTE = (
     "The LIQ-6 required pressure is read as the pump discharge, so its loss terms must "
@@ -134,6 +145,9 @@ class EngineConceptController(QObject):
         self._ledger = RowListModel(LEDGER_ROLES, self)
         self._upstream_model = RowListModel(UPSTREAM_ROLES, self)
         self._context_model = RowListModel(CONTEXT_ROLES, self)
+        self._schematic_models = {name: RowListModel(roles, self)
+                                  for name, roles in SCHEMATIC_ROLES.items()}
+        self._drawing: dict = {}
         self._power_model = RowListModel(POWER_ROLES, self)
         self._cooling_model = RowListModel(POWER_ROLES, self)
         self._envelope_model = RowListModel(POWER_ROLES, self)
@@ -378,9 +392,21 @@ class EngineConceptController(QObject):
         record = self._record
         self._ledger.set_rows([] if record is None else service.ledger_rows(record))
         self._upstream_model.set_rows([] if record is None else service.upstream_rows(record))
+        self._publish_schematic()
         self._refresh_context()
         self.inputsChanged.emit()
         self.resultChanged.emit()
+
+    def _publish_schematic(self) -> None:
+        """The cycle schematic, from the record only (LIQ-12 §2)."""
+        self._drawing = {}
+        if self._record is not None:
+            top = schematic.topology(self._record)
+            self._drawing = {**schematic.layout(top), "description": schematic.describe(top),
+                             "notes": [{"noteText": n} for n in top.notes],
+                             "open": schematic.open_values(top)}
+        for name, model in self._schematic_models.items():
+            model.set_rows(self._drawing.get(name, []))
 
     def result(self) -> ConceptRecord | None:
         return self._record
@@ -466,6 +492,52 @@ class EngineConceptController(QObject):
     @Property(QObject, constant=True)
     def upstreamModel(self):
         return self._upstream_model
+
+    # -- the cycle schematic (LIQ-12) ------------------------------------------
+
+    @Property(QObject, constant=True)
+    def schematicBoxes(self):
+        return self._schematic_models["boxes"]
+
+    @Property(QObject, constant=True)
+    def schematicValues(self):
+        return self._schematic_models["values"]
+
+    @Property(QObject, constant=True)
+    def schematicLines(self):
+        return self._schematic_models["lines"]
+
+    @Property(QObject, constant=True)
+    def schematicKinds(self):
+        return self._schematic_models["kinds"]
+
+    @Property(QObject, constant=True)
+    def schematicNotes(self):
+        return self._schematic_models["notes"]
+
+    @Property(QObject, constant=True)
+    def schematicOpen(self):
+        return self._schematic_models["open"]
+
+    @Property(str, notify=resultChanged)
+    def schematicTitle(self) -> str:
+        return self._drawing.get("title", "")
+
+    @Property(str, notify=resultChanged)
+    def schematicDescription(self) -> str:
+        return self._drawing.get("description", "")
+
+    @Property(float, notify=resultChanged)
+    def schematicWidth(self) -> float:
+        return self._drawing.get("width", 0.0)
+
+    @Property(float, notify=resultChanged)
+    def schematicHeight(self) -> float:
+        return self._drawing.get("height", 0.0)
+
+    @Property(bool, notify=resultChanged)
+    def schematicHasBoundary(self) -> bool:
+        return any(box["boxBoundary"] for box in self._drawing.get("boxes", []))
 
     # -- the database context (§6): read only when opened --------------------
 

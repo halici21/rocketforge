@@ -23,7 +23,10 @@ Then:
    keeps what was typed, and records only on Record;
 8. **length and envelope** (LIQ-11) -- the section shows the field of the chosen
    shape only, and typing records nothing;
-9. **negative control** -- another real solve registers calls again.
+9. **the cycle schematic** (LIQ-12) -- the second view of the same record: the
+   switch, the theme and the size record and solve nothing, its texts are the
+   ledger's, and it keeps the recorded values while an input is edited;
+10. **negative control** -- another real solve registers calls again.
 """
 from __future__ import annotations
 
@@ -96,7 +99,7 @@ def _drive() -> dict:
             if inspect.isfunction(value) and id(value) in wrappers:
                 setattr(module, attr, wrappers[id(value)])
 
-    from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QtMsgType, QUrl
+    from PySide6.QtCore import Q_ARG, QCoreApplication, QEvent, QMetaObject, QtMsgType, QUrl
     from PySide6.QtCore import qInstallMessageHandler
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtQml import QQmlComponent
@@ -350,7 +353,54 @@ def _drive() -> dict:
     out["envelope_warning"] = [i.property("text") for i in items()
                                if i.objectName() == "conceptWarning"]
 
-    # 9. negative control
+    # 9. the cycle schematic (LIQ-12): the same record, drawn
+    calls.clear()
+    solved, before = len(provider.calls), recorded()
+
+    def drawn():
+        return {i.objectName()[15:]: (i.property("valueText"), i.property("valueUnit"),
+                                      i.property("valueMark"))
+                for i in items() if i.objectName().startswith("schematicValue_")}
+    out["schematic_closed"] = [named("schematicDrawing") is None,
+                               named("conceptLedger").property("visible")]
+    QMetaObject.invokeMethod(named("conceptView"), "selected", Q_ARG(int, 1)); settle(0.6)
+    out["schematic_open"] = [named("schematicDrawing") is not None,
+                             not named("conceptLedger").property("visible")]
+    out["schematic_title"] = named("schematicTitle").property("text")
+    out["schematic_boxes"] = sorted(i.objectName()[13:] for i in items()
+                                    if i.objectName().startswith("schematicBox_"))
+    out["schematic_lines"] = sum(i.objectName().startswith("schematicLine_") for i in items())
+    ledger = {x["rowKey"]: x for x in concept.property("ledgerModel").rows()}
+    first = drawn()
+    out["schematic_values"] = len(first)
+    out["schematic_differs"] = []
+    for key, (text, unit, _mark) in first.items():
+        base, _, branch = key.rpartition(".")
+        row, column = ((ledger[base], {"oxidiser": "oxValue", "fuel": "fuelValue"}[branch])
+                       if branch in ("oxidiser", "fuel") else (ledger[key], "rowValue"))
+        if (text, unit) not in ((row[column], row["rowUnit"]), ("Unresolved", "")):
+            out["schematic_differs"].append([key, text, unit])
+    out["schematic_unresolved"] = [sum(v[2] == "U" for v in first.values()),
+                                   sum(v[0] == "Unresolved" for v in first.values())]
+    cut, outside = [], []
+    for theme, w, h in (("light", 1366, 768), ("dark", 1920, 1080), ("dark", 1366, 768)):
+        window.setProperty("themeMode", theme)
+        window.setProperty("width", w); window.setProperty("height", h); settle(0.5)
+        cut += [i.objectName() for i in items()
+                if i.objectName().startswith("schematicValue_") and not i.property("fits")]
+        view = named("schematicViewport")
+        outside.append(view.property("contentWidth") - view.property("width"))
+    out["schematic_cut"], out["schematic_outside"] = cut, outside
+    out["schematic_name"] = concept.property("schematicDescription")
+    out["schematic_fresh"] = named("schematicStale").property("visible")
+    type_into("conceptCooling_wall_temperature", "700")
+    out["schematic_stale"] = named("schematicStale").property("visible")
+    out["schematic_kept"] = drawn() == first
+    out["schematic_calls"] = [total(), len(provider.calls) - solved, recorded() - before]
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
+    out["schematic_after_record"] = [drawn() != first, named("schematicStale").property("visible")]
+
+    # 10. negative control
     calls.clear()
     iso.setMachAndSolve(3.0); settle()
     out["negative_control_calls"] = total()
@@ -462,6 +512,27 @@ def test_the_envelope_section_shows_one_shape_and_records_only_on_record(run):
     assert run["envelope_length"] > 0.35
     assert run["envelope_length_text"] == format(run["envelope_length"] * 1e3, ",.1f")
     assert sum("two cones" in t for t in run["envelope_warning"]) == 1
+
+
+def test_the_schematic_draws_the_record_and_records_nothing(run):
+    """LIQ-12."""
+    assert run["schematic_closed"] == [True, True] and run["schematic_open"] == [True, True]
+    assert run["schematic_title"] == "Staged combustion"
+    assert run["schematic_boxes"] == sorted([
+        "supply.oxidiser", "supply.fuel", "pump.oxidiser", "pump.fuel", "kick", "burner",
+        "turbine", "jacket", "injector", "chamber", "nozzle"])
+    assert run["schematic_lines"] == 14              # 10 streams, 3 shafts, 1 heat line
+    assert run["schematic_values"] > 35 and run["schematic_differs"] == []
+    assert run["schematic_unresolved"][0] == run["schematic_unresolved"][1]
+    assert run["schematic_cut"] == [] and max(run["schematic_outside"]) <= 0
+    assert run["schematic_name"].startswith("Cycle schematic, Staged combustion.")
+    assert run["schematic_calls"] == [0, 0, 0]
+
+
+def test_the_schematic_is_of_the_record_not_of_the_inputs(run):
+    """The stale-against-solved fixture: an edited input changes nothing that is drawn."""
+    assert not run["schematic_fresh"] and run["schematic_stale"] and run["schematic_kept"]
+    assert run["schematic_after_record"] == [True, False]
 
 
 def test_no_qml_warning(run):

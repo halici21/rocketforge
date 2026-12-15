@@ -4,12 +4,14 @@ import QtQuick.Layouts
 import RocketForge 1.0
 import "../theme"
 import "../components"
+import "engineconcept"
 
 /*
  * Engine Concept - the Liquid Engine chain recorded as one engine at its
  * design point (LIQ-7), with the power balance of a gas generator (LIQ-8) or of
  * an expander or staged-combustion cycle (LIQ-10), and the first-order
  * regenerative-cooling estimate (LIQ-9), the engine length and envelope (LIQ-11).
+ * The recorded concept has two views: its ledger and its cycle schematic (LIQ-12).
  *
  * Nothing is recorded until Record concept is pressed. Opening the page,
  * editing an input, expanding the database context and changes upstream only
@@ -30,6 +32,9 @@ Item {
 
     // Bubbled by WorkspaceHost: an issue's link opens its upstream page.
     signal workspaceRequested(int index)
+
+    // The recorded concept's view: 0 the ledger, 1 the cycle schematic.
+    property int resultView: 0
 
     component Note: Text {
         Layout.fillWidth: true
@@ -389,7 +394,19 @@ Item {
             RFPanel {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                title: "Ledger"
+                title: page.resultView === 1 ? "Cycle schematic" : "Ledger"
+                trailing: Component {
+                    RFSegmentedControl {
+                        objectName: "conceptView"
+                        visible: EngineConcept.hasResult
+                        implicitWidth: 180
+                        model: ["Ledger", "Cycle"]
+                        currentIndex: page.resultView
+                        onSelected: index => page.resultView = index
+                        Accessible.role: Accessible.PageTabList
+                        Accessible.name: "View of the recorded concept"
+                    }
+                }
 
                 RFEmptyState {
                     Layout.fillWidth: true
@@ -400,11 +417,21 @@ Item {
                           + "then press Record concept."
                 }
 
+                // Built only while it is shown, from the same record.
+                Loader {
+                    objectName: "conceptSchematic"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    active: EngineConcept.hasResult && page.resultView === 1
+                    visible: active
+                    sourceComponent: CycleSchematic {}
+                }
+
                 Flickable {
                     objectName: "conceptLedger"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    visible: EngineConcept.hasResult
+                    visible: EngineConcept.hasResult && page.resultView === 0
                     clip: true
                     contentWidth: width
                     contentHeight: ledger.implicitHeight
