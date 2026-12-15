@@ -1,8 +1,8 @@
-"""The QObject the Engine Concept page binds to (LIQ-7).
+"""The QObject the Engine Concept page binds to (LIQ-7, LIQ-8).
 
 It reads the trade, sizing, geometry, injector and feed-network controllers,
-holds the four inputs the concept page states (engine mass and its basis,
-η_c*, η_CF), and records **only** from :meth:`recordConcept`. Opening the
+holds the inputs the concept page states (engine mass and its basis, η_c*,
+η_CF and, for a gas-generator engine, the power-balance inputs), and records **only** from :meth:`recordConcept`. Opening the
 page, editing an input, expanding the database context, or any change
 upstream never records: a change only re-announces this controller's state,
 and a recorded concept whose inputs have moved is reported stale, with each
@@ -23,6 +23,7 @@ from rocketforge.engine.requirement import RequirementFormatError
 
 from ..rowmodel import RowListModel
 from . import engine_concept_service as service
+from .engine_power_service import FIELD_DISPLAY
 
 __all__ = ["EngineConceptController"]
 
@@ -32,6 +33,13 @@ LEDGER_ROLES = ("rowKey", "group", "groupTitle", "firstInGroup", "groupBranched"
                 "fuelState", "known", "rowSource", "rowReason", "rowNote")
 UPSTREAM_ROLES = ("gate", "name", "identity", "rowStatus")
 CONTEXT_ROLES = ("configurationId", "label", "valuesText")
+POWER_ROLES = ("fieldKey", "fieldLabel", "fieldUnit", "fieldStep", "fieldText")
+POWER_NOTE = ("The LIQ-6 required pressure is read as the pump discharge, so its loss terms must "
+              "cover pump discharge to injector. Each pump also carries its share of the "
+              "gas-generator flow. The model takes a constant density through a pump, which is "
+              "poorer for liquid hydrogen. State the exhaust Isp as 0 when the exhaust gives no "
+              "thrust. Stated gas T, cp and γ replace the NASA CEA gas; leave them empty to use "
+              "CEA.")
 MASS_BASES = (None, MassBasis.DRY, MassBasis.WET, MassBasis.DRY_WITH_ACCESSORIES)
 MASS_BASIS_LABELS = ("Not stated", "Dry", "Wet", "Dry with accessories")
 UNDER_SIZING = ("LIQ-4 sized the flow with the ideal Isp. A real engine at the same thrust "
@@ -82,6 +90,8 @@ class EngineConceptController(QObject):
         self._ledger = RowListModel(LEDGER_ROLES, self)
         self._upstream_model = RowListModel(UPSTREAM_ROLES, self)
         self._context_model = RowListModel(CONTEXT_ROLES, self)
+        self._power_model = RowListModel(POWER_ROLES, self)
+        self._publish_power()
         for source in (trade_source, sizing_source, geometry_source, injector_source,
                        feed_source):
             source.resultChanged.connect(self._on_upstream_changed)
@@ -111,6 +121,7 @@ class EngineConceptController(QObject):
     def _set_inputs(self, inputs: ConceptInputs) -> None:
         if inputs != self._inputs:
             self._inputs = inputs
+            self._publish_power()
             self.inputsChanged.emit()
             self.resultChanged.emit()
 
@@ -159,16 +170,51 @@ class EngineConceptController(QObject):
         if ok:
             self._set_inputs(replace(self._inputs, eta_cf=value))
 
+    # -- the power balance (LIQ-8): shown for a gas-generator engine only ------
+
+    def _publish_power(self) -> None:
+        rows = []
+        for key, label, unit, scale, step in FIELD_DISPLAY:
+            value = getattr(self._inputs.power, key)
+            rows.append({"fieldKey": key, "fieldLabel": label, "fieldUnit": unit,
+                         "fieldStep": step,
+                         "fieldText": _text(None if value is None else value / scale)})
+        self._power_model.set_rows(rows)
+
+    @Property(QObject, constant=True)
+    def powerModel(self):
+        return self._power_model
+
+    @Property(bool, notify=inputsChanged)
+    def powerApplies(self) -> bool:
+        return service.power_applies(self._resolve()[0])
+
+    @Property(str, constant=True)
+    def powerNote(self) -> str:
+        return POWER_NOTE
+
+    @Slot(str, str)
+    def setPower(self, key: str, text: str) -> None:
+        scale = next((s for k, _l, _u, s, _st in FIELD_DISPLAY if k == key), None)
+        ok, value = _parse(text)
+        if scale is None or not ok:
+            return
+        self._set_inputs(replace(self._inputs, power=replace(
+            self._inputs.power, **{key: None if value is None else value * scale})))
+
+    def _effective(self) -> ConceptInputs:
+        return service.effective_inputs(self._resolve()[0], self._inputs)
+
     @Property("QVariantList", notify=inputsChanged)
     def issues(self):
         """Every reason Record would refuse now: the chain (§3), then this page's inputs."""
         _basis, issues = self._resolve()
-        found = list(issues) + list(service.input_issues(self._inputs))
+        found = list(issues) + list(service.input_issues(self._effective()))
         return [{"code": i.code, "field": i.field, "message": i.message} for i in found]
 
     @Property(bool, notify=inputsChanged)
     def canRecord(self) -> bool:
-        return self._resolve()[0] is not None and not service.input_issues(self._inputs)
+        return self._resolve()[0] is not None and not service.input_issues(self._effective())
 
     # -- recording ----------------------------------------------------------
 
@@ -176,7 +222,7 @@ class EngineConceptController(QObject):
     def recordConcept(self) -> None:
         """The only entry point that records (§7.1)."""
         basis, issues = self._resolve()
-        problems = list(issues) + list(service.input_issues(self._inputs))
+        problems = list(issues) + list(service.input_issues(self._effective()))
         if basis is None or problems:
             self._refused = True
             self._message = ("Not recorded: " + "; ".join(i.code for i in problems)
@@ -186,8 +232,10 @@ class EngineConceptController(QObject):
         self._record = service.record_concept(basis, self._inputs)
         self._records += 1
         self._refused = False
+        warned = len(service.power_warnings(self._record))
         self._message = (f"Recorded: {len(self._record.rows)} rows, "
-                         f"{self._record.open_count} open.")
+                         f"{self._record.open_count} open"
+                         + (f", {warned} warning{'s' if warned != 1 else ''}." if warned else "."))
         self._publish()
 
     def _publish(self) -> None:
@@ -257,6 +305,14 @@ class EngineConceptController(QObject):
             return False
         row = self._record.row("chamber.corrected_specific_impulse")
         return row is not None and row.known
+
+    @Property("QVariantList", notify=resultChanged)
+    def powerWarnings(self):
+        """The recorded balance's warnings (LIQ-8 §5), read from the record's rows."""
+        if self._record is None:
+            return []
+        return [{"code": w.code, "message": w.message}
+                for w in service.power_warnings(self._record)]
 
     @Property(str, constant=True)
     def underSizingNote(self) -> str:

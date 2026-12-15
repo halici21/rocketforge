@@ -447,7 +447,7 @@ each call. A Nozzle Lab zoom step took 300 ms; it now takes 4 ms.
 `requirements-3d.txt` pins `PySide6-Addons==6.12.0`, the same Qt as
 PySide6-Essentials; `build_release.py` refuses any other version. Of the Addons
 wheel the package keeps only the 13 files the 3D view was measured to load
-(`packaging/qt3d_runtime.py`, 11.4 MB) and drops the rest (800 files, about
+(`packaging/qt3d_runtime.py`, 13.6 MB) and drops the rest (800 files, about
 400 MB). `verify_package.py` checks that. With `--smoke` it also opens Rocket
 Performance's 3D view, then Nozzle Lab's, inside the frozen executable on the
 windows platform (`view:3d` / `expect3d:yes` self-test steps; `view:` acts on

@@ -10,11 +10,12 @@ The concept reads the Liquid Engine chain as one engine::
         record_concept     the ledger, carried verbatim; the record
         stale_reasons      what changed since the record was made
 
-**Nothing is computed but one product.** Every ledger value is copied from
-the record it names, with its unit and state, or is stated on the concept
-page, or is Unresolved with the reason. The corrected specific impulse
-``η_c* · η_CF · Isp_ideal`` is the one declared exception
-(``LIQ7_ENGINE_CONCEPT_RECORD.md`` §5.4), and its three operands are kept.
+**Two things are computed here, both declared.** Every other ledger value is
+copied from the record it names, with its unit and state, or is stated on the
+concept page, or is Unresolved with the reason. The corrected specific impulse
+``η_c* · η_CF · Isp_ideal`` (``LIQ7_ENGINE_CONCEPT_RECORD.md`` §5.4) keeps its
+three operands. A gas-generator engine's power balance comes from
+``engine_power_service`` (``LIQ8_POWER_BALANCE.md``).
 
 **Nothing records by itself.** :func:`record_concept` runs only when the page's
 Record action calls it. Reading the database context (§6) reads the shipped
@@ -25,7 +26,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from rocketforge.engine.chamber_geometry import GEOMETRY_QUANTITIES, GeometryResult
@@ -41,6 +42,7 @@ from rocketforge.engine.concept import (
     FeedState,
     RowState,
     cycle_state,
+    power_balance_applies,
 )
 from rocketforge.engine.injector import (
     BRANCH_QUANTITIES,
@@ -50,6 +52,7 @@ from rocketforge.engine.injector import (
     InjectorResult,
     LossMode,
 )
+from rocketforge.engine.power import PowerInputs
 from rocketforge.engine.propellant_trade import CandidateResult, TradeResult
 from rocketforge.engine.propulsion_system.feed_network import FEED_BRANCH_QUANTITIES
 from rocketforge.engine.propulsion_system.records import StudyResult, Upstream
@@ -61,6 +64,8 @@ from rocketforge.engine.requirement import (
     FeedArchitecture,
 )
 
+from .engine_power_service import GAS_ROWS, power_rows, power_warnings
+
 __all__ = [
     "ConceptBasis",
     "ConceptIssue",
@@ -68,8 +73,11 @@ __all__ = [
     "CYCLE_TOKENS",
     "database_context",
     "display_value",
+    "effective_inputs",
     "input_issues",
     "ledger_rows",
+    "power_applies",
+    "power_warnings",
     "record_concept",
     "resolve_basis",
     "stale_reasons",
@@ -238,6 +246,22 @@ def resolve_basis(trade: TradeResult | None,
                         candidate=candidate, sizing=sizing, geometry=geometry, injector=injector,
                         feed=feed if state is FeedState.CURRENT else None,
                         feed_state=state, feed_reason=reason), ()
+
+
+def power_applies(basis: ConceptBasis | None) -> bool:
+    """Whether this engine has the cycle LIQ-8 balances."""
+    return basis is not None and power_balance_applies(basis.requirement.feed,
+                                                       basis.requirement.cycle)
+
+
+def effective_inputs(basis: ConceptBasis | None, inputs: ConceptInputs) -> ConceptInputs:
+    """The inputs this engine uses: power inputs count only for a gas generator.
+
+    The page keeps what was typed, so changing the cycle back restores it.
+    """
+    if basis is None or power_applies(basis) or inputs.power.empty:
+        return inputs
+    return replace(inputs, power=PowerInputs())
 
 
 def input_issues(inputs: ConceptInputs) -> tuple[ConceptIssue, ...]:
@@ -488,13 +512,16 @@ def _feed_rows(basis: ConceptBasis, branch: Branch) -> list[ConceptRow]:
 
 
 def _cycle_rows(req: EngineRequirement) -> list[ConceptRow]:
+    """The cycle rows of an engine whose cycle has no model here (§4.4)."""
     rows = []
+    open_choice = req.feed is FeedArchitecture.AUTO or req.cycle in (None, CyclePreference.AUTO)
+    fills = "LIQ-8 or LIQ-10" if open_choice else "LIQ-10"
     for key, label, unit, branched in CYCLE_ROWS:
         state, reason = cycle_state(req.feed, req.cycle, key)
-        fills = "LIQ-8 or LIQ-10" if key != "dumped_exhaust_penalty" else "LIQ-8"
         for branch in (("oxidiser", "fuel") if branched else ("",)):
             rows.append(ConceptRow(key, label, "cycle", state, unit=unit, source=OWN_GATE,
-                                   branch=branch, reason=reason, note=f"filled by {fills}"))
+                                   branch=branch, reason=reason,
+                                   note="" if state is NA else f"filled by {fills}"))
     return rows
 
 
@@ -522,14 +549,20 @@ def _mass_rows(inputs: ConceptInputs) -> list[ConceptRow]:
 
 def record_concept(basis: ConceptBasis, inputs: ConceptInputs) -> ConceptRecord:
     """The concept at this design point. The page's Record action is the only caller."""
+    inputs = effective_inputs(basis, inputs)
     problems = input_issues(inputs)
     if problems:
         raise ValueError("; ".join(i.message for i in problems))
     chamber, operands = _chamber_rows(basis, inputs)
+    if power_applies(basis):
+        cycle, gas_source = power_rows(basis, inputs.power)
+    else:
+        cycle, gas_source = _cycle_rows(basis.requirement), {}
     rows = (_requirement_rows(basis) + chamber
             + _branch_rows(basis, Branch.OXIDISER) + _branch_rows(basis, Branch.FUEL)
-            + _cycle_rows(basis.requirement) + _cooling_rows() + _mass_rows(inputs))
+            + cycle + _cooling_rows() + _mass_rows(inputs))
     provenance = {f"LIQ-4 {k}": v for k, v in basis.sizing.provenance.items() if v}
+    provenance.update(gas_source)
     return ConceptRecord(upstream=basis.upstream(), feed_state=basis.feed_state,
                          feed_reason=basis.feed_reason, inputs=inputs, rows=tuple(rows),
                          operands=operands, provenance=provenance)
@@ -571,7 +604,7 @@ def stale_reasons(record: ConceptRecord, basis: ConceptBasis | None,
                 reasons.append(f"SYS-5 feed network is no longer used: {basis.feed_reason}")
             else:
                 reasons.append("SYS-5 feed network changed")
-    if inputs != record.inputs:
+    if effective_inputs(basis, inputs) != record.inputs:
         reasons.append("a stated input on this page changed")
     return reasons
 
@@ -600,14 +633,17 @@ _UNIT_DISPLAY: dict[str, tuple[str, float, str]] = {
     "K": ("K", 1.0, ",.1f"), "kg/s": ("kg/s", 1.0, ",.4f"), "m²": ("cm²", 1.0e4, ",.4f"),
     "m": ("mm", 1.0e3, ",.2f"), "m³": ("L", 1.0e3, ",.4f"), "m/s": ("m/s", 1.0, ",.2f"),
     "kg/m³": ("kg/m³", 1.0, ",.2f"), "kg/mol": ("g/mol", 1.0e3, ",.3f"),
-    "rad": ("°", 180.0 / math.pi, ".4g"), "kg": ("kg", 1.0, ",.6g"), "W": ("kW", 1.0e-3, ",.4g"),
+    "rad": ("°", 180.0 / math.pi, ".4g"), "kg": ("kg", 1.0, ",.6g"), "W": ("kW", 1.0e-3, ",.1f"),
     "W/m²": ("MW/m²", 1.0e-6, ",.4g"), "": ("", 1.0, ".6g"),
+    "J/(kg·K)": ("J/(kg·K)", 1.0, ",.1f"),
 }
 _KEY_DISPLAY: dict[str, tuple[str, float, str]] = {
     "flow_area": ("mm²", 1.0e6, ",.4f"), "pressure_drop_ratio": ("%", 100.0, ".2f"),
     "burn_time": ("s", 1.0, ",.6g"), "thrust_coefficient": ("", 1.0, ".5f"),
     "exit_mach": ("", 1.0, ".4f"), "characteristic_length": ("m", 1.0, ".4g"),
     "exit_diameter": ("mm", 1.0e3, ",.1f"), "exit_area": ("cm²", 1.0e4, ",.2f"),
+    "pump_head": ("m", 1.0, ",.1f"), "turbine_flow_share": ("%", 100.0, ".3f"),
+    "turbine_gas_condensed": ("%", 100.0, ".3g"), "turbine_gas_gamma": ("", 1.0, ".5f"),
 }
 _STATE_WORDS = {"computed": "Computed", "stated": "Stated", "unresolved": "Unresolved",
                 "not_applicable": "Not applicable"}
@@ -661,7 +697,8 @@ def ledger_rows(record: ConceptRecord) -> list[dict[str, Any]]:
             ox = next((r for r in pair if r.branch == "oxidiser"), None)
             fuel = next((r for r in pair if r.branch == "fuel"), None)
             branched = ox is not None
-            notes = sorted({r.note for r in pair if r.note})
+            note = " · ".join(sorted({r.note for r in pair if r.note}))
+            shown = note if row.key in GAS_ROWS and row.known else ""
             out.append({
                 "rowKey": f"{group}.{row.key}", "group": group, "groupTitle": title,
                 "firstInGroup": first, "groupBranched": group_branched,
@@ -675,8 +712,8 @@ def ledger_rows(record: ConceptRecord) -> list[dict[str, Any]]:
                 "fuelState": _STATE_WORDS[fuel.state.value] if fuel else "",
                 "known": all(r.known for r in pair),
                 "rowSource": row.source,
-                "rowReason": _reason(pair),
-                "rowNote": " · ".join(notes),
+                "rowReason": _reason(pair) or shown,
+                "rowNote": "" if shown else note,
             })
             first = False
     return out

@@ -80,7 +80,8 @@ def test_an_unstated_correction_is_carried_with_its_reason():
 
 @pytest.mark.parametrize("change, words", [
     (lambda p: dict(p, schema="rocketforge.vehicle-definition"), "Not an engine concept"),
-    (lambda p: dict(p, version=2), "version 2"),
+    (lambda p: dict(p, version=3), "version 3"),
+    (lambda p: dict(p, version=2), "content is version 1"),
     (lambda p: dict(p, rows=[dict(r, value=r["value"] * 1.01)
                              if r["key"] == "target_thrust" else r for r in p["rows"]]),
      "fingerprint"),
@@ -175,6 +176,21 @@ def test_no_vehicle_motor_means_no_propellant_place():
     with pytest.raises(ConceptMotorError) as caught:
         concept_motor(read_concept(payload()), ThrustBasis.IDEAL, None)
     assert caught.value.code == "CONCEPT_NO_PROPELLANT_PLACE"
+
+
+@pytest.mark.parametrize("state, value, counted", [
+    ("computed", 0.5, 0.5), ("not_applicable", None, 0.0), ("unresolved", None, 0.0)])
+def test_the_turbine_drive_flow_counts_in_the_propellant_when_known(state, value, counted):
+    """LIQ-8 §7: a gas-generator engine burns (mdot_c + mdot_g) t_b."""
+    p = copy.deepcopy(payload())
+    row(p, "cycle.turbine_flow").update(state=state, value=value,
+                                        reason="" if value else "made so for the test")
+    c = read_concept(resealed(p))
+    cm = concept_motor(c, ThrustBasis.IDEAL, VEHICLE_MOTOR)
+    mdot = row(p, "chamber.mass_flow")["value"]
+    assert cm.propellant_mass == pytest.approx((mdot + counted) * 40.0, rel=1e-15)
+    assert c.drive_flow == value and cm.thrust == 36000.0      # the thrust is the chamber's
+    assert c.drive_flow_reason == ("made so for the test" if state == "unresolved" else "")
 
 
 # -- M5: the pressure term in flight ----------------------------------------------

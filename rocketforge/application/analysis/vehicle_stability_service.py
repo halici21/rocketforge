@@ -171,7 +171,11 @@ def motor_rows(concept: ConceptCarried | None, cm: ConceptMotor | None) -> list[
         row("thrust_d", "Design thrust  F_d", _g(c.thrust / 1e3), "kN",
             "requirement.target_thrust, at the design ambient"),
         row("burn", "Burn time  t_b", _g(c.burn_time), "s", "requirement.burn_time"),
-        row("flow", "Propellant mass flow  ṁ", _g(c.mass_flow), "kg/s", "chamber.mass_flow (LIQ-4)"),
+        row("flow", "Chamber mass flow  ṁ", _g(c.mass_flow), "kg/s", "chamber.mass_flow (LIQ-4)"),
+        row("drive", "Turbine-drive flow  ṁ_g", _g(c.drive_flow), "kg/s",
+            "cycle.turbine_flow (LIQ-8); it counts in the propellant mass" if c.drive_flow
+            is not None else f"Not counted in the propellant mass: {c.drive_flow_reason}"
+            if c.drive_flow_reason else "This engine has no turbine drive"),
         row("exit", "Nozzle exit diameter  D_e", _g(c.exit_diameter * 1e3), "mm",
             "chamber.exit_diameter (LIQ-4)"),
         row("p_d", "Design ambient  p_d", _g(c.design_ambient / 1e3), "kPa",
@@ -188,13 +192,16 @@ def motor_rows(concept: ConceptCarried | None, cm: ConceptMotor | None) -> list[
             row("thrust", "Motor thrust at p_d  F", _g(cm.thrust / 1e3), "kN",
                 "Ideal: F = F_d" if cm.basis is ThrustBasis.IDEAL
                 else "Corrected: F = F_d · Isp_corr / Isp_ideal"),
-            row("prop", "Propellant mass  m_p", _g(cm.propellant_mass), "kg", "m_p = ṁ t_b"),
+            row("prop", "Propellant mass  m_p", _g(cm.propellant_mass), "kg",
+                "m_p = (ṁ + ṁ_g) t_b" if c.drive_flow is not None else "m_p = ṁ t_b"),
         ]
     return rows
 
 
 def concept_equations(cm: ConceptMotor) -> list[dict]:
     c = cm.carried
+    driven = c.drive_flow is not None
+    flow = f"({c.mass_flow:.6g} + {c.drive_flow:.6g})" if driven else f"{c.mass_flow:.6g}"
     if cm.basis is ThrustBasis.IDEAL:
         thrust = {"title": "Concept motor thrust (ideal basis)",
                   "equation": "<i>F</i> = <i>F</i><sub>d</sub>",
@@ -210,9 +217,12 @@ def concept_equations(cm: ConceptMotor) -> list[dict]:
                                  f"{c.isp_ideal:.6g} = {cm.thrust:.6g} N"}
     return [thrust,
             {"title": "Concept motor propellant",
-             "equation": "<i>m</i><sub>p</sub> = <i>ṁ</i> <i>t</i><sub>b</sub>",
-             "source": "AER-6d M4: constant flow over the burn",
-             "substituted": f"m_p = {c.mass_flow:.6g} × {c.burn_time:.6g} = "
+             "equation": "<i>m</i><sub>p</sub> = "
+                         + ("(<i>ṁ</i> + <i>ṁ</i><sub>g</sub>)" if driven else "<i>ṁ</i>")
+                         + " <i>t</i><sub>b</sub>",
+             "source": "AER-6d M4: constant flow over the burn"
+                       + ("; LIQ-8 §7: the turbine drive burns too" if driven else ""),
+             "substituted": f"m_p = {flow} × {c.burn_time:.6g} = "
                             f"{cm.propellant_mass:.6g} kg"},
             {"title": "Thrust at altitude (Flight Simulation)",
              "equation": "<i>F</i>(<i>h</i>) = <i>F</i> + (<i>p</i><sub>d</sub> − "
@@ -223,16 +233,23 @@ def concept_equations(cm: ConceptMotor) -> list[dict]:
 
 
 def concept_diagnostics(vehicle: Vehicle | None, cm: ConceptMotor | None) -> list[dict]:
-    """M5's geometry warning; the over-expansion warning is Flight Simulation's."""
+    """M5's geometry warning and a missing drive flow (LIQ-8 §7); the over-expansion
+    warning is Flight Simulation's."""
     if vehicle is None or cm is None:
         return []
+    out = []
     aft = _aft_diameter(vehicle)
     if cm.exit_diameter > aft:
-        return [{"code": "CONCEPT_NOZZLE_WIDER", "tone": "warning",
-                 "message": f"The concept's nozzle exit ({cm.exit_diameter * 1e3:.4g} mm) is wider "
-                            f"than the vehicle's aft end ({aft * 1e3:.4g} mm). Geometry only: "
-                            "no drag or base change is made."}]
-    return []
+        out.append({"code": "CONCEPT_NOZZLE_WIDER", "tone": "warning",
+                    "message": f"The concept's nozzle exit ({cm.exit_diameter * 1e3:.4g} mm) is "
+                               f"wider than the vehicle's aft end ({aft * 1e3:.4g} mm). Geometry "
+                               "only: no drag or base change is made."})
+    if cm.carried.drive_flow_reason:
+        out.append({"code": "CONCEPT_DRIVE_FLOW_MISSING", "tone": "warning",
+                    "message": "The concept does not give its turbine-drive flow "
+                               f"({cm.carried.drive_flow_reason}), so the propellant mass counts "
+                               "the chamber flow only (LIQ-8 §7)."})
+    return out
 
 
 def _g(value: float | None, digits: int = 4) -> str:

@@ -7,7 +7,7 @@ import "../components"
 
 /*
  * Engine Concept - the Liquid Engine chain recorded as one engine at its
- * design point (LIQ-7).
+ * design point (LIQ-7), with the gas-generator power balance (LIQ-8).
  *
  * Nothing is recorded until Record concept is pressed. Opening the page,
  * editing an input, expanding the database context and changes upstream only
@@ -16,8 +16,9 @@ import "../components"
  *
  *   - Each row is Computed, Stated, Unresolved or Not applicable, with its
  *     source gate. An Unresolved row says why and is never shown as zero.
- *   - Only the engine mass with its basis and the two correction factors are
- *     stated here; every other value is an upstream record's.
+ *   - Only the engine mass with its basis, the two correction factors and, for
+ *     a gas-generator engine, the power-balance inputs are stated here; every
+ *     other value is an upstream record's or the balance's.
  *   - The database context lists recorded engines with the same pair and
  *     cycle. It is context, not a check: it gives the concept no value.
  */
@@ -66,7 +67,8 @@ Item {
                     spacing: Metrics.spacing.s
                     RFStatusChip {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Record only · no new physics"
+                        text: EngineConcept.powerApplies ? "Record · gas-generator balance"
+                                                         : "Record only · no new physics"
                         showDot: false
                     }
                     RFStatusChip {
@@ -112,9 +114,8 @@ Item {
                         spacing: Metrics.spacing.s
 
                         Note {
-                            text: "Every value comes from an upstream record. Only the engine "
-                                  + "mass with its basis and the two correction factors are "
-                                  + "stated here; none has a default."
+                            text: "Every value comes from an upstream record or from what is "
+                                  + "stated here. No input has a default."
                         }
                         RowLayout {
                             Layout.fillWidth: true
@@ -157,24 +158,40 @@ Item {
                                 onEdited: EngineConcept.setEtaCf(text)
                             }
                         }
-                        RowLayout {
+
+                        // ---- LIQ-8: a gas-generator engine's power balance ----
+                        RFSectionLabel {
+                            objectName: "conceptPowerSection"
+                            visible: EngineConcept.powerApplies
+                            text: "Power balance · gas generator"
+                        }
+                        GridLayout {
                             Layout.fillWidth: true
-                            spacing: Metrics.spacing.s
-                            RFButton {
-                                objectName: "conceptCopy"
-                                text: "Copy record"
-                                variant: "quiet"
-                                enabled: EngineConcept.hasResult
-                                onClicked: EngineConcept.copyRecord()
+                            visible: EngineConcept.powerApplies
+                            columns: 2
+                            columnSpacing: Metrics.spacing.m
+                            rowSpacing: Metrics.spacing.s
+                            Repeater {
+                                model: EngineConcept.powerModel
+                                delegate: RFNumberField {
+                                    required property string fieldKey
+                                    required property string fieldLabel
+                                    required property string fieldUnit
+                                    required property real fieldStep
+                                    required property string fieldText
+                                    objectName: "conceptPower_" + fieldKey
+                                    Layout.fillWidth: true
+                                    label: fieldLabel
+                                    unit: fieldUnit
+                                    step: fieldStep
+                                    text: fieldText
+                                    onEdited: EngineConcept.setPower(fieldKey, text)
+                                }
                             }
-                            Item { Layout.fillWidth: true }
-                            RFButton {
-                                objectName: "conceptRecord"
-                                text: "Record concept"
-                                variant: "primary"
-                                enabled: EngineConcept.canRecord
-                                onClicked: EngineConcept.recordConcept()
-                            }
+                        }
+                        Note {
+                            visible: EngineConcept.powerApplies
+                            text: EngineConcept.powerNote
                         }
 
                         Repeater {
@@ -191,7 +208,15 @@ Item {
                                 onOpenRequested: (target) => page.workspaceRequested(target)
                             }
                         }
-                        Note { objectName: "conceptMessage"; text: EngineConcept.message }
+                        Repeater {
+                            model: EngineConcept.powerWarnings
+                            delegate: Note {
+                                required property var modelData
+                                objectName: "conceptPowerWarning"
+                                color: Theme.warning
+                                text: "• " + modelData.message
+                            }
+                        }
 
                         RFSectionLabel {
                             visible: EngineConcept.staleReasons.length > 0
@@ -232,6 +257,35 @@ Item {
                                 Cell { text: identity; color: Theme.textMuted }
                             }
                         }
+                    }
+                }
+
+                // The action stays in view however long the inputs are.
+                Note {
+                    objectName: "conceptBlocked"
+                    visible: issueList.count > 0
+                    color: Theme.warning
+                    text: issueList.count + (issueList.count === 1 ? " issue stops" : " issues stop")
+                          + " the record; listed under the inputs."
+                }
+                Note { objectName: "conceptMessage"; text: EngineConcept.message }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Metrics.spacing.s
+                    RFButton {
+                        objectName: "conceptCopy"
+                        text: "Copy record"
+                        variant: "quiet"
+                        enabled: EngineConcept.hasResult
+                        onClicked: EngineConcept.copyRecord()
+                    }
+                    Item { Layout.fillWidth: true }
+                    RFButton {
+                        objectName: "conceptRecord"
+                        text: "Record concept"
+                        variant: "primary"
+                        enabled: EngineConcept.canRecord
+                        onClicked: EngineConcept.recordConcept()
                     }
                 }
             }
