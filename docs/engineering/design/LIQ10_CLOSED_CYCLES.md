@@ -1,6 +1,6 @@
 # LIQ-10 — Expander and staged-combustion balance
 
-**Status: IMPLEMENTED (2026-12-15) on branch `design/liq10-expander-staged`, not merged.**
+**Status: IMPLEMENTED (2026-12-15), merged into `master` (2026-12-16).**
 The owner delegated the decisions on 2026-12-13 ("kararları sen alıp iteratif
 ilerle"). Each decision taken is in §9 and can be reopened.
 
