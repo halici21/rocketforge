@@ -71,7 +71,7 @@ Item {
                 required property int index
 
                 readonly property bool current: index === root.currentIndex
-                readonly property bool closable: modelData.kind !== "layout"
+                readonly property bool closable: modelData.nodeId !== ""
                 readonly property string tabTitle: {
                     EngineModel.graphRevision
                     return modelData.nodeId ? EngineModel.nodeName(modelData.nodeId)

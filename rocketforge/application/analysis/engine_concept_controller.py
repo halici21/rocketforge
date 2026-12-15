@@ -42,7 +42,8 @@ CONTEXT_ROLES = ("configurationId", "label", "valuesText")
 SCHEMATIC_ROLES = {
     "boxes": ("boxKey", "boxTitle", "boxKind", "boxBoundary", "bx", "by", "bw", "bh"),
     "values": ("boxKey", "rowId", "shortLabel", "valueText", "valueUnit", "valueMark",
-               "valueState", "valueKnown", "detail", "bx", "by", "bw", "bh"),
+               "valueState", "valueKnown", "fullLabel", "valueSource", "valueWhy", "detail",
+               "bx", "by", "bw", "bh"),
     "lines": ("lineKey", "lineKind", "linePath", "headPath"),
     "kinds": ("kindKey", "kindWord"),
     "notes": ("noteText",),
@@ -498,6 +499,11 @@ class EngineConceptController(QObject):
     @Property(QObject, constant=True)
     def schematicBoxes(self):
         return self._schematic_models["boxes"]
+
+    @Slot(str, result=bool)
+    def hasSchematicBox(self, key: str) -> bool:
+        """Whether the recorded concept has this component (the Engine Design selection)."""
+        return any(box["boxKey"] == key for box in self._drawing.get("boxes", []))
 
     @Property(QObject, constant=True)
     def schematicValues(self):

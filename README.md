@@ -74,8 +74,9 @@ expansion only, not a solved contour.*
   a drawing of its topology. It is read-only: no record drives a design or a
   solver, and a value whose source or rights are unsettled is withheld, not
   filled in.
-- **Engine Design.** A topology editor for engine component networks with
-  typed ports and structural checks. No physics is wired into it yet (see
+- **Engine Design.** The recorded engine concept as a cycle schematic with its
+  ledger rows, read-only, and a separate topology sketch with typed ports and
+  structural checks that holds no values (see
   [Known limitations](#known-limitations)).
 
 | | |
@@ -143,9 +144,9 @@ because the jump between them is the result.*
 
 ### Known limitations
 
-- **Engine Design mode is presentation-only.** Its topology editing is real,
-  but none of its 16 component types is solved. Nothing is propagated along a
-  connection, and every quantitative readout is an em-dash placeholder.
+- **Engine Design solves nothing.** It displays the concept recorded on the
+  Engine Concept page. Its sketch has no values, and nothing is propagated along
+  a sketch connection.
 - **Performance is the ideal-rocket model**, with no efficiency factors and no
   nozzle contour design.
 - **SI only.** The unit system is fixed to SI. The one exception is pressure

@@ -59,15 +59,11 @@ Item {
             spacing: Metrics.spacing.xs
 
             Repeater {
-                model: [
-                    { label: "Problems", available: true },
-                    { label: "Results", available: false },
-                    { label: "Messages", available: true }
-                ]
+                model: ["Sketch problems", "Messages"]
 
                 delegate: Item {
                     id: tab
-                    required property var modelData
+                    required property string modelData
                     required property int index
 
                     readonly property bool current: root.expanded && root.currentTab === index
@@ -80,7 +76,7 @@ Item {
                         anchors.fill: parent
                         radius: Metrics.radius.m
                         color: tab.current ? Theme.surface
-                             : tabHover.hovered && tab.modelData.available ? Theme.surfaceHover
+                             : tabHover.hovered ? Theme.surfaceHover
                              : "transparent"
                         Behavior on color { ColorAnimation { duration: Motion.fast } }
                     }
@@ -92,9 +88,8 @@ Item {
                         Text {
                             id: tabLabel
                             anchors.verticalCenter: parent.verticalCenter
-                            text: tab.modelData.label
-                            color: !tab.modelData.available ? Theme.textDisabled
-                                 : tab.current ? Theme.text : Theme.textMuted
+                            text: tab.modelData
+                            color: tab.current ? Theme.text : Theme.textMuted
                             font.family: Typography.sans
                             font.pixelSize: Typography.bodySmall
                             font.weight: tab.current ? Typography.medium : Typography.regular
@@ -125,24 +120,16 @@ Item {
 
                     HoverHandler {
                         id: tabHover
-                        cursorShape: tab.modelData.available ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        cursorShape: Qt.PointingHandCursor
                     }
 
                     TapHandler {
-                        enabled: tab.modelData.available
                         onTapped: {
                             if (root.expanded && root.currentTab === tab.index)
                                 root.expanded = false
                             else
                                 root.open(tab.index)
                         }
-                    }
-
-                    RFTooltip {
-                        text: "Available after solver implementation"
-                        visible: !tab.modelData.available && tabHover.hovered
-                        x: 0
-                        y: -height - 6
                     }
                 }
             }
@@ -192,30 +179,8 @@ Item {
             onFocusRequested: function (nodeId) { root.focusRequested(nodeId) }
         }
 
-        // Results: deliberately empty until a solver exists.
         Column {
-            anchors.centerIn: parent
             visible: root.currentTab === 1
-            spacing: 2
-
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "No results"
-                color: Theme.textSecondary
-                font.family: Typography.sans
-                font.pixelSize: Typography.bodySmall
-            }
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "Available after solver implementation."
-                color: Theme.textMuted
-                font.family: Typography.sans
-                font.pixelSize: Typography.meta
-            }
-        }
-
-        Column {
-            visible: root.currentTab === 2
             x: Metrics.spacing.l
             y: Metrics.spacing.m
             width: parent.width - Metrics.spacing.l * 2
@@ -223,10 +188,9 @@ Item {
 
             Repeater {
                 model: [
-                    "Engine workspace running in UI preview mode.",
-                    "Component library loaded from the registry: "
-                        + ComponentRegistry.types.length + " component types.",
-                    "No solver is present in this build; all component values are placeholders."
+                    "The Engine Concept tab shows the recorded concept. It records and solves nothing.",
+                    "The Sketch tab holds names and lines only, from a library of "
+                        + ComponentRegistry.types.length + " component types. A sketch has no values."
                 ]
 
                 delegate: Row {

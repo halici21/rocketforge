@@ -7,19 +7,77 @@ import "../model"
 import "../visuals"
 
 /*
- * Creating an engine: a name and an architecture, nothing more. Propulsion
- * requirements and sizing belong to a later phase, so the dialog stays small
- * and honest about what it does - it starts an empty canvas with a cycle in
- * mind, it does not lay one out.
+ * Starting a sketch: a name and a cycle, nothing more. It starts an empty canvas
+ * with a cycle in mind; it does not lay one out, and no engine follows from it.
+ * Engines are sized in the Liquid Engine group and recorded on Engine Concept.
  */
 Popup {
     id: root
 
     signal created(string name, string architecture)
 
-    property int selectedIndex: 1     // gas generator reads as the default case
+    property int selectedIndex: 5     // Custom: no cycle is chosen for the user
 
-    readonly property var template_: MockEngineData.cycleTemplates[selectedIndex]
+    readonly property var template_: cycleTemplates[selectedIndex]
+
+    // Interface text: a thumbnail and one sentence per cycle.
+    readonly property var cycleTemplates: [
+        {
+            id: "pressure-fed", name: "Pressure-Fed",
+            description: "Tank pressure feeds the injector directly. No turbomachinery.",
+            boxes: [ { label: "F tank", col: 0, row: 0 }, { label: "O tank", col: 0, row: 1 },
+                     { label: "Inj", col: 1, row: 0.5 }, { label: "Cc", col: 2, row: 0.5 },
+                     { label: "Noz", col: 3, row: 0.5 } ],
+            links: [ [0, 2], [1, 2], [2, 3], [3, 4] ]
+        },
+        {
+            id: "gas-generator", name: "Gas Generator",
+            description: "A small gas generator drives the turbopump and exhausts overboard.",
+            boxes: [ { label: "F tank", col: 0, row: 0 }, { label: "O tank", col: 0, row: 1.6 },
+                     { label: "Pump", col: 1, row: 0 }, { label: "Pump", col: 1, row: 1.6 },
+                     { label: "GG", col: 1.9, row: 2.5 }, { label: "Turb", col: 2.8, row: 2.5 },
+                     { label: "Inj", col: 2, row: 0.8 }, { label: "Cc", col: 2.9, row: 0.8 },
+                     { label: "Noz", col: 3.8, row: 0.8 } ],
+            links: [ [0, 2], [1, 3], [2, 6], [3, 6], [6, 7], [7, 8], [2, 4], [3, 4], [4, 5] ]
+        },
+        {
+            id: "expander", name: "Expander",
+            description: "Fuel heated in the cooling jacket drives the turbine before injection.",
+            boxes: [ { label: "F tank", col: 0, row: 0 }, { label: "O tank", col: 0, row: 1.6 },
+                     { label: "Pump", col: 1, row: 0 }, { label: "Pump", col: 1, row: 1.6 },
+                     { label: "Jkt", col: 1.9, row: 0 }, { label: "Turb", col: 2.8, row: 0 },
+                     { label: "Inj", col: 2.4, row: 1.6 }, { label: "Cc", col: 3.3, row: 1.6 },
+                     { label: "Noz", col: 4.2, row: 1.6 } ],
+            links: [ [0, 2], [1, 3], [2, 4], [4, 5], [5, 6], [3, 6], [6, 7], [7, 8] ]
+        },
+        {
+            id: "staged", name: "Staged Combustion",
+            description: "A fuel-rich preburner drives the turbine; its exhaust is burned in the chamber.",
+            boxes: [ { label: "F tank", col: 0, row: 0 }, { label: "O tank", col: 0, row: 1.6 },
+                     { label: "Pump", col: 1, row: 0 }, { label: "Pump", col: 1, row: 1.6 },
+                     { label: "PB", col: 1.9, row: 0.4 }, { label: "Turb", col: 2.7, row: 0.4 },
+                     { label: "Inj", col: 3.4, row: 1.1 }, { label: "Cc", col: 4.2, row: 1.1 },
+                     { label: "Noz", col: 5, row: 1.1 } ],
+            links: [ [0, 2], [1, 3], [2, 4], [3, 4], [4, 5], [5, 6], [3, 6], [6, 7], [7, 8] ]
+        },
+        {
+            id: "full-flow", name: "Full-Flow Staged",
+            description: "Two preburners drive separate turbopumps; both streams enter the chamber.",
+            boxes: [ { label: "F tank", col: 0, row: 0 }, { label: "O tank", col: 0, row: 2 },
+                     { label: "Pump", col: 1, row: 0 }, { label: "Pump", col: 1, row: 2 },
+                     { label: "PB f", col: 1.9, row: 0 }, { label: "PB o", col: 1.9, row: 2 },
+                     { label: "Trb", col: 2.7, row: 0 }, { label: "Trb", col: 2.7, row: 2 },
+                     { label: "Inj", col: 3.5, row: 1 }, { label: "Cc", col: 4.3, row: 1 },
+                     { label: "Noz", col: 5.1, row: 1 } ],
+            links: [ [0, 2], [1, 3], [2, 4], [3, 5], [4, 6], [5, 7], [6, 8], [7, 8], [8, 9], [9, 10] ]
+        },
+        {
+            id: "custom", name: "Custom",
+            description: "Start from an empty canvas and place components yourself.",
+            boxes: [],
+            links: []
+        }
+    ]
 
     width: 680
     height: 460
@@ -62,14 +120,14 @@ Popup {
             spacing: 2
 
             Text {
-                text: "New engine"
+                text: "New sketch"
                 color: Theme.text
                 font.family: Typography.sans
                 font.pixelSize: Typography.pageTitle - 3
                 font.weight: Typography.semibold
             }
             Text {
-                text: "Name the engine and choose the cycle it will be built around."
+                text: "Name the sketch and choose the cycle it is about."
                 color: Theme.textMuted
                 font.family: Typography.sans
                 font.pixelSize: Typography.bodySmall
@@ -80,7 +138,7 @@ Popup {
             id: nameField
             Layout.preferredWidth: 280
             label: "Name"
-            text: "Engine-02"
+            text: "Sketch"
         }
 
         RFSectionLabel { text: "Architecture" }
@@ -104,7 +162,7 @@ Popup {
                     anchors.margins: Metrics.spacing.xs
 
                     Repeater {
-                        model: MockEngineData.cycleTemplates
+                        model: root.cycleTemplates
 
                         delegate: RFNavItem {
                             required property var modelData
@@ -128,7 +186,7 @@ Popup {
                 border.width: Metrics.hairline
                 border.color: Theme.border
 
-                CycleSchematic {
+                CycleThumbnail {
                     anchors.fill: parent
                     anchors.margins: Metrics.spacing.l
                     anchors.bottomMargin: description.height + Metrics.spacing.l
@@ -159,7 +217,7 @@ Popup {
 
             Text {
                 Layout.fillWidth: true
-                text: "The cycle is recorded on the engine. Components are not placed for you."
+                text: "The cycle is a name on the sketch. Components are not placed for you."
                 color: Theme.textMuted
                 font.family: Typography.sans
                 font.pixelSize: Typography.meta
@@ -173,7 +231,7 @@ Popup {
             }
 
             RFButton {
-                text: "Create engine"
+                text: "Create sketch"
                 variant: "primary"
                 compact: true
                 onClicked: {

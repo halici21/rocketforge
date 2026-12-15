@@ -24,6 +24,11 @@ import "../../components"
 ColumnLayout {
     id: root
 
+    // Engine Design lets a component be selected; the Engine Concept page does not.
+    property bool selectable: false
+    property string selectedKey: ""
+    signal componentSelected(string key)
+
     spacing: Metrics.spacing.s
 
     component Caption: Text {
@@ -60,11 +65,26 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        contentWidth: Math.max(width, drawing.width * drawing.zoom)
-        contentHeight: content.implicitHeight
+        // Where a bar stands over the drawing, the content ends past the bar.
+        readonly property bool wide: drawing.width * drawing.zoom > width + 1
+        contentWidth: wide ? drawing.width * drawing.zoom + 12 : width
+        contentHeight: content.implicitHeight + (wide ? 12 : 0)
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: RFScrollBar {}
-        ScrollBar.horizontal: RFScrollBar {}
+        // A bar that stays on says that the drawing goes on past the edge.
+        ScrollBar.vertical: RFScrollBar {
+            policy: viewport.contentHeight > viewport.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+        }
+        ScrollBar.horizontal: RFScrollBar {
+            objectName: "schematicScrollX"
+            implicitHeight: 10         // the shared bar sets only a width
+            policy: viewport.wide ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+        }
+
+        function reveal(item) {
+            var r = item.mapToItem(contentItem, -12, -12, item.width + 24, item.height + 24)
+            contentX = Math.max(0, Math.min(r.x, Math.max(contentX, r.x + r.width - width)))
+            contentY = Math.max(0, Math.min(r.y, Math.max(contentY, r.y + r.height - height)))
+        }
 
         ColumnLayout {
             id: content
@@ -144,11 +164,30 @@ ColumnLayout {
                             required property real by
                             required property real bw
                             required property real bh
+                            readonly property bool selected: root.selectable && root.selectedKey === boxKey
                             objectName: "schematicBox_" + boxKey
                             x: bx
                             y: by
                             width: bw
                             height: bh
+
+                            onSelectedChanged: if (selected) viewport.reveal(box)
+                            onActiveFocusChanged: if (activeFocus) viewport.reveal(box)
+                            function pick() { root.componentSelected(selected ? "" : boxKey) }
+
+                            activeFocusOnTab: root.selectable
+                            Accessible.ignored: !root.selectable
+                            Accessible.role: Accessible.Button
+                            Accessible.name: boxTitle + (selected ? ", selected" : "")
+                            Accessible.onPressAction: pick()
+                            Keys.onReturnPressed: pick()
+                            Keys.onSpacePressed: pick()
+                            Keys.onEscapePressed: root.componentSelected("")
+                            TapHandler { enabled: root.selectable; onTapped: box.pick() }
+                            HoverHandler {
+                                enabled: root.selectable
+                                cursorShape: Qt.PointingHandCursor
+                            }
 
                             Rectangle {
                                 anchors.fill: parent
@@ -163,6 +202,25 @@ ColumnLayout {
                                 visible: box.boxBoundary
                                 radius: Metrics.radius.s
                                 strokeColor: Theme.textMuted
+                            }
+                            // Selected: a solid ring. Keyboard focus: a thin one outside it.
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: -2
+                                visible: box.selected
+                                radius: Metrics.radius.s + 2
+                                color: "transparent"
+                                border.width: 2
+                                border.color: Theme.accent
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: -5
+                                visible: box.activeFocus
+                                radius: Metrics.radius.s + 5
+                                color: "transparent"
+                                border.width: 1
+                                border.color: Theme.accent
                             }
                             Text {
                                 x: 8

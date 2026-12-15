@@ -7,9 +7,7 @@ import "../model"
  * The inspector for one component seen from the engine layout: what it is, what
  * it is called, what it is joined to, and the way into its detailed workspace.
  *
- * It is metadata and navigation, not a design page - the numbers that will
- * eventually need a solver stay in the component workspace where there is room
- * for them.
+ * It is metadata and navigation: a sketch component has no values.
  *
  * `showNavigation` is the whole reason this file and ComponentContextInspector
  * are separate states rather than one panel with a hidden button: the workspace
@@ -76,10 +74,6 @@ Column {
             label: "Component type"
             value: root.definition ? root.definition.displayName : ""
         }
-        InspectorRow {
-            label: "Model"
-            value: root.node && root.node.meta ? root.node.meta.subtitle : ""
-        }
 
         Item { width: 1; height: Metrics.spacing.xs }
 
@@ -102,13 +96,11 @@ Column {
     // ---- design ----------------------------------------------------------
 
     InspectorNavigationSection {
-        title: "Design"
+        title: "Component tab"
         visible: root.showNavigation
         label: "Open " + (root.definition ? root.definition.displayName.toLowerCase() : "")
-               + " workspace"
-        description: root.definition && root.definition.workspace === "placeholder"
-                     ? "This component's workspace is a reserved frame in this build."
-                     : "Opens as a workspace tab alongside the engine layout."
+               + " tab"
+        description: "Its connections on a tab beside the sketch."
         onActivated: {
             if (root.inspector)
                 root.inspector.componentWorkspaceRequested(root.nodeId)
@@ -121,33 +113,5 @@ Column {
         nodeId: root.nodeId
     }
 
-    // ---- placeholder values ---------------------------------------------
-
-    InspectorSection {
-        title: "Configuration"
-        visible: root.node && root.node.meta && root.node.meta.readout.length > 0
-
-        Repeater {
-            model: root.node && root.node.meta ? root.node.meta.readout : []
-
-            delegate: InspectorRow {
-                required property var modelData
-                label: modelData.label
-                value: modelData.value + (modelData.unit ? " " + modelData.unit : "")
-                numeric: true
-            }
-        }
-
-        Text {
-            width: parent.width
-            text: "Placeholder values. Component configuration and solving arrive with the "
-                  + "engineering modules."
-            wrapMode: Text.WordWrap
-            lineHeight: Typography.proseLineHeight
-            lineHeightMode: Text.ProportionalHeight
-            color: Theme.textMuted
-            font.family: Typography.sans
-            font.pixelSize: Typography.meta
-        }
-    }
+    SketchNote {}
 }

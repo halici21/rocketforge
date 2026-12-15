@@ -4,9 +4,8 @@ import "../../components"
 import "../model"
 
 /*
- * The inspector for one connection. A connection is a first-class object here
- * because it is where the solver will eventually put mass flow, pressure and
- * temperature; today it carries only its endpoints and its type.
+ * The inspector for one connection of the sketch: its endpoints and its type.
+ * Nothing is transported along it.
  */
 Column {
     id: root
@@ -104,28 +103,6 @@ Column {
         InspectorRow {
             label: "Port"
             value: root.targetPort ? root.targetPort.label : ""
-        }
-    }
-
-    // ---- state -----------------------------------------------------------
-
-    InspectorSection {
-        title: "State"
-
-        InspectorRow { label: "Mass flow"; value: "—"; numeric: true }
-        InspectorRow { label: "Pressure"; value: "—"; numeric: true }
-        InspectorRow { label: "Temperature"; value: "—"; numeric: true }
-
-        Text {
-            width: parent.width
-            text: "A connection will carry state once a solver exists. Nothing is transported "
-                  + "along it in this build."
-            wrapMode: Text.WordWrap
-            lineHeight: Typography.proseLineHeight
-            lineHeightMode: Text.ProportionalHeight
-            color: Theme.textMuted
-            font.family: Typography.sans
-            font.pixelSize: Typography.meta
         }
     }
 

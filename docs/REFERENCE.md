@@ -52,14 +52,15 @@ rocket/
     ├── components/             the RF* control library (47 components)
     ├── shell/                  TopBar, SideNav, WorkspaceHost, StatusBar, SettingsPanel
     ├── pages/                  analysis modules
-    ├── data/                   Navigation (information architecture) and MockData
+    ├── data/                   Navigation (information architecture) and MockData (equation text)
     │   └── qmldir
     └── engine/                 the Engine Design mode
         ├── EngineWorkspace.qml     mode shell: sidebar | documents | inspector | panel
         ├── CollapsiblePanel.qml    a SplitView child that folds away and returns
         ├── PanelRail.qml           the strip a folded panel leaves behind
         ├── EngineSidebar.qml       Project / Components switch
-        ├── EngineProjectPanel.qml  project tree, grouped by subsystem
+        ├── ConceptPanel.qml        the recorded concept's components
+        ├── EngineProjectPanel.qml  sketch tree, grouped by subsystem
         ├── ComponentPalette.qml    catalogue, search, port-type legend
         ├── ComponentPaletteItem.qml  one palette row and the drag it starts
         ├── EngineCanvas.qml        pan, zoom, grid, marquee, drops, pending connection
@@ -67,17 +68,16 @@ rocket/
         ├── EnginePort.qml          one typed port
         ├── EngineConnection.qml    one routed line
         ├── Routing.js              orthogonal routing and rounded-path geometry
-        ├── EngineToolbar.qml       pointer tool, canvas view, view controls
+        ├── EngineToolbar.qml       pointer tool, view controls
         ├── EngineInspector.qml     context panel router
         ├── WorkspaceTabs.qml       open-document bar
-        ├── BottomPanel.qml         Problems / Results / Messages
+        ├── BottomPanel.qml         Sketch problems / Messages
         ├── ProblemsPanel.qml       structural checks, click to locate
         ├── CommandPalette.qml      Ctrl+K
         ├── model/
         │   ├── qmldir
         │   ├── ComponentRegistry.qml   component catalogue and node/port geometry
-        │   ├── EngineModel.qml         the editor-level graph
-        │   └── MockEngineData.qml      every fixed value the mode displays
+        │   └── EngineModel.qml         the sketch: names, places and lines
         ├── inspector/              reusable sections and the inspector states:
         │                           InspectorHeader, InspectorStatusSection,
         │                           InspectorConnectionsSection,
@@ -85,11 +85,10 @@ rocket/
         │                           InspectorNavigationSection, InspectorSection,
         │                           InspectorRow, NodeInspector,
         │                           ComponentContextInspector, ConnectionInspector,
-        │                           EngineOverviewInspector
-        ├── visuals/                ComponentGlyph, PortShape, InjectorSchematic,
-        │                           NozzleSchematic, CycleSchematic
-        ├── workspaces/             ComponentWorkspaceFrame, ConfigField,
-        │                           EngineLayoutDocument, Injector/Nozzle/Placeholder
+        │                           EngineOverviewInspector, ConceptInspector, SketchNote
+        ├── visuals/                ComponentGlyph, PortShape, CycleThumbnail
+        ├── workspaces/             ConceptDocument, EngineLayoutDocument,
+        │                           SketchComponentDocument
         └── dialogs/                NewEngineDialog
 ```
 
@@ -108,11 +107,10 @@ Analysis pages call into `rocketforge/application/analysis/` controllers,
 which are thin Qt adapters over the real, frozen physics in
 `rocketforge/physics/` and `rocketforge/engineering/` — see
 [Verification and freeze status](#verification-and-freeze-status).
-`ui/data/MockData.qml` holds only hand-authored text and shapes: the Equation
-Library's relations and the outline the Engine Design nozzle schematic draws. Everything the engine mode displays still comes from
-`ui/engine/model/MockEngineData.qml`; replacing that mock layer with a real
-backend is the next major phase, gated on wiring real component solvers into
-Engine Design's own workspaces.
+`ui/data/MockData.qml` holds only the Equation Library's relations as text.
+Engine Design has no fixed value: its first tab shows the recorded engine concept,
+read from the `EngineConcept` controller, and its sketch has no values
+([design](engineering/design/LIQ12_CYCLE_SCHEMATIC.md)).
 
 ---
 
@@ -138,9 +136,8 @@ counters exist: bindings that depend on positions read `geometryRevision`,
 bindings that depend on graph shape read `graphRevision`.
 
 **Component model.** `ComponentRegistry` is the extension point. A component
-type is one entry - display name, category, glyph, placeholder rows and port
-topology - and the palette, the canvas, the node renderer, the inspector and
-the workspace router all read from it. Adding a heat exchanger is a registry
+type is one entry - display name, category, glyph and port topology - and the
+palette, the canvas, the node renderer and the inspector all read from it. Adding a heat exchanger is a registry
 entry plus a glyph; there is no per-type node file to write. Node size and port
 offsets are registry functions too, so the node item and the connection router
 derive port positions from one source and cannot disagree.
@@ -156,20 +153,18 @@ on the left, out on the right, mechanical drive on top, thermal below.
 they were drawn, and are routed orthogonally with rounded corners by
 `Routing.js`. Each leg carries its own hit rectangle, so a line is as
 selectable as a node without any invisible padding on screen. A connection is a
-first-class object with its own inspector - it is where mass flow, pressure and
-temperature will live once a solver exists.
+first-class object with its own inspector. It carries no value.
 
-**Inspector model.** One panel, four states (engine overview, component,
-connection, multiple selection), assembled from `InspectorSection` and
+**Inspector model.** One panel. Beside the recorded concept it shows the record
+or the picked component's rows. Beside the sketch it has four states (overview,
+component, connection, multiple selection), assembled from `InspectorSection` and
 `InspectorRow`. Every selection source - canvas, project tree, problems list,
 connection - writes to the same selection in `EngineModel`, so the panel never
 has to know where a selection came from.
 
-**Workspace navigation.** The mode holds a list of open documents. The engine
-layout is document zero and cannot be closed; double-clicking a component opens
-its workspace as another document, routed by the registry's `workspace` field
-to the injector workspace, the nozzle workspace or the reserved-frame
-placeholder. Documents stay instantiated once opened, which preserves canvas
+**Workspace navigation.** The mode holds a list of open documents. The recorded
+engine concept is document zero and the sketch is document one; neither can be
+closed. Double-clicking a sketch component opens its own tab. Documents stay instantiated once opened, which preserves canvas
 pan, zoom and per-workspace state across tab switches. Tabs answer *what is
 open*; the breadcrumb in the application bar answers *where am I*.
 
@@ -180,20 +175,20 @@ The panel on the right is chosen from two inputs, not one: what is selected,
 
 | Where the user is | Selection | Inspector shows |
 | ----------------- | --------- | --------------- |
-| Engine Layout | nothing | the engine: architecture, contents, performance placeholders |
-| Engine Layout | one component | its metadata, its connections, and the way into its workspace |
-| Engine Layout | one connection | the connection and its endpoints |
-| Engine Layout | several | the selection, with actions on all of it |
-| Component workspace | its own component | status, the engine around it, the project, and the way back to the layout |
-| Component workspace | a different component | that component, with its workspace offered |
+| Engine Concept | nothing | the record: its cycle, its status and why it is stale |
+| Engine Concept | one component | its ledger rows, each with state, source and reason |
+| Sketch | nothing | the sketch: cycle name and contents |
+| Sketch | one component | its metadata, its connections, and the way into its tab |
+| Sketch | one connection | the connection and its endpoints |
+| Sketch | several | the selection, with actions on all of it |
+| Component tab | its own component | status, its connections, the sketch, and the way back to it |
+| Component tab | a different component | that component, with its tab offered |
 
-The fifth row is the reason the second input exists. Selection alone cannot
-tell "the injector is selected on the canvas" from "the injector workspace is
-open", because the injector is selected in both - and in the second case an
-*Open injector workspace* button opens the page it is drawn on. The sixth row
-is why the rule is about context rather than a blanket suppression: reaching
-over to the project tree and picking the fuel pump while the injector workspace
-is open makes offering the *pump* workspace navigation, not repetition.
+The last two rows are why the rule is about context. Selection alone cannot
+tell "the injector is selected on the canvas" from "the injector tab is open",
+and in the second case an *Open injector tab* button opens the page it is drawn
+on. Picking the fuel pump in the project tree while the injector tab is open
+makes offering the *pump* tab navigation, not repetition.
 
 Sections are shared between the states (`InspectorHeader`,
 `InspectorStatusSection`, `InspectorConnectionsSection`,
@@ -350,30 +345,30 @@ for behaviour, and every painted part is replaced.
 | --------- | ---- |
 | `EngineWorkspace` | The mode shell: sidebar, documents, inspector, bottom panel |
 | `EngineSidebar` | Project / Components switch |
-| `EngineProjectPanel` | Project hierarchy; the component group is the live graph |
+| `ConceptPanel` | The components of the recorded concept |
+| `EngineProjectPanel` | Sketch hierarchy; the component group is the live graph |
 | `ComponentPalette` | Catalogue generated from the registry, with search and a port legend |
 | `ComponentPaletteItem` | One palette row and the drag it starts |
 | `EngineCanvas` | View, grid, marquee, drops, pending connection, context menus |
 | `EngineNode` | One component - registry-driven, so there is no per-type node file |
 | `EnginePort` | One typed port: shape by type, tint by subtype, mark when required |
 | `EngineConnection` | One orthogonally routed line with per-leg hit areas |
-| `EngineToolbar` | Pointer tool, canvas view selector, grid/snap/detail, zoom |
-| `EngineInspector` | Context panel router over four states |
+| `EngineToolbar` | Pointer tool, grid/snap/detail, zoom |
+| `EngineInspector` | Context panel router: the concept, or a state of the sketch |
+| `ConceptInspector` | The record, or the picked component's rows with state, source and reason |
 | `InspectorSection` / `InspectorRow` | The two pieces every inspector state is built from |
-| `EngineOverviewInspector` | Engine-level state when nothing is selected |
-| `NodeInspector` | Component metadata, connections and the way into its workspace |
+| `EngineOverviewInspector` | The sketch, when nothing is selected |
+| `NodeInspector` | Component metadata, connections and the way into its tab |
 | `ConnectionInspector` | A connection as a first-class object |
 | `WorkspaceTabs` | Open-document bar |
-| `BottomPanel` / `ProblemsPanel` | Problems, Results, Messages; click a problem to locate it |
+| `BottomPanel` / `ProblemsPanel` | Sketch problems and messages; click a problem to locate it |
 | `CommandPalette` | Ctrl+K command list |
-| `ComponentWorkspaceFrame` | The shared frame every detailed component workspace uses |
-| `ConfigField` | Renders one configuration entry as the control its kind calls for |
+| `ConceptDocument` | The recorded concept's drawing, or the page to open when there is none |
 | `EngineLayoutDocument` | Toolbar plus canvas, as one document |
-| `InjectorWorkspace` / `NozzleWorkspace` | The two designed component workspaces |
-| `PlaceholderComponentWorkspace` | Reserved frame for components without a module |
-| `NewEngineDialog` | Name plus cycle template, with a schematic preview |
+| `SketchComponentDocument` | The tab of one sketch component, which has no values |
+| `NewEngineDialog` | A sketch's name plus cycle, with a schematic preview |
 | `ComponentGlyph` | The schematic symbol for every component type |
-| `InjectorSchematic` / `NozzleSchematic` / `CycleSchematic` | The three drawings |
+| `CycleThumbnail` | The cycle picture in the new-sketch dialog |
 | `Routing.js` | Orthogonal routing and rounded-path geometry |
 
 **Component catalogue** (16 types, all draggable, all from the registry):
@@ -437,25 +432,18 @@ engine from a cycle template.
 * Reference Engines — the curated reference-engine corpus, read-only: values
   as printed, five capabilities per configuration, topology drawings
 
-**Engine Design mode — a real topology editor, zero component physics**
+**Engine Design mode — the recorded concept, and a sketch without values**
 
+* Engine Concept tab — the drawing of the recorded concept, its components and
+  their ledger rows with state, source and reason; read-only
 * Engine workspace — project panel (subsystem-grouped tree), canvas,
   inspector, bottom panel, document tabs, both side panels collapsible to a
   rail
 * Component palette — 16 component types with schematic glyphs
-* Engine layout canvas — real pan/zoom/grid/marquee-select, port-typed
+* Sketch canvas — real pan/zoom/grid/marquee-select, port-typed
   connection drawing with real compatibility validation, structural-problem
-  detection; the demo gas-generator architecture loads 7 components
-* Main Injector workspace — configuration, pintle section drawing, summary
-* Main Nozzle workspace — geometry, contour drawing, summary
-* New-engine dialog — six cycle templates with schematic previews
-
-**Engine Design mode — placeholders**
-
-Every other component workspace opens the reserved frame · the Results and Flow
-canvas views are present and disabled · the component design modules
-(Performance, Chamber, Cooling, Feed System, Engine Cycles) remain a collapsed
-list of *soon* rows in the navigator.
+  detection; the example sketch loads 7 components
+* New-sketch dialog — six cycle templates with schematic previews
 
 ---
 
@@ -478,39 +466,23 @@ The full paper trail — specs, implementation phases, verification
 campaigns, and the design tooling stack — is indexed in
 **[docs/README.md](README.md)**.
 
-**Engine Design mode remains presentation-only.** A component-by-component
-audit against the live registry (`acceptance/cad_workbench_r1/
-engine_component_inventory.json`) found **zero** of its 16 component types
-solvable end to end: `injector` and `nozzle` have real physics reachable
-*elsewhere* in the app (via Rocket Performance) but are not wired into Engine
-Design's own workspaces, and the other 14 (tank, pump, valve, regulator,
-orifice, chamber, igniter, turbine, shaft, gas generator, preburner, cooling
-jacket, heat exchanger, film cooling) have no implementation at all. Nothing
-Engine Design currently draws should be read as a solved result.
+**Engine Design solves nothing.** Its first tab displays the recorded engine
+concept, whose values the Liquid Engine pages computed. Its sketch has 16
+component types and no value for any of them; nothing in a sketch should be read
+as a solved result.
 
 ## Known limitations
 
-**Engine Design mode's topology-editing layer is real; nothing past it is.**
+**Engine Design shows a record and edits a sketch; the two are not joined.**
 Specifically:
 
-* **No physics is wired into the canvas.** See the component inventory above
-  — the physics that exists elsewhere in the app is not reachable from this
-  mode.
-* **No solver and no numerical backend for the graph itself.** The `Solve`
-  button is disabled, and the engine mode has no solve action at all - the
-  Results and Flow canvas views are present but disabled, and say why on
-  hover.
-* **Nothing is transported along a connection.** Joining two components records
-  an edge in the editor graph. No pressure, temperature, mass flow or enthalpy
-  is propagated, balanced or checked.
-* **Every quantitative canvas value is an explicit placeholder, not a
-  fabricated number.** Each component type's registry-declared readout rows
-  (`ui/engine/model/ComponentRegistry.qml`) and the demo engine's own data
-  (`ui/engine/model/MockEngineData.qml`) render as an em dash on both the
-  canvas node and the Inspector — the two used to disagree (the canvas
-  showed an unqualified static number where the Inspector already correctly
-  dimmed and labelled the same data as a placeholder); both now show the
-  same honest "not yet computed" state.
+* **The concept tab is read-only.** It shows the concept as recorded. A change is
+  made on the Liquid Engine pages and recorded on the Engine Concept page.
+* **A sketch has no values and no solver.** It cannot be turned into a concept, and
+  a concept cannot be edited as a sketch.
+* **Nothing is transported along a sketch connection.** Joining two components
+  records an edge in the editor graph. No pressure, temperature, mass flow or
+  enthalpy is propagated, balanced or checked.
 * **Validation is structural only.** The problems panel checks required ports,
   orphaned components, duplicate names and one architecture-completeness rule.
   It says nothing about whether an architecture would work.
@@ -542,14 +514,12 @@ Specifically:
 
 ## Engine Design, as captured
 
-![Engine Design: a seven-component gas-generator topology with the Main Chamber selected, its inspector open, and every quantitative readout shown as an em dash](images/screenshots/engine-design.png)
+![Engine Design: the recorded gas-generator concept as a cycle schematic with the Turbine selected, and its five ledger rows with state and source in the inspector](images/screenshots/engine-design.png)
 
-**Engine Design** — a seven-component LOX/CH₄ gas-generator topology with the
-Main Chamber selected and its inspector open. This is the mode this page is
-explicit about ([Known limitations](#known-limitations)): the topology editing
-is real, and **no component is solved**. Every quantitative readout is an
-em-dash placeholder, the inspector says so in words, and the status bar reads
-"No solver in this build · Topology and structural state only, not a solve".
+**Engine Design** — a recorded gas-generator concept with its turbine selected.
+Every value is a row of the record and carries its state: computed, stated,
+unresolved or not applicable. The mode itself solves nothing
+([Known limitations](#known-limitations)).
 
 ## Why PyInstaller, and a directory build
 

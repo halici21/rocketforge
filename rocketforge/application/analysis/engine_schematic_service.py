@@ -692,6 +692,8 @@ def layout(top: Topology) -> dict[str, Any]:
                            "rowId": v.row_id, "shortLabel": v.short, "valueText": v.text,
                            "valueUnit": v.unit, "valueMark": v.mark,
                            "valueState": v.state or MISSING, "valueKnown": v.known,
+                           "fullLabel": v.label, "valueSource": v.source,
+                           "valueWhy": " ".join(t for t in (v.reason, v.note) if t),
                            "detail": _detail(c, v)})
     for link, points in lay.routes:
         moved = [(px + dx, py + dy) for px, py in points]

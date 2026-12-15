@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import RocketForge 1.0
 import "../theme"
 import "../components"
 import "../data"
@@ -11,10 +12,11 @@ import "dialogs"
 /*
  * EngineWorkspace - the engine design mode.
  *
- * It owns the arrangement (sidebar, documents, inspector, bottom panel) and
- * the set of open documents. Everything about the engine itself lives in
- * EngineModel, so this file stays a shell: it routes selection, opens
- * workspaces and passes the canvas around.
+ * Two fixed documents: the recorded engine concept, read from the EngineConcept
+ * controller, and a sketch, whose graph lives in EngineModel. Neither reads the
+ * other (LIQ-12 section 7.2). This file owns the arrangement (sidebar,
+ * documents, inspector, bottom panel) and the set of open documents; it routes
+ * selection, opens tabs and passes the canvas around.
  *
  * Documents stay instantiated once opened, which is what preserves canvas
  * pan, zoom and workspace state when switching tabs.
@@ -62,14 +64,36 @@ Item {
     onProjectCollapsedChanged: if (!projectCollapsed) focusMode = false
     onInspectorCollapsedChanged: if (!inspectorCollapsed) focusMode = false
 
-    property var documents: [{ id: "layout", kind: "layout", title: "Engine Layout",
+    property var documents: [{ id: "concept", kind: "concept", title: "Engine Concept",
+                               nodeId: "", glyph: "" },
+                             { id: "layout", kind: "layout", title: "Sketch",
                                nodeId: "", glyph: "" }]
     property int currentDocument: 0
+    readonly property int sketchDocument: 1
+    readonly property bool conceptShown: documentKind === "concept"
+
+    // The component picked on the concept. A new record can lack it.
+    property string conceptKey: ""
+    Connections {
+        target: EngineConcept
+        function onResultChanged() {
+            if (!EngineConcept.hasSchematicBox(workspace.conceptKey))
+                workspace.conceptKey = ""
+        }
+    }
+
+    function openConceptPage() {
+        analysisModeRequested(Navigation.indexOfKey("engineconcept"))
+    }
 
     readonly property var breadcrumbParts: {
         EngineModel.graphRevision
         var doc = documents[currentDocument]
         if (!doc)
+            return [EngineModel.engineName]
+        if (doc.kind === "concept")
+            return [doc.title]
+        if (doc.kind === "layout")
             return [EngineModel.engineName]
         var title = doc.nodeId ? EngineModel.nodeName(doc.nodeId) : doc.title
         return [EngineModel.engineName, title]
@@ -79,11 +103,11 @@ Item {
     readonly property Item canvas: layoutDocument ? layoutDocument.canvas : null
 
     /* What the inspector needs in order to know where the user is standing.
-     * "layout" means the architecture is on screen and navigating into a
-     * component is a real move; "component" means one already fills the page. */
+     * "concept" is the record; "layout" means the sketch is on screen and
+     * navigating into a component is a real move; "component" means one of its
+     * components already fills the page. */
     readonly property var activeDocument: documents[currentDocument]
-    readonly property string documentKind: activeDocument && activeDocument.nodeId
-                                           ? "component" : "layout"
+    readonly property string documentKind: activeDocument ? activeDocument.kind : "layout"
     readonly property string documentNodeId: activeDocument && activeDocument.nodeId
                                              ? activeDocument.nodeId : ""
 
@@ -112,7 +136,7 @@ Item {
         var next = documents.slice()
         next.push({
             id: "node:" + nodeId,
-            kind: definition ? definition.workspace : "placeholder",
+            kind: "component",
             title: node.name,
             nodeId: nodeId,
             glyph: definition ? definition.glyph : ""
@@ -123,7 +147,7 @@ Item {
     }
 
     function closeDocument(index) {
-        if (index <= 0 || index >= documents.length)
+        if (index <= sketchDocument || index >= documents.length)
             return
         var next = documents.slice()
         next.splice(index, 1)
@@ -159,7 +183,7 @@ Item {
      * workspace: both refer to something that only exists on the canvas, so
      * both have to put the canvas on screen first. */
     function showInLayout(nodeId) {
-        currentDocument = 0
+        currentDocument = sketchDocument
         if (nodeId) {
             EngineModel.selectNode(nodeId, false)
             if (canvas)
@@ -184,7 +208,7 @@ Item {
         switch (id) {
         case "engine.demo":
             EngineModel.loadDemo()
-            currentDocument = 0
+            currentDocument = sketchDocument
             if (canvas)
                 canvas.fitAll()
             return
@@ -192,12 +216,12 @@ Item {
             newEngineDialog.open()
             return
         case "engine.fit":
-            currentDocument = 0
+            currentDocument = sketchDocument
             if (canvas)
                 canvas.fitAll()
             return
         case "engine.fitselection":
-            currentDocument = 0
+            currentDocument = sketchDocument
             if (canvas)
                 canvas.fitSelection()
             return
@@ -213,11 +237,17 @@ Item {
         case "view.inspector":
             workspace.inspectorCollapsed = !workspace.inspectorCollapsed
             return
-        case "open.layout":
+        case "open.concept":
             currentDocument = 0
+            return
+        case "open.layout":
+            currentDocument = sketchDocument
             return
         case "mode.analysis":
             workspace.analysisModeRequested(-1)
+            return
+        case "page.engineconcept":
+            workspace.openConceptPage()
             return
         case "page.isentropic":
             workspace.analysisModeRequested(Navigation.indexOfKey("isentropic"))
@@ -230,7 +260,7 @@ Item {
             return
         }
         if (id.indexOf("add.") === 0 && canvas) {
-            currentDocument = 0
+            currentDocument = sketchDocument
             canvas.addComponentAtCentre(id.substring(4))
         }
     }
@@ -300,6 +330,9 @@ Item {
                         anchors.fill: parent
                         canvas: workspace.canvas
                         dragLayer: dragLayer
+                        conceptShown: workspace.conceptShown
+                        conceptKey: workspace.conceptKey
+                        onConceptSelected: key => workspace.conceptKey = key
                         onCollapseRequested: workspace.projectCollapsed = true
                     }
                 }
@@ -335,10 +368,9 @@ Item {
                             id: documentLoader
                             required property var modelData
 
-                            sourceComponent: modelData.kind === "layout" ? layoutComponent
-                                           : modelData.kind === "injector" ? injectorComponent
-                                           : modelData.kind === "nozzle" ? nozzleComponent
-                                           : placeholderComponent
+                            sourceComponent: modelData.kind === "concept" ? conceptComponent
+                                           : modelData.kind === "layout" ? layoutComponent
+                                           : sketchPartComponent
 
                             onLoaded: {
                                 if (modelData.kind === "layout") {
@@ -346,7 +378,7 @@ Item {
                                     item.componentWorkspaceRequested.connect(
                                                 workspace.openComponentWorkspace)
                                     item.renameRequested.connect(workspace.handleRename)
-                                } else {
+                                } else if (modelData.kind === "component") {
                                     item.nodeId = modelData.nodeId
                                 }
                             }
@@ -367,6 +399,8 @@ Item {
                         anchors.fill: parent
                         contextKind: workspace.documentKind
                         contextNodeId: workspace.documentNodeId
+                        conceptKey: workspace.conceptKey
+                        onConceptPageRequested: workspace.openConceptPage()
                         onComponentWorkspaceRequested: function (nodeId) {
                             workspace.openComponentWorkspace(nodeId)
                         }
@@ -401,9 +435,15 @@ Item {
     // ---- document components --------------------------------------------
 
     Component { id: layoutComponent; EngineLayoutDocument {} }
-    Component { id: injectorComponent; InjectorWorkspace {} }
-    Component { id: nozzleComponent; NozzleWorkspace {} }
-    Component { id: placeholderComponent; PlaceholderComponentWorkspace {} }
+    Component { id: sketchPartComponent; SketchComponentDocument {} }
+    Component {
+        id: conceptComponent
+        ConceptDocument {
+            selectedKey: workspace.conceptKey
+            onComponentSelected: key => workspace.conceptKey = key
+            onConceptPageRequested: workspace.openConceptPage()
+        }
+    }
 
     // ---- overlays --------------------------------------------------------
 
@@ -418,7 +458,7 @@ Item {
         id: newEngineDialog
         onCreated: function (name, architecture) {
             EngineModel.newProject(name, architecture)
-            workspace.currentDocument = 0
+            workspace.currentDocument = workspace.sketchDocument
             if (workspace.canvas)
                 workspace.canvas.fitAll()
         }

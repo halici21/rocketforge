@@ -131,7 +131,7 @@ Item {
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Editor checks only. Engineering validation needs the solver."
+            text: "Editor checks of the sketch only: ports, names and connections."
             color: Theme.textMuted
             font.family: Typography.sans
             font.pixelSize: Typography.meta

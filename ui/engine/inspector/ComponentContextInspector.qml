@@ -16,8 +16,7 @@ import "../model"
  * project it belongs to. That is the context the workspace cannot show, because
  * the canvas is one tab away.
  *
- * Configuration stays in the workspace, context stays here, and the two do not
- * duplicate each other.
+ * A sketch component has no values, so neither side shows one.
  */
 Column {
     id: root
@@ -63,7 +62,7 @@ Column {
     // The engine around the component, which is what has gone off screen.
     InspectorConnectionsSection {
         nodeId: root.nodeId
-        title: "Engine context"
+        title: "Connections"
         // The canvas is not on screen, so there is nothing for a selected
         // connection to reveal.
         selectable: false
@@ -76,7 +75,7 @@ Column {
 
     InspectorNavigationSection {
         title: ""
-        label: "Show in engine layout"
+        label: "Show in sketch"
         icon: "chevron-left"
         description: "Returns to the architecture with this component selected."
         onActivated: {
@@ -85,20 +84,5 @@ Column {
         }
     }
 
-    InspectorSection {
-        title: "Notes"
-
-        Text {
-            width: parent.width
-            text: "Every quantity in this workspace is a placeholder. Component "
-                  + "configuration is stored, but nothing is evaluated until the "
-                  + "engineering module for this component exists."
-            wrapMode: Text.WordWrap
-            lineHeight: Typography.proseLineHeight
-            lineHeightMode: Text.ProportionalHeight
-            color: Theme.textMuted
-            font.family: Typography.sans
-            font.pixelSize: Typography.meta
-        }
-    }
+    SketchNote {}
 }

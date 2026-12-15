@@ -329,7 +329,9 @@ ApplicationWindow {
             // No analysis page shows flow chips: every page either computes its
             // numbers or (Equation Library) is a reference page with its own note.
             items: window.appMode === "engine" ? engineStatus : []
-            trailing: window.appMode === "engine" ? "No solver in this build"
+            trailing: window.appMode === "engine"
+                      ? (!engineWorkspace.conceptShown ? "Sketch without values"
+                         : EngineConcept.hasResult ? "Recorded engine concept" : "No concept recorded")
                     : isHomePage ? "Workbench overview"
                     : solverNote
             computed: window.appMode === "analysis"
@@ -360,7 +362,9 @@ ApplicationWindow {
 
             originNote: {
                 if (window.appMode === "engine")
-                    return "Topology and structural state only, not a solve"
+                    return engineWorkspace.conceptShown
+                            ? "Read from the Engine Concept record; nothing is solved here"
+                            : "Names and connections as drawn, not a solve"
                 if (isHomePage)
                     return "Each row reports that workspace's own state"
                 if (chemistryPage && !chemistryReady)
@@ -370,7 +374,10 @@ ApplicationWindow {
                 return "Values computed by RocketForge"
             }
 
-            readonly property var engineStatus: [
+            readonly property var engineStatus: engineWorkspace.conceptShown ? [
+                { label: "Design mode", tone: "accent" },
+                { label: "SI", tone: "neutral" }
+            ] : [
                 { label: "Design mode", tone: "accent" },
                 { label: EngineModel.nodes.count + " components", tone: "neutral" },
                 { label: EngineModel.connections.count + " connections", tone: "neutral" },

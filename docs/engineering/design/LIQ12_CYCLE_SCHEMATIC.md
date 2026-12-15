@@ -1,6 +1,6 @@
 # LIQ-12 — Cycle schematic and the Engine Design canvas
 
-**Status: part 1 IMPLEMENTED, part 2 in design (2026-12-16).** The owner delegated the decisions on
+**Status: IMPLEMENTED (2026-12-16).** The owner delegated the decisions on
 2026-12-13 ("kararları sen alıp iteratif ilerle") and asked for the LIQ track to
 go on on 2026-12-16. Each decision taken is in §9 and can be reopened.
 
@@ -22,6 +22,7 @@ row and no record version: it draws a record that LIQ-7 to LIQ-11 already write.
 | Row models for the page | `rocketforge/application/analysis/engine_concept_controller.py` |
 | The drawing | `ui/pages/engineconcept/CycleSchematic.qml` |
 | The switch between ledger and schematic | `ui/pages/EngineConceptPage.qml` |
+| The concept in Engine Design (part 2) | `ui/engine/workspaces/ConceptDocument.qml`, `ui/engine/ConceptPanel.qml`, `ui/engine/inspector/ConceptInspector.qml` |
 
 No new page. The page's result panel gets two views of one record: **Ledger**,
 which stays the first, and **Cycle**.
@@ -172,7 +173,59 @@ would keep the page painting while nobody changes anything.
 
 ## 7. Part 2: the Engine Design canvas
 
-Written before part 2 is built; see the commit that follows part 1.
+### 7.1 What the mode showed before (audit of 2026-12-16)
+
+No value in Engine Design came from a model. Every place that held one:
+
+| Place | What it held |
+| --- | --- |
+| `MockEngineData.qml`, demo engine | "LOX / CH₄", "Vacuum", "Pintle", "Regen cooled", "Bell", em-dash rows; called a gas generator, with neither a gas generator nor a turbine |
+| `MockEngineData.qml`, injector and nozzle forms | invented inputs that nothing read: pintle 38.00 mm, annulus gap 1.150 mm, 24 slots, area ratio 12.400, throat 120.00 mm, half-angle 15.00°, "Bell (80 %)" |
+| `MockEngineData.qml`, rest | two studies that do not exist, a fixed "Incomplete" state; also the cycle thumbnails and the command list, which are interface text |
+| `ComponentRegistry.qml` | a readout per component type: em dashes, and words that state a design ("Pintle", "Torch", "Open", "Centrifugal", "Milled channel", "Fuel rich") |
+| `EngineModel.qml` | defaults "Gas generator", "LOX / CH₄", "Vacuum" for an engine nobody described |
+| Injector and nozzle drawings | a pintle and a nozzle contour drawn by hand (`MockData.nozzleContour`) |
+| Inspectors, bottom panel, toolbar, status bar | em-dash rows and disabled "Results" and "Flow" views "until a solver exists" |
+
+### 7.2 Two documents that cannot be confused
+
+Engine Design opens with two fixed tabs.
+
+**Engine Concept** (first). The recorded concept, with the same drawing component
+as the Engine Concept page, so the two pages cannot differ. Here a component can be
+selected, with the pointer or the keyboard. The left panel lists the components of
+the record. The inspector gives each row of the selected component with its full
+label, value, unit, state in words, source, and reason or note. It is read-only:
+Record stays on the Engine Concept page, and a button goes there.
+
+Without a record there is no drawing, list or row. The tab says that no concept is
+recorded and that the **Engine Concept** page in the Liquid Engine group records one,
+with a button that opens it.
+
+**Sketch** (second). The editor as it was: palette, canvas, connections, structural
+checks. It holds **no value at all**: a node has a name and a type. A permanent line
+on the canvas says so. The sketch is not read from the concept and does not write to
+it.
+
+### 7.3 What is removed
+
+`MockEngineData.qml`; the registry's readouts and design words; the injector and
+nozzle workspaces with their forms and drawings, and the contour in `MockData.qml`;
+the em-dash rows of the inspectors; the planned "Studies"; the disabled Results and
+Flow views. The cycle thumbnails move into the new-sketch dialog and the command list
+into the command palette, the only users of each. The example arrangement stays as a
+sketch of names and lines without a cycle name.
+
+A sketch component's own tab keeps its frame and says that a sketch holds no values.
+
+### 7.4 States
+
+| State | Concept tab |
+| --- | --- |
+| No record | empty state that names the page to open |
+| Recorded, current | drawing, list, inspector |
+| Stale | the same, with the stale line above the drawing and the status in the inspector |
+| The selected component is not in a new record | the selection is cleared |
 
 ## 8. Verification
 
@@ -191,6 +244,12 @@ Written before part 2 is built; see the commit that follows part 1.
    QML warning.
 8. **Screenshots** at 1920 × 1080 and 1366 × 768, dark and light, for every cycle
    and the open states.
+9. **Engine Design without a record**: no drawing, no row, and the page to open is
+   named; its button opens it.
+10. **Engine Design with a record**: the drawing, the list and the inspector give the
+    record's rows; selecting, switching tabs, theme and size record and solve nothing.
+11. **No mock value**: no file of the mode names `MockEngineData` or `MockData`, and no
+    text on screen in the sketch is an em dash or a number other than a count or the zoom.
 
 ## 9. Decisions taken under delegation (2026-12-16)
 
@@ -207,6 +266,13 @@ Written before part 2 is built; see the commit that follows part 1.
 | S9 | no motion | dashes that move along each stream |
 | S10 | geometry in Python, with tests | JavaScript in the page |
 | S11 | supply and dumped exhaust as a dashed boundary | a tank: the concept has no tank, only SYS-5's required tank pressure |
+| S12 | the concept and the sketch are two tabs | load the record into the editor's nodes: a user could then move a line or rename a pump, and the canvas would show an engine that nobody recorded; the editor's ports also cannot express a record's streams (two streams into one injector inlet, a kick pump) |
+| S13 | the same drawing component on both pages | a second renderer of the same record, which can differ |
+| S14 | the concept is the first tab, also without a record | the sketch first: the mode would open on the part that is not an engine |
+| S15 | a sketch holds no values, not even empty rows | keep em-dash rows: a row that nothing can ever fill |
+| S16 | the injector and nozzle forms are removed | fill them from the record: a third copy of rows that the concept ledger and their own pages (Injector, Chamber Geometry) already show |
+| S17 | the selected component's rows are those of the drawing; the button leads to the full ledger | all ledger rows in the inspector: a second ledger in a narrow column |
+| S18 | `loadDemo()` keeps its name | rename it: capture scripts under `experiments/` call it |
 
 ## 10. Not in LIQ-12
 
@@ -239,5 +305,37 @@ line through a box and a drawing that is not rebuilt. The tests caught all 14.
 **No cycle puts a Not applicable row on its drawing today**: those rows belong to
 parts the cycle does not have. The state is drawn and tested on a changed record.
 
-**Size.** The widest drawing is 820 px; the view has 821 px at 1366 × 768. The
+**Size.** The widest drawing is 820 px; the view has 833 px at 1366 × 768. The
 drawing is up to 630 px high, so at 1366 × 768 (a view of 416 px) it scrolls.
+
+## 12. Implementation, part 2 (2026-12-16)
+
+Added: the three files of §1 and `SketchComponentDocument.qml`, `SketchNote.qml`.
+Removed: `MockEngineData.qml`, the injector and nozzle forms, their frame and
+field, the placeholder workspace and both section drawings. The picture in the
+new-sketch dialog is now `CycleThumbnail.qml`, so its name no longer equals the
+record's drawing. `CycleSchematic.qml` gained a selection, off on the concept page.
+
+| Check | Measured |
+| --- | --- |
+| Engine Design in the running application | 5 new tests and 1 static test in `tests/application/test_engine_concept_runtime.py`; the file has 19 |
+| Recording and solving while Engine Design is used | 0 solver calls, 0 provider calls, 0 records |
+| Deliberate faults | 15 put in one at a time, 15 caught |
+| Screenshots | 72 captures: 6 records and the sketch states, 1920 × 1080 and 1366 × 768, dark and light; no QML warning, no cut value; a sample was looked at |
+| A chain solved with NASA CEA | gas generator, O₂/CH₄: (4,059.8 + 4,347.9) kW ÷ 0.98 = 8,579.3 kW, the turbine power on the drawing |
+
+**A fault the first test missed.** A selection kept after the new record lost the
+component was not caught, because the inspector was empty in both cases. The test
+now reads the selection itself.
+
+**Found by looking.** At 1366 × 768 the tab is 736 px wide and the drawing up to
+820 px, so the thrust chamber was cut off with no sign that the view scrolls. The
+scroll bars now stay on while something lies outside, and a component picked in
+the list is scrolled into view. The shared `RFScrollBar` sets only a width, so a
+horizontal bar has no height; the height is set here, and the shared component is
+left as a follow-up.
+
+**Limits.** At 1366 × 768 the widest drawings need scrolling; a closed side panel
+makes room. The `engine-design` capture of `experiments/readme_r3/capture_readme.py`
+now opens on the concept tab; its picture in `docs/images` was taken from the CEA
+chain above.

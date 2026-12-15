@@ -3,8 +3,9 @@ import "../theme"
 import "../components"
 
 /*
- * The engine-mode sidebar. Two views of the same project: what exists
- * (Project) and what can be added (Components). The switch is a segmented
+ * The engine-mode sidebar. Beside the concept it lists the components of the
+ * record. Beside the sketch it has two views: what exists (Project) and what can
+ * be added (Components). That switch is a segmented
  * control rather than tabs, so it reads as one control rather than as a second
  * level of navigation competing with the module navigator.
  */
@@ -14,8 +15,11 @@ Item {
     property Item canvas: null
     property Item dragLayer: null
     property int currentIndex: 0
+    property bool conceptShown: true
+    property string conceptKey: ""
 
     signal collapseRequested()
+    signal conceptSelected(string key)
 
     Rectangle {
         anchors.fill: parent
@@ -23,8 +27,16 @@ Item {
         Behavior on color { ColorAnimation { duration: Motion.fast } }
     }
 
+    RFSectionLabel {
+        x: Metrics.spacing.m + Metrics.spacing.xs
+        anchors.verticalCenter: switcher.verticalCenter
+        visible: root.conceptShown
+        text: "Recorded concept"
+    }
+
     RFSegmentedControl {
         id: switcher
+        visible: !root.conceptShown
         x: Metrics.spacing.m
         y: Metrics.spacing.m
         width: parent.width - Metrics.spacing.m * 2
@@ -57,10 +69,17 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
 
+        ConceptPanel {
+            anchors.fill: parent
+            visible: root.conceptShown
+            selectedKey: root.conceptKey
+            onComponentSelected: key => root.conceptSelected(key)
+        }
+
         EngineProjectPanel {
             anchors.fill: parent
             canvas: root.canvas
-            opacity: root.currentIndex === 0 ? 1 : 0
+            opacity: !root.conceptShown && root.currentIndex === 0 ? 1 : 0
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: Motion.base } }
         }
@@ -69,7 +88,7 @@ Item {
             anchors.fill: parent
             canvas: root.canvas
             dragLayer: root.dragLayer
-            opacity: root.currentIndex === 1 ? 1 : 0
+            opacity: !root.conceptShown && root.currentIndex === 1 ? 1 : 0
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: Motion.base } }
         }

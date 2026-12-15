@@ -398,6 +398,10 @@ Reason: linking the canvas is meaningful only when its components have
 real models behind them, which starts with LIQ-8. Until then a concept
 result must not appear beside sample numbers that look like results.
 
+**Reopened and settled in LIQ-12 (2026-12-16).** The concept is shown in Engine
+Design on a tab of its own, and `MockEngineData.qml` is removed. See
+[LIQ12_CYCLE_SCHEMATIC.md](LIQ12_CYCLE_SCHEMATIC.md) §7.
+
 ### D9 — Where the concept lives (decided 2026-12-13)
 
 **Answer: A.** The concept is a sixth step on the **Liquid Engine** chain

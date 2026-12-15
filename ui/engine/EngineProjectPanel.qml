@@ -6,8 +6,7 @@ import "model"
 import "visuals"
 
 /*
- * The project hierarchy: the engine, the subsystems its components fall into,
- * and the studies that will run on it.
+ * The hierarchy of the sketch: the subsystems its components fall into.
  *
  * The component list used to be flat, which is fine at seven parts and useless
  * at forty: a staged-combustion engine with two turbopumps, two preburners and
@@ -16,8 +15,7 @@ import "visuals"
  *
  * The grouping is registry metadata - the category a component type was
  * declared in - and not an inference about this particular engine. Nothing here
- * reads the graph to work out what a part is for, because deciding that needs
- * physics this build does not have.
+ * reads the graph to work out what a part is for.
  *
  * A subsystem with nothing in it is not drawn, so the tree starts as small as
  * the engine is and grows structure only as the engine earns it.
@@ -139,12 +137,6 @@ Item {
             opacity: bodyItem.expanded ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Motion.base } }
         }
-    }
-
-    component PlannedRow: RFNavItem {
-        available: false
-        indent: Metrics.spacing.h1
-        width: parent ? parent.width : 0
     }
 
     // One component, indented under its subsystem so the hierarchy reads
@@ -281,7 +273,7 @@ Item {
                         font.letterSpacing: 0.2
                     }
                     Text {
-                        text: EngineModel.architecture + "  ·  " + EngineModel.propellants
+                        text: EngineModel.architecture || "Cycle not named"
                         color: Theme.textMuted
                         font.family: Typography.sans
                         font.pixelSize: Typography.meta
@@ -372,28 +364,6 @@ Item {
                     color: Theme.textMuted
                     font.family: Typography.sans
                     font.pixelSize: Typography.bodySmall
-                }
-            }
-
-            Item { width: 1; height: Metrics.spacing.s }
-
-            // ---- studies -------------------------------------------------
-            GroupHeader {
-                title: "Studies"
-                note: "planned"
-                expanded: root.groupOpen("studies")
-                onToggled: root.toggleGroup("studies")
-            }
-
-            GroupBody {
-                expanded: root.groupOpen("studies")
-
-                Repeater {
-                    model: MockEngineData.studies
-                    delegate: PlannedRow {
-                        required property var modelData
-                        label: modelData
-                    }
                 }
             }
 

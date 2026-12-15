@@ -11,11 +11,9 @@ import "../../theme"
  * canvas, the node renderer or the inspector.
  *
  * The registry describes *editor* metadata only - display name, category,
- * glyph, node geometry, port topology and the placeholder readout rows. It
- * holds no engineering behaviour, and nothing here computes anything. The
- * numbers in `readout` are static placeholders; quantities that will need a
- * solver are written as an em dash so the interface never implies a result it
- * does not have.
+ * glyph, node geometry and port topology. It holds no engineering behaviour and
+ * no quantity: a sketch has no values, and the registry states no design word
+ * ("pintle", "fuel rich") that nobody chose.
  */
 QtObject {
     id: registry
@@ -25,15 +23,12 @@ QtObject {
     // connection router all derive port positions from one source.
     //
     // Two densities, because the same canvas has to serve two jobs. `normal` is
-    // the working size: the name, the type and a couple of quantities are meant
-    // to be read without leaning in. `compact` drops to the identity strip
-    // alone and is what makes a forty-component architecture legible at once.
+    // the working size: the name and the type. `compact` drops to the name alone
+    // and is what makes a forty-component architecture legible at once.
     readonly property real nodeWidth: 188
     readonly property real compactWidth: 164
-    readonly property real headerHeight: 41
+    readonly property real headerHeight: 46
     readonly property real compactHeaderHeight: 34
-    readonly property real rowHeight: 19
-    readonly property real bodyPadding: 10
 
     // The mark is small so the canvas stays quiet; the target is not.
     readonly property real portShapeSize: 10
@@ -55,11 +50,7 @@ QtObject {
     readonly property var types: [
         {
             type: "tank", displayName: "Tank", category: "fluid", glyph: "tank",
-            defaultName: "Tank", subtitle: "Propellant", workspace: "placeholder",
-            readout: [
-                { label: "P", value: "—", unit: "MPa" },
-                { label: "T", value: "—", unit: "K" }
-            ],
+            defaultName: "Tank",
             ports: [
                 { id: "out", label: "Outlet", type: "fluid", direction: "out",
                   subtype: "propellant", side: "right" }
@@ -67,11 +58,7 @@ QtObject {
         },
         {
             type: "pump", displayName: "Pump", category: "fluid", glyph: "pump",
-            defaultName: "Pump", subtitle: "Centrifugal", workspace: "placeholder",
-            readout: [
-                { label: "Δp", value: "—", unit: "MPa" },
-                { label: "η", value: "—", unit: "" }
-            ],
+            defaultName: "Pump",
             ports: [
                 { id: "in", label: "Inlet", type: "fluid", direction: "in",
                   subtype: "propellant", side: "left", required: true },
@@ -83,11 +70,7 @@ QtObject {
         },
         {
             type: "valve", displayName: "Valve", category: "fluid", glyph: "valve",
-            defaultName: "Valve", subtitle: "Shut-off", workspace: "placeholder",
-            readout: [
-                { label: "Cv", value: "—", unit: "" },
-                { label: "State", value: "Open", unit: "" }
-            ],
+            defaultName: "Valve",
             ports: [
                 { id: "in", label: "Inlet", type: "fluid", direction: "in",
                   subtype: "propellant", side: "left", required: true },
@@ -97,10 +80,7 @@ QtObject {
         },
         {
             type: "regulator", displayName: "Regulator", category: "fluid", glyph: "regulator",
-            defaultName: "Regulator", subtitle: "Dome loaded", workspace: "placeholder",
-            readout: [
-                { label: "p set", value: "—", unit: "MPa" }
-            ],
+            defaultName: "Regulator",
             ports: [
                 { id: "in", label: "Inlet", type: "fluid", direction: "in",
                   subtype: "pressurant", side: "left", required: true },
@@ -110,10 +90,7 @@ QtObject {
         },
         {
             type: "orifice", displayName: "Orifice", category: "fluid", glyph: "orifice",
-            defaultName: "Orifice", subtitle: "Fixed", workspace: "placeholder",
-            readout: [
-                { label: "d", value: "—", unit: "mm" }
-            ],
+            defaultName: "Orifice",
             ports: [
                 { id: "in", label: "Inlet", type: "fluid", direction: "in",
                   subtype: "propellant", side: "left", required: true },
@@ -123,11 +100,7 @@ QtObject {
         },
         {
             type: "injector", displayName: "Injector", category: "combustion", glyph: "injector",
-            defaultName: "Injector", subtitle: "Pintle", workspace: "injector",
-            readout: [
-                { label: "Type", value: "Pintle", unit: "" },
-                { label: "Δp", value: "—", unit: "" }
-            ],
+            defaultName: "Injector",
             ports: [
                 { id: "fuel", label: "Fuel inlet", type: "fluid", direction: "in",
                   subtype: "fuel", side: "left", required: true },
@@ -139,11 +112,7 @@ QtObject {
         },
         {
             type: "chamber", displayName: "Combustion Chamber", category: "combustion", glyph: "chamber",
-            defaultName: "Chamber", subtitle: "Regen cooled", workspace: "placeholder",
-            readout: [
-                { label: "pc", value: "—", unit: "" },
-                { label: "L*", value: "—", unit: "" }
-            ],
+            defaultName: "Chamber",
             ports: [
                 { id: "in", label: "Mixture inlet", type: "fluid", direction: "in",
                   subtype: "mixture", side: "left", required: true },
@@ -155,10 +124,7 @@ QtObject {
         },
         {
             type: "igniter", displayName: "Igniter", category: "combustion", glyph: "igniter",
-            defaultName: "Igniter", subtitle: "Torch", workspace: "placeholder",
-            readout: [
-                { label: "Mode", value: "Torch", unit: "" }
-            ],
+            defaultName: "Igniter",
             ports: [
                 { id: "out", label: "Torch outlet", type: "fluid", direction: "out",
                   subtype: "hot gas", side: "right" }
@@ -166,11 +132,7 @@ QtObject {
         },
         {
             type: "nozzle", displayName: "Nozzle", category: "expansion", glyph: "nozzle",
-            defaultName: "Nozzle", subtitle: "Bell", workspace: "nozzle",
-            readout: [
-                { label: "ε", value: "—", unit: "" },
-                { label: "pe", value: "—", unit: "" }
-            ],
+            defaultName: "Nozzle",
             ports: [
                 { id: "in", label: "Gas inlet", type: "fluid", direction: "in",
                   subtype: "hot gas", side: "left", required: true },
@@ -180,11 +142,7 @@ QtObject {
         },
         {
             type: "turbine", displayName: "Turbine", category: "power", glyph: "turbine",
-            defaultName: "Turbine", subtitle: "Single stage", workspace: "placeholder",
-            readout: [
-                { label: "PR", value: "—", unit: "" },
-                { label: "P", value: "—", unit: "" }
-            ],
+            defaultName: "Turbine",
             ports: [
                 { id: "in", label: "Gas inlet", type: "fluid", direction: "in",
                   subtype: "hot gas", side: "left", required: true },
@@ -196,10 +154,7 @@ QtObject {
         },
         {
             type: "shaft", displayName: "Shaft", category: "power", glyph: "shaft",
-            defaultName: "Shaft", subtitle: "Direct drive", workspace: "placeholder",
-            readout: [
-                { label: "N", value: "—", unit: "rpm" }
-            ],
+            defaultName: "Shaft",
             ports: [
                 { id: "in", label: "Power in", type: "mechanical", direction: "in",
                   subtype: "shaft", side: "left", required: true },
@@ -209,11 +164,7 @@ QtObject {
         },
         {
             type: "gasgenerator", displayName: "Gas Generator", category: "power", glyph: "gasgenerator",
-            defaultName: "Gas Generator", subtitle: "Fuel rich", workspace: "placeholder",
-            readout: [
-                { label: "MR", value: "—", unit: "" },
-                { label: "Tg", value: "—", unit: "K" }
-            ],
+            defaultName: "Gas Generator",
             ports: [
                 { id: "fuel", label: "Fuel inlet", type: "fluid", direction: "in",
                   subtype: "fuel", side: "left", required: true },
@@ -225,11 +176,7 @@ QtObject {
         },
         {
             type: "preburner", displayName: "Preburner", category: "power", glyph: "preburner",
-            defaultName: "Preburner", subtitle: "Ox rich", workspace: "placeholder",
-            readout: [
-                { label: "MR", value: "—", unit: "" },
-                { label: "Tg", value: "—", unit: "K" }
-            ],
+            defaultName: "Preburner",
             ports: [
                 { id: "fuel", label: "Fuel inlet", type: "fluid", direction: "in",
                   subtype: "fuel", side: "left", required: true },
@@ -241,11 +188,7 @@ QtObject {
         },
         {
             type: "coolingjacket", displayName: "Cooling Jacket", category: "thermal", glyph: "coolingjacket",
-            defaultName: "Cooling Jacket", subtitle: "Milled channel", workspace: "placeholder",
-            readout: [
-                { label: "Channels", value: "—", unit: "" },
-                { label: "Δp", value: "—", unit: "" }
-            ],
+            defaultName: "Cooling Jacket",
             ports: [
                 { id: "in", label: "Coolant inlet", type: "fluid", direction: "in",
                   subtype: "coolant", side: "left", required: true },
@@ -257,10 +200,7 @@ QtObject {
         },
         {
             type: "heatexchanger", displayName: "Heat Exchanger", category: "thermal", glyph: "heatexchanger",
-            defaultName: "Heat Exchanger", subtitle: "Counter flow", workspace: "placeholder",
-            readout: [
-                { label: "Q", value: "—", unit: "" }
-            ],
+            defaultName: "Heat Exchanger",
             ports: [
                 { id: "hotin", label: "Hot inlet", type: "fluid", direction: "in",
                   subtype: "hot gas", side: "left", required: true },
@@ -274,10 +214,7 @@ QtObject {
         },
         {
             type: "filmcooling", displayName: "Film Cooling", category: "thermal", glyph: "filmcooling",
-            defaultName: "Film Cooling", subtitle: "Wall film", workspace: "placeholder",
-            readout: [
-                { label: "Fraction", value: "—", unit: "%" }
-            ],
+            defaultName: "Film Cooling",
             ports: [
                 { id: "in", label: "Coolant inlet", type: "fluid", direction: "in",
                   subtype: "coolant", side: "left", required: true },
@@ -348,19 +285,9 @@ QtObject {
 
     // ---- geometry --------------------------------------------------------
 
-    function headerHeightFor(detail) {
-        return detail === "compact" ? compactHeaderHeight : headerHeight
-    }
-
-    function nodeSize(type, detail) {
-        if (detail === "compact")
-            return { width: compactWidth, height: compactHeaderHeight }
-        var def = definition(type)
-        if (!def)
-            return { width: nodeWidth, height: headerHeight }
-        var rows = def.readout ? def.readout.length : 0
-        var body = rows > 0 ? bodyPadding * 2 + rows * rowHeight : 0
-        return { width: nodeWidth, height: headerHeight + body }
+    function nodeSize(detail) {
+        return detail === "compact" ? { width: compactWidth, height: compactHeaderHeight }
+                                    : { width: nodeWidth, height: headerHeight }
     }
 
     /* Port offset inside a node, in node-local coordinates.
@@ -369,7 +296,7 @@ QtObject {
      * leave from the bottom. That convention is what makes a cycle legible at
      * a glance, so it lives here rather than in each node. */
     function portOffset(type, portId, detail) {
-        var size = nodeSize(type, detail)
+        var size = nodeSize(detail)
         var list = ports(type)
         var side = "left"
         var sameSide = []
@@ -385,15 +312,10 @@ QtObject {
         var index = Math.max(0, sameSide.indexOf(portId))
         var fraction = (index + 1) / (sameSide.length + 1)
 
-        /* Side ports hang off the body in normal density, which keeps them clear
-         * of the name. A compact node has no body, so they spread over its whole
-         * height instead - otherwise every one of them lands on the corner. */
-        var top = detail === "compact" ? 0 : headerHeight
-
         if (side === "left")
-            return { x: 0, y: top + (size.height - top) * fraction }
+            return { x: 0, y: size.height * fraction }
         if (side === "right")
-            return { x: size.width, y: top + (size.height - top) * fraction }
+            return { x: size.width, y: size.height * fraction }
         if (side === "top")
             return { x: size.width * fraction, y: 0 }
         return { x: size.width * fraction, y: size.height }
