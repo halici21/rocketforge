@@ -1,7 +1,7 @@
 # LIQ-9 — Regenerative cooling, first order
 
-**Status: IMPLEMENTED (2026-12-15), on branch
-`design/liq9-regenerative-cooling`; not merged.** The implementation and its
+**Status: IMPLEMENTED (2026-12-15), merged into
+`master`.** The implementation and its
 checks are in §11. The owner delegated the decisions on 2026-12-13 ("kararları sen alıp iteratif
 ilerle"). Each decision taken is in §9 and can be reopened.
 
