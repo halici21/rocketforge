@@ -175,7 +175,8 @@ def motor_rows(concept: ConceptCarried | None, cm: ConceptMotor | None) -> list[
         row("drive", "Turbine-drive flow  ṁ_g", _g(c.drive_flow), "kg/s",
             "cycle.turbine_flow (LIQ-8); it counts in the propellant mass" if c.drive_flow
             is not None else f"Not counted in the propellant mass: {c.drive_flow_reason}"
-            if c.drive_flow_reason else "This engine has no turbine drive"),
+            if c.drive_flow_reason else "The turbine flow is part of the chamber flow (LIQ-10)"
+            if c.closed_cycle else "This engine has no turbine drive"),
         row("exit", "Nozzle exit diameter  D_e", _g(c.exit_diameter * 1e3), "mm",
             "chamber.exit_diameter (LIQ-4)"),
         row("p_d", "Design ambient  p_d", _g(c.design_ambient / 1e3), "kPa",

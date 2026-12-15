@@ -8,8 +8,8 @@ upstream record, or the designer states it on the concept page, or it is
 Unresolved. The declared exceptions are the specific impulse with stated
 corrections, a product of three recorded operands
 (``docs/engineering/design/LIQ7_ENGINE_CONCEPT_RECORD.md`` §5.4), the
-gas-generator power balance (``LIQ8_POWER_BALANCE.md``) and the regenerative
-cooling estimate (``LIQ9_REGENERATIVE_COOLING.md``).
+power balances (``LIQ8_POWER_BALANCE.md``, ``LIQ10_CLOSED_CYCLES.md``) and the
+regenerative cooling estimate (``LIQ9_REGENERATIVE_COOLING.md``).
 
 This module holds the shapes: the row, the stated inputs, the cycle table
 that needs no upstream value, and the record with its versioned JSON. The
@@ -29,11 +29,13 @@ from enum import StrEnum
 from typing import Any, Final
 
 from .cooling import CoolingInputs
-from .power import PowerInputs
+from .power import CYCLE_FIELDS, PowerInputs
 from .propulsion_system.records import Upstream, fingerprint
 from .requirement import CyclePreference, FeedArchitecture, RequirementFormatError
 
 __all__ = [
+    "CLOSED_CYCLE_GATE",
+    "CLOSED_CYCLE_ROWS",
     "CONCEPT_SCHEMA",
     "CONCEPT_SCHEMA_VERSION",
     "CONCEPT_SCHEMA_VERSIONS",
@@ -56,12 +58,14 @@ __all__ = [
 CONCEPT_SCHEMA: Final = "rocketforge.engine-concept"
 #: Version 1 is the LIQ-7 record. Version 2 is written only when the record
 #: holds power inputs (LIQ-8 §6), so a record without them stays version 1.
-#: Version 3 is written only when it holds cooling inputs (LIQ-9 §6).
+#: Version 3 is written only when it holds cooling inputs (LIQ-9 §6), and
+#: version 4 only when it holds rows of a closed cycle (LIQ-10 §6).
 CONCEPT_SCHEMA_VERSION: Final = 1
 POWER_SCHEMA_VERSION: Final = 2
 COOLING_SCHEMA_VERSION: Final = 3
+CLOSED_CYCLE_SCHEMA_VERSION: Final = 4
 CONCEPT_SCHEMA_VERSIONS: Final = (CONCEPT_SCHEMA_VERSION, POWER_SCHEMA_VERSION,
-                                  COOLING_SCHEMA_VERSION)
+                                  COOLING_SCHEMA_VERSION, CLOSED_CYCLE_SCHEMA_VERSION)
 
 #: The gates a concept reads, in chain order. SYS-5 is optional.
 GATES: Final = ("LIQ-2", "LIQ-3", "LIQ-4", "LIQ-5", "LIQ-6", "SYS-5")
@@ -71,6 +75,8 @@ OWN_GATE: Final = "LIQ-7"
 POWER_GATE: Final = "LIQ-8"
 #: The source of a regenerative-cooling row (LIQ-9).
 COOLING_GATE: Final = "LIQ-9"
+#: The source of a power-balance row of a cycle that dumps nothing (LIQ-10).
+CLOSED_CYCLE_GATE: Final = "LIQ-10"
 
 
 class RowState(StrEnum):
@@ -110,7 +116,8 @@ GROUPS: Final[tuple[tuple[str, str], ...]] = (
 _GROUP_KEYS = frozenset(key for key, _title in GROUPS)
 _BRANCHES = ("", "oxidiser", "fuel")
 
-#: (key, label, SI unit, per branch). Filled by LIQ-8 and LIQ-10 (LIQ-8 §4).
+#: (key, label, SI unit, per branch). Filled by LIQ-8 (§4) for a gas generator;
+#: also the rows of an engine whose cycle is open or that has none.
 CYCLE_ROWS: Final[tuple[tuple[str, str, str, bool], ...]] = (
     ("pump_inlet_pressure", "Pump inlet pressure", "Pa", True),
     ("pump_pressure_rise", "Pump pressure rise", "Pa", True),
@@ -138,8 +145,79 @@ CYCLE_ROWS: Final[tuple[tuple[str, str, str, bool], ...]] = (
     ("engine_impulse", "Isp with the dumped exhaust (ideal)", "s", False),
     ("dumped_exhaust_penalty", "Isp penalty of dumped turbine exhaust", "s", False),
 )
-#: Rows that exist only when the turbine exhaust is dumped.
-DUMPED_ROWS: Final = frozenset({"exhaust_impulse", "engine_impulse", "dumped_exhaust_penalty"})
+_PUMP_ROWS: Final[tuple[tuple[str, str, str, bool], ...]] = (
+    ("pump_inlet_pressure", "Pump inlet pressure", "Pa", True),
+    ("pump_discharge_pressure", "Pump discharge pressure", "Pa", True),
+    ("pump_pressure_rise", "Pump pressure rise", "Pa", True),
+    ("pump_head", "Pump head", "m", True),
+    ("pump_efficiency", "Pump efficiency", "", True),
+    ("pump_flow", "Pump flow", "kg/s", True),
+    ("pump_power", "Pump power", "W", True),
+)
+
+
+def _turbine_rows(branched: bool) -> tuple[tuple[str, str, str, bool], ...]:
+    return (
+        ("turbine_pressure_ratio", "Turbine pressure ratio", "", branched),
+        ("turbine_exit_pressure", "Turbine exit pressure, at the main injector", "Pa", branched),
+        ("turbine_exit_temperature", "Turbine exit temperature", "K", branched),
+        ("turbine_power", "Turbine power", "W", branched),
+        ("turbine_flow", "Turbine flow", "kg/s", branched),
+        ("turbine_flow_share", "Turbine flow, share of the engine flow", "", branched),
+    )
+
+
+_NO_DUMP: Final = (
+    ("engine_flow", "Engine flow", "kg/s", False),
+    ("dumped_exhaust_penalty", "Isp penalty of dumped turbine exhaust", "s", False),
+)
+
+#: The rows of the cycles whose turbine exhausts into the chamber (LIQ-10 §4).
+CLOSED_CYCLE_ROWS: Final[Mapping[CyclePreference, tuple[tuple[str, str, str, bool], ...]]] = {
+    CyclePreference.EXPANDER: (
+        *_PUMP_ROWS,
+        ("mechanical_efficiency", "Mechanical efficiency, turbine to pumps", "", False),
+        ("turbine_inlet_pressure", "Turbine inlet pressure, at the jacket outlet", "Pa", False),
+        ("turbine_gas_temperature", "Turbine inlet temperature, at the jacket outlet", "K",
+         False),
+        ("turbine_temperature_limit", "Turbine-inlet temperature limit", "K", False),
+        ("turbine_efficiency", "Turbine efficiency", "", False),
+        *_turbine_rows(False),
+        ("turbine_bypass", "Coolant that bypasses the turbine", "", False),
+        *_NO_DUMP),
+    CyclePreference.STAGED_COMBUSTION: (
+        *_PUMP_ROWS,
+        ("kick_pump_flow", "Kick pump flow, to the preburner", "kg/s", True),
+        ("kick_pump_rise", "Kick pump pressure rise", "Pa", True),
+        ("kick_pump_power", "Kick pump power", "W", True),
+        ("mechanical_efficiency", "Mechanical efficiency, turbine to pumps", "", False),
+        ("drive_mixture_ratio", "Preburner O/F", "", False),
+        ("preburner_share", "Share of the rich branch through the preburner", "", False),
+        ("preburner_drop", "Preburner injector drop / preburner pressure", "", False),
+        ("drive_pressure", "Preburner pressure, at the turbine inlet", "Pa", False),
+        ("turbine_gas_temperature", "Preburner gas temperature", "K", False),
+        ("turbine_gas_cp", "Preburner gas cp", "J/(kg·K)", False),
+        ("turbine_gas_gamma", "Preburner gas γ", "", False),
+        ("turbine_gas_condensed", "Preburner gas, condensed mass fraction", "", False),
+        ("turbine_temperature_limit", "Turbine-inlet temperature limit", "K", False),
+        ("turbine_efficiency", "Turbine efficiency", "", False),
+        *_turbine_rows(False),
+        *_NO_DUMP),
+    CyclePreference.FULL_FLOW_STAGED_COMBUSTION: (
+        *_PUMP_ROWS,
+        ("mechanical_efficiency", "Mechanical efficiency, each turbine to its pump", "", False),
+        ("drive_mixture_ratio", "Preburner O/F", "", True),
+        ("preburner_drop", "Preburner injector drop / preburner pressure", "", False),
+        ("drive_pressure", "Preburner pressure, at the turbine inlet", "Pa", True),
+        ("turbine_gas_temperature", "Preburner gas temperature", "K", True),
+        ("turbine_gas_cp", "Preburner gas cp", "J/(kg·K)", True),
+        ("turbine_gas_gamma", "Preburner gas γ", "", True),
+        ("turbine_gas_condensed", "Preburner gas, condensed mass fraction", "", True),
+        ("turbine_temperature_limit", "Turbine-inlet temperature limit", "K", False),
+        ("turbine_efficiency", "Turbine efficiency", "", True),
+        *_turbine_rows(True),
+        *_NO_DUMP),
+}
 
 #: (key, label, SI unit). Filled by LIQ-9 (LIQ-9 §4).
 COOLING_ROWS: Final[tuple[tuple[str, str, str], ...]] = (
@@ -170,24 +248,21 @@ COOLING_ROWS: Final[tuple[tuple[str, str, str], ...]] = (
 
 FEED_OPEN: Final = "feed architecture open in LIQ-2"
 CYCLE_OPEN: Final = "cycle open in LIQ-2"
-NO_CYCLE_MODEL: Final = "no cycle model in this build"
 NO_BALANCE: Final = "power balance not computed"
 PRESSURE_FED: Final = "pressure-fed engine: no pump, turbine or power cycle"
-EXHAUST_TO_CHAMBER: Final = ("staged combustion: the turbine exhaust enters the main chamber, "
-                             "so none is dumped")
+EXHAUST_TO_CHAMBER: Final = "the turbine exhaust enters the main chamber, so none is dumped"
 
 
 def power_balance_applies(feed: FeedArchitecture, cycle: CyclePreference | None) -> bool:
-    """Whether LIQ-8 models this engine's cycle: pump-fed with a gas generator."""
-    return feed is FeedArchitecture.PUMP_FED and cycle is CyclePreference.GAS_GENERATOR
+    """Whether this engine's cycle has a power balance: LIQ-8 or LIQ-10."""
+    return feed is FeedArchitecture.PUMP_FED and cycle in CYCLE_FIELDS
 
 
-def cycle_state(feed: FeedArchitecture, cycle: CyclePreference | None,
-                key: str) -> tuple[RowState, str]:
-    """The state and reason of a cycle row that no model fills (§4.4).
+def cycle_state(feed: FeedArchitecture, cycle: CyclePreference | None) -> tuple[RowState, str]:
+    """The state and reason of every cycle row that no model fills (§4.4).
 
-    A gas generator's rows come from the LIQ-8 balance; this table never says
-    a row is Computed.
+    The rows of a pump-fed engine with a stated cycle come from LIQ-8 or
+    LIQ-10; this never says a row is Computed.
     """
     if feed is FeedArchitecture.PRESSURE_FED:
         return RowState.NOT_APPLICABLE, PRESSURE_FED
@@ -195,12 +270,7 @@ def cycle_state(feed: FeedArchitecture, cycle: CyclePreference | None,
         return RowState.UNRESOLVED, FEED_OPEN
     if cycle is None or cycle is CyclePreference.AUTO:
         return RowState.UNRESOLVED, CYCLE_OPEN
-    if power_balance_applies(feed, cycle):
-        return RowState.UNRESOLVED, NO_BALANCE
-    if key in DUMPED_ROWS and cycle in (
-            CyclePreference.STAGED_COMBUSTION, CyclePreference.FULL_FLOW_STAGED_COMBUSTION):
-        return RowState.NOT_APPLICABLE, EXHAUST_TO_CHAMBER
-    return RowState.UNRESOLVED, NO_CYCLE_MODEL
+    return RowState.UNRESOLVED, NO_BALANCE
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,7 +301,7 @@ class ConceptRow:
             raise ValueError(f"{self.key}: unknown group {self.group!r}")
         if self.branch not in _BRANCHES:
             raise ValueError(f"{self.key}: unknown branch {self.branch!r}")
-        if self.source not in (*GATES, OWN_GATE, POWER_GATE, COOLING_GATE):
+        if self.source not in (*GATES, OWN_GATE, POWER_GATE, COOLING_GATE, CLOSED_CYCLE_GATE):
             raise ValueError(f"{self.key}: unknown source gate {self.source!r}")
         if self.value is not None and not math.isfinite(self.value):
             raise ValueError(f"{self.key}: a value is finite")
@@ -280,7 +350,7 @@ class ConceptInputs:
     mass_basis: MassBasis | None = None
     eta_cstar: float | None = None              # c*_real / c*_ideal
     eta_cf: float | None = None                 # CF_real / CF_ideal
-    power: PowerInputs = PowerInputs()          # LIQ-8, a gas-generator engine only
+    power: PowerInputs = PowerInputs()          # LIQ-8 and LIQ-10, a pump-fed engine
     cooling: CoolingInputs = CoolingInputs()    # LIQ-9, any engine
 
     def issues(self) -> tuple[tuple[str, str, str], ...]:
@@ -393,6 +463,8 @@ class ConceptRecord:
 
     @property
     def schema_version(self) -> int:
+        if any(row.source == CLOSED_CYCLE_GATE for row in self.rows):
+            return CLOSED_CYCLE_SCHEMA_VERSION
         if not self.inputs.cooling.empty:
             return COOLING_SCHEMA_VERSION
         return CONCEPT_SCHEMA_VERSION if self.inputs.power.empty else POWER_SCHEMA_VERSION

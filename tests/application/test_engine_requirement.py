@@ -96,13 +96,16 @@ def test_the_reference_mixture_ratio_is_read_from_the_catalogue():
     assert service.reference_mixture_ratio(blocked) is None
 
 
-def test_every_cycle_option_is_marked_unmodelled_and_ffsc_says_so():
+def test_every_cycle_option_is_intent_here_and_says_where_it_is_balanced():
+    from rocketforge.engine.power import CYCLE_FIELDS
+
     assert [o["key"] for o in service.CYCLE_OPTIONS] == [c.value for c in CyclePreference]
-    assert all(o["modelled"] is False for o in service.CYCLE_OPTIONS)
-    ffsc = next(o for o in service.CYCLE_OPTIONS
-                if o["key"] == "full_flow_staged_combustion")
-    assert "future-modelled intent" in ffsc["note"]
-    assert "no full-flow" in ffsc["note"].lower()
+    for option in service.CYCLE_OPTIONS:
+        modelled = CyclePreference(option["key"]) in CYCLE_FIELDS
+        assert option["modelled"] is modelled
+        assert ("Recorded intent. Engine Concept computes" in option["note"]) is modelled
+    expander = next(o for o in service.CYCLE_OPTIONS if o["key"] == "expander")
+    assert "bleed expander has no model" in expander["note"]
 
 
 def test_option_keys_are_plain_strings_matching_the_domain():
@@ -212,7 +215,7 @@ def test_feed_and_cycle_stay_consistent_through_the_controller(controller):
     assert controller.property("cycle") == "auto"
     controller.setCycle("full_flow_staged_combustion")
     assert controller.requirement().cycle is CyclePreference.FULL_FLOW_STAGED_COMBUSTION
-    assert "future-modelled intent" in controller.property("cycleNote")
+    assert "Recorded intent" in controller.property("cycleNote")
     controller.setFeed("pressure_fed")
     assert controller.requirement().cycle is None and controller.property("cycle") == ""
 

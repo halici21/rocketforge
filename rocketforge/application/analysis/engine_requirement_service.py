@@ -128,21 +128,22 @@ FEED_OPTIONS: tuple[dict, ...] = (
             "Pumps deliver the propellants; the power cycle is a separate choice."),
 )
 
-#: Every cycle is recorded intent in LIQ-2. ``modelled`` is False for all of
-#: them and says so; full-flow staged combustion carries its own note because
-#: it is the one a reader is most likely to expect a model behind.
+#: Every cycle is recorded intent in LIQ-2, which computes none of them.
+#: ``modelled`` says whether the Engine Concept page can balance it later
+#: (LIQ-8, LIQ-10).
 CYCLE_OPTIONS: tuple[dict, ...] = (
     _option(CyclePreference.AUTO, "Auto", "Cycle left open.", modelled=False),
     _option(CyclePreference.GAS_GENERATOR, "Gas generator",
-            "Recorded intent. No cycle model in this build.", modelled=False),
+            "Recorded intent. Engine Concept computes its power balance.", modelled=True),
     _option(CyclePreference.EXPANDER, "Expander",
-            "Recorded intent. No cycle model in this build.", modelled=False),
+            "Recorded intent. Engine Concept computes the power balance of a closed "
+            "expander; a bleed expander has no model.", modelled=True),
     _option(CyclePreference.STAGED_COMBUSTION, "Staged combustion",
-            "Recorded intent. No cycle model in this build.", modelled=False),
+            "Recorded intent. Engine Concept computes its power balance, with one "
+            "preburner.", modelled=True),
     _option(CyclePreference.FULL_FLOW_STAGED_COMBUSTION, "Full-flow staged combustion",
-            "Recorded as future-modelled intent. RocketForge has no full-flow "
-            "staged-combustion model; no preburner or power balance is computed.",
-            modelled=False),
+            "Recorded intent. Engine Concept computes its power balance, with two "
+            "preburners.", modelled=True),
 )
 
 PRIORITY_OPTIONS: tuple[dict, ...] = (

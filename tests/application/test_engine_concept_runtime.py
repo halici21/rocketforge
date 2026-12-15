@@ -19,7 +19,9 @@ Then:
    gas-generator engine; the power section appears, typing its inputs through
    the real fields calls no solver, and one press of Record makes exactly one
    equilibrium call and closes the balance;
-7. **negative control** -- another real solve registers calls again.
+7. **staged combustion** (LIQ-10) -- the same section shows that cycle's inputs,
+   keeps what was typed, and records only on Record;
+8. **negative control** -- another real solve registers calls again.
 """
 from __future__ import annotations
 
@@ -293,7 +295,28 @@ def _drive() -> dict:
     out["cooling_flux_text"] = named("conceptValue_cooling.throat_heat_flux").property("text")
     out["cooling_version"] = concept.result().schema_version
 
-    # 7. negative control
+    # 7. another cycle (LIQ-10): its own inputs on the same page, the typed ones kept
+    def power_fields():
+        return sorted(i.objectName()[13:] for i in items()
+                      if i.objectName().startswith("conceptPower_"))
+    out["gg_fields"] = power_fields()
+    req.setCycle("staged_combustion"); settle()
+    build_chain(); settle(0.3)
+    out["staged_fields"] = power_fields()
+    out["staged_title"] = named("conceptPowerSection").property("text")
+    out["staged_kept_text"] = named("conceptPower_turbine_efficiency").property("text")
+    calls.clear()
+    solved, before = len(provider.calls), recorded()
+    for key, text in (("preburner_share", "80"), ("preburner_drop", "15")):
+        type_into("conceptPower_" + key, text)
+    out["staged_typed_calls"] = [total(), len(provider.calls) - solved, recorded() - before]
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
+    staged_record = concept.result()
+    out["staged_record"] = [recorded() - before, staged_record.schema_version]
+    out["staged_pressure"] = staged_record.row("cycle.drive_pressure").value
+    out["staged_pressure_text"] = named("conceptValue_cycle.drive_pressure").property("text")
+
+    # 8. negative control
     calls.clear()
     iso.setMachAndSolve(3.0); settle()
     out["negative_control_calls"] = total()
@@ -377,6 +400,19 @@ def test_cooling_is_typed_without_a_solve_and_recorded_with_one_transport_call(r
     assert run["cooling_flux"] > 0.0
     assert run["cooling_flux_text"] == format(run["cooling_flux"] * 1e-6, ",.4g")
     assert run["cooling_version"] == 3
+
+
+def test_another_cycle_shows_its_own_inputs_and_keeps_what_was_typed(run):
+    """LIQ-10: the same section, other fields; nothing is solved until Record."""
+    assert len(run["gg_fields"]) == 14 and len(run["staged_fields"]) == 13
+    assert set(run["staged_fields"]) - set(run["gg_fields"]) == {"preburner_share",
+                                                                 "preburner_drop"}
+    assert run["staged_title"] == "Power balance · staged combustion"
+    assert run["staged_kept_text"] == "0.55"
+    assert run["staged_typed_calls"] == [0, 0, 0]
+    assert run["staged_record"] == [1, 4]
+    assert run["staged_pressure"] > 0.0
+    assert run["staged_pressure_text"] == format(run["staged_pressure"] * 1e-5, ",.4f")
 
 
 def test_no_qml_warning(run):

@@ -321,19 +321,14 @@ def test_a_current_sys5_marks_the_other_modes_margins_not_applicable(full):
 
 CYCLE_KEYS = ["pump_pressure_rise", "pump_power", "turbine_power", "turbine_flow",
               "turbine_flow_share", "turbine_gas_temperature", "turbine_pressure_ratio"]
-#: A gas generator's rows are LIQ-8's and are tested in test_engine_power.py.
+#: The rows of a stated cycle are LIQ-8's and LIQ-10's: test_engine_power.py and
+#: test_engine_closed_cycle.py.
 CYCLES = [
     (FeedArchitecture.PRESSURE_FED, None, "not_applicable", "not_applicable"),
     (FeedArchitecture.AUTO, None, "feed architecture open in LIQ-2",
      "feed architecture open in LIQ-2"),
     (FeedArchitecture.PUMP_FED, CyclePreference.AUTO, "cycle open in LIQ-2",
      "cycle open in LIQ-2"),
-    (FeedArchitecture.PUMP_FED, CyclePreference.EXPANDER, "no cycle model in this build",
-     "no cycle model in this build"),
-    (FeedArchitecture.PUMP_FED, CyclePreference.STAGED_COMBUSTION,
-     "no cycle model in this build", "not_applicable"),
-    (FeedArchitecture.PUMP_FED, CyclePreference.FULL_FLOW_STAGED_COMBUSTION,
-     "no cycle model in this build", "not_applicable"),
 ]
 
 
