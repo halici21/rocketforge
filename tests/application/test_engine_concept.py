@@ -321,14 +321,13 @@ def test_a_current_sys5_marks_the_other_modes_margins_not_applicable(full):
 
 CYCLE_KEYS = ["pump_pressure_rise", "pump_power", "turbine_power", "turbine_flow",
               "turbine_flow_share", "turbine_gas_temperature", "turbine_pressure_ratio"]
+#: A gas generator's rows are LIQ-8's and are tested in test_engine_power.py.
 CYCLES = [
     (FeedArchitecture.PRESSURE_FED, None, "not_applicable", "not_applicable"),
     (FeedArchitecture.AUTO, None, "feed architecture open in LIQ-2",
      "feed architecture open in LIQ-2"),
     (FeedArchitecture.PUMP_FED, CyclePreference.AUTO, "cycle open in LIQ-2",
      "cycle open in LIQ-2"),
-    (FeedArchitecture.PUMP_FED, CyclePreference.GAS_GENERATOR, "no cycle model in this build",
-     "no cycle model in this build"),
     (FeedArchitecture.PUMP_FED, CyclePreference.EXPANDER, "no cycle model in this build",
      "no cycle model in this build"),
     (FeedArchitecture.PUMP_FED, CyclePreference.STAGED_COMBUSTION,
@@ -563,7 +562,7 @@ def test_the_record_round_trips(full):
 
 def test_unknown_schema_version_or_a_hand_edit_is_refused(full):
     payload = json.loads(record(full).to_json())
-    for change in ({"schema": "rocketforge.other"}, {"version": 2}):
+    for change in ({"schema": "rocketforge.other"}, {"version": 2}, {"version": 3}):
         with pytest.raises(RequirementFormatError):
             ConceptRecord.from_dict({**payload, **change})
     edited = json.loads(json.dumps(payload))

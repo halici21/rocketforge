@@ -15,7 +15,11 @@ Then:
 5. **after recording** -- theme, size and re-entry record nothing; a changed
    stated input makes the concept stale and records nothing; opening the
    context reads the catalog and records nothing;
-6. **negative control** -- another real solve registers calls again.
+6. **a gas generator** (LIQ-8) -- the chain is rebuilt for a pump-fed
+   gas-generator engine; the power section appears, typing its inputs through
+   the real fields calls no solver, and one press of Record makes exactly one
+   equilibrium call and closes the balance;
+7. **negative control** -- another real solve registers calls again.
 """
 from __future__ import annotations
 
@@ -164,19 +168,23 @@ def _drive() -> dict:
     req.setThrust("1000"); req.setBurnTime("200"); req.setPair("sutton-o2-ch4"); settle()
     trade.setStudyPressure("10"); trade.setRatioMode("catalogue")
     trade.setPerformanceBasis("ideal_area_ratio"); trade.setAreaRatio("40")
-    trade.runTrade()
-    deadline = time.perf_counter() + 120
-    settle(0.2)
-    while trade.property("busy") and time.perf_counter() < deadline:
-        settle(0.1)
-    trade.selectCandidate("sutton-o2-ch4"); settle()
-    sizing.runSizing(); settle()
     geo.setCharacteristicLength("1"); geo.setContractionRatio("3"); geo.setHalfAngle("25")
-    geo.computeGeometry(); settle()
     for branch, dp, cd, rho in (("oxidiser", "20", "0.8", "1141"), ("fuel", "15", "0.75", "422.6")):
         inj.setValue(branch, "pressure_drop", dp); inj.setValue(branch, "discharge_coefficient", cd)
         inj.setValue(branch, "density", rho)
-    inj.computeInjector(); settle()
+
+    def build_chain():
+        trade.runTrade()
+        deadline = time.perf_counter() + 120
+        settle(0.2)
+        while trade.property("busy") and time.perf_counter() < deadline:
+            settle(0.1)
+        trade.selectCandidate("sutton-o2-ch4"); settle()
+        sizing.runSizing(); settle()
+        geo.computeGeometry(); settle()
+        inj.computeInjector(); settle()
+
+    build_chain()
     out["chain_ok"] = [sizing.property("resultOk"), geo.property("resultOk"),
                        inj.property("resultOk")]
 
@@ -235,7 +243,38 @@ def _drive() -> dict:
     out["after_catalog_reads"] = catalog_reads()
     out["record_count_after"] = concept.property("recordCount")
 
-    # 5. negative control
+    # 5. the gas-generator engine (LIQ-8)
+    provider = gateway._provider
+    out["power_hidden_before"] = not named("conceptPowerSection").property("visible")
+    req.setFeed("pump_fed"); req.setCycle("gas_generator"); settle()
+    for branch in ("oxidiser", "fuel"):
+        for term in ("feed_line_loss", "valve_loss", "cooling_jacket_loss", "dynamic_head",
+                     "other_loss", "margin"):
+            inj.setLossMode(branch, term, "not_applicable")
+    build_chain()
+    out["power_shown"] = named("conceptPowerSection").property("visible")
+    calls.clear()
+    solved = len(provider.calls)
+    for key, text in (("oxidiser_inlet_pressure", "4"), ("fuel_inlet_pressure", "3"),
+                      ("oxidiser_pump_efficiency", "0.7"), ("fuel_pump_efficiency", "0.65"),
+                      ("drive_mixture_ratio", "0.35"), ("drive_pressure", "60"),
+                      ("turbine_pressure_ratio", "16"), ("turbine_efficiency", "0.55"),
+                      ("mechanical_efficiency", "0.98"), ("temperature_limit", "1000"),
+                      ("exhaust_impulse", "100")):
+        type_into("conceptPower_" + key, text)
+    out["power_typed_calls"] = [total(), len(provider.calls) - solved, recorded()]
+    out["power_field_text"] = named("conceptPower_drive_pressure").property("text")
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
+    out["power_record"] = [recorded(), len(provider.calls) - solved]
+    power_record = concept.result()
+    out["power_rows"] = {k: power_record.row(f"cycle.{k}").value
+                         for k in ("turbine_flow", "turbine_power")}
+    out["power_flow_text"] = named("conceptValue_cycle.turbine_flow").property("text")
+    out["power_warning"] = [i.property("text") for i in items()
+                            if i.objectName() == "conceptPowerWarning"]
+    out["power_status"] = named("conceptStatus").property("text")
+
+    # 6. negative control
     calls.clear()
     iso.setMachAndSolve(3.0); settle()
     out["negative_control_calls"] = total()
@@ -297,6 +336,18 @@ def test_after_recording_nothing_records_and_an_input_makes_it_stale(run):
     assert run["after_catalog_reads"] == 1           # opening the context reads, once
     assert run["context_note"] == "No list is formed: feed architecture open in LIQ-2."
     assert "configurations record a pair and a cycle" in run["context_coverage"]
+
+
+def test_a_gas_generator_engine_records_its_balance_with_one_equilibrium_call(run):
+    assert run["power_hidden_before"] and run["power_shown"]
+    assert run["power_typed_calls"] == [0, 0, 0]     # typing solves and records nothing
+    assert run["power_field_text"] == "60"
+    assert run["power_record"] == [1, 1]
+    flow = run["power_rows"]["turbine_flow"]
+    assert flow > 0.0 and run["power_rows"]["turbine_power"] > 0.0
+    assert run["power_flow_text"] == format(flow, ",.4f")
+    assert len(run["power_warning"]) == 1 and "turbine-inlet limit" in run["power_warning"][0]
+    assert run["power_status"].startswith("Recorded with")
 
 
 def test_no_qml_warning(run):

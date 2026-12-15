@@ -185,6 +185,11 @@ Those stay on their own page, and each group links to it.
 These rows are filled by LIQ-8 (gas generator) and LIQ-10 (expander,
 staged combustion). In LIQ-7 none is Computed.
 
+**Since LIQ-8** the gas-generator rows are computed, more rows are in the
+group, and a record with power inputs is version 2
+([LIQ8_POWER_BALANCE.md](LIQ8_POWER_BALANCE.md) §4, §6). The table below is
+LIQ-7's own state.
+
 Rows: pump pressure rise (per branch), pump power (per branch), turbine
 power, turbine-drive flow, turbine-drive flow as a share of the total,
 turbine-drive gas temperature, turbine pressure ratio, and the Isp penalty

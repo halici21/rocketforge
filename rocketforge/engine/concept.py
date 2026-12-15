@@ -5,9 +5,10 @@ It keeps one ledger in which every row is Computed, Stated, Unresolved or Not
 applicable, with its unit, its source gate and, when it has no value, the
 reason. The concept adds no physics: every value already exists in an
 upstream record, or the designer states it on the concept page, or it is
-Unresolved. The single declared exception is the specific impulse with
-stated corrections, a product of three recorded operands
-(``docs/engineering/design/LIQ7_ENGINE_CONCEPT_RECORD.md`` §5.4).
+Unresolved. The declared exceptions are the specific impulse with stated
+corrections, a product of three recorded operands
+(``docs/engineering/design/LIQ7_ENGINE_CONCEPT_RECORD.md`` §5.4), and the
+gas-generator power balance (``LIQ8_POWER_BALANCE.md``).
 
 This module holds the shapes: the row, the stated inputs, the cycle table
 that needs no upstream value, and the record with its versioned JSON. The
@@ -26,12 +27,14 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Final
 
+from .power import PowerInputs
 from .propulsion_system.records import Upstream, fingerprint
 from .requirement import CyclePreference, FeedArchitecture, RequirementFormatError
 
 __all__ = [
     "CONCEPT_SCHEMA",
     "CONCEPT_SCHEMA_VERSION",
+    "CONCEPT_SCHEMA_VERSIONS",
     "COOLING_ROWS",
     "CYCLE_ROWS",
     "ConceptInputs",
@@ -41,17 +44,25 @@ __all__ = [
     "GATES",
     "GROUPS",
     "MassBasis",
+    "POWER_GATE",
     "RowState",
     "cycle_state",
+    "power_balance_applies",
 ]
 
 CONCEPT_SCHEMA: Final = "rocketforge.engine-concept"
+#: Version 1 is the LIQ-7 record. Version 2 is written only when the record
+#: holds power inputs (LIQ-8 §6), so a record without them stays version 1.
 CONCEPT_SCHEMA_VERSION: Final = 1
+POWER_SCHEMA_VERSION: Final = 2
+CONCEPT_SCHEMA_VERSIONS: Final = (CONCEPT_SCHEMA_VERSION, POWER_SCHEMA_VERSION)
 
 #: The gates a concept reads, in chain order. SYS-5 is optional.
 GATES: Final = ("LIQ-2", "LIQ-3", "LIQ-4", "LIQ-5", "LIQ-6", "SYS-5")
 #: The source of a value stated on the concept page itself.
 OWN_GATE: Final = "LIQ-7"
+#: The source of a gas-generator power-balance row (LIQ-8).
+POWER_GATE: Final = "LIQ-8"
 
 
 class RowState(StrEnum):
@@ -91,17 +102,36 @@ GROUPS: Final[tuple[tuple[str, str], ...]] = (
 _GROUP_KEYS = frozenset(key for key, _title in GROUPS)
 _BRANCHES = ("", "oxidiser", "fuel")
 
-#: (key, label, SI unit, per branch). Filled by LIQ-8 and LIQ-10 (§4.4).
+#: (key, label, SI unit, per branch). Filled by LIQ-8 and LIQ-10 (LIQ-8 §4).
 CYCLE_ROWS: Final[tuple[tuple[str, str, str, bool], ...]] = (
+    ("pump_inlet_pressure", "Pump inlet pressure", "Pa", True),
     ("pump_pressure_rise", "Pump pressure rise", "Pa", True),
+    ("pump_head", "Pump head", "m", True),
+    ("pump_efficiency", "Pump efficiency", "", True),
+    ("pump_flow", "Pump flow", "kg/s", True),
     ("pump_power", "Pump power", "W", True),
+    ("mechanical_efficiency", "Mechanical efficiency, turbine to pumps", "", False),
+    ("drive_mixture_ratio", "Gas-generator O/F", "", False),
+    ("drive_pressure", "Gas-generator pressure", "Pa", False),
+    ("turbine_gas_temperature", "Turbine-drive gas temperature", "K", False),
+    ("turbine_gas_cp", "Turbine-drive gas cp", "J/(kg·K)", False),
+    ("turbine_gas_gamma", "Turbine-drive gas γ", "", False),
+    ("turbine_gas_condensed", "Turbine-drive gas, condensed mass fraction", "", False),
+    ("turbine_temperature_limit", "Turbine-inlet temperature limit", "K", False),
+    ("turbine_efficiency", "Turbine efficiency", "", False),
+    ("turbine_pressure_ratio", "Turbine pressure ratio", "", False),
+    ("turbine_exit_pressure", "Turbine exit pressure", "Pa", False),
+    ("turbine_exit_temperature", "Turbine exit temperature", "K", False),
     ("turbine_power", "Turbine power", "W", False),
     ("turbine_flow", "Turbine-drive flow", "kg/s", False),
     ("turbine_flow_share", "Turbine-drive flow, share of the total", "", False),
-    ("turbine_gas_temperature", "Turbine-drive gas temperature", "K", False),
-    ("turbine_pressure_ratio", "Turbine pressure ratio", "", False),
+    ("engine_flow", "Engine flow, chamber and turbine drive", "kg/s", False),
+    ("exhaust_impulse", "Isp of the dumped exhaust", "s", False),
+    ("engine_impulse", "Isp with the dumped exhaust (ideal)", "s", False),
     ("dumped_exhaust_penalty", "Isp penalty of dumped turbine exhaust", "s", False),
 )
+#: Rows that exist only when the turbine exhaust is dumped.
+DUMPED_ROWS: Final = frozenset({"exhaust_impulse", "engine_impulse", "dumped_exhaust_penalty"})
 
 #: (key, label, SI unit). Filled by LIQ-9 (§4.5).
 COOLING_ROWS: Final[tuple[tuple[str, str, str], ...]] = (
@@ -114,21 +144,33 @@ COOLING_ROWS: Final[tuple[tuple[str, str, str], ...]] = (
 FEED_OPEN: Final = "feed architecture open in LIQ-2"
 CYCLE_OPEN: Final = "cycle open in LIQ-2"
 NO_CYCLE_MODEL: Final = "no cycle model in this build"
+NO_BALANCE: Final = "power balance not computed"
 PRESSURE_FED: Final = "pressure-fed engine: no pump, turbine or power cycle"
 EXHAUST_TO_CHAMBER: Final = ("staged combustion: the turbine exhaust enters the main chamber, "
                              "so none is dumped")
 
 
+def power_balance_applies(feed: FeedArchitecture, cycle: CyclePreference | None) -> bool:
+    """Whether LIQ-8 models this engine's cycle: pump-fed with a gas generator."""
+    return feed is FeedArchitecture.PUMP_FED and cycle is CyclePreference.GAS_GENERATOR
+
+
 def cycle_state(feed: FeedArchitecture, cycle: CyclePreference | None,
                 key: str) -> tuple[RowState, str]:
-    """The state and reason of one cycle row (§4.4). No cycle row is Computed in LIQ-7."""
+    """The state and reason of a cycle row that no model fills (§4.4).
+
+    A gas generator's rows come from the LIQ-8 balance; this table never says
+    a row is Computed.
+    """
     if feed is FeedArchitecture.PRESSURE_FED:
         return RowState.NOT_APPLICABLE, PRESSURE_FED
     if feed is FeedArchitecture.AUTO:
         return RowState.UNRESOLVED, FEED_OPEN
     if cycle is None or cycle is CyclePreference.AUTO:
         return RowState.UNRESOLVED, CYCLE_OPEN
-    if key == "dumped_exhaust_penalty" and cycle in (
+    if power_balance_applies(feed, cycle):
+        return RowState.UNRESOLVED, NO_BALANCE
+    if key in DUMPED_ROWS and cycle in (
             CyclePreference.STAGED_COMBUSTION, CyclePreference.FULL_FLOW_STAGED_COMBUSTION):
         return RowState.NOT_APPLICABLE, EXHAUST_TO_CHAMBER
     return RowState.UNRESOLVED, NO_CYCLE_MODEL
@@ -162,7 +204,7 @@ class ConceptRow:
             raise ValueError(f"{self.key}: unknown group {self.group!r}")
         if self.branch not in _BRANCHES:
             raise ValueError(f"{self.key}: unknown branch {self.branch!r}")
-        if self.source not in (*GATES, OWN_GATE):
+        if self.source not in (*GATES, OWN_GATE, POWER_GATE):
             raise ValueError(f"{self.key}: unknown source gate {self.source!r}")
         if self.value is not None and not math.isfinite(self.value):
             raise ValueError(f"{self.key}: a value is finite")
@@ -202,12 +244,13 @@ class ConceptRow:
 
 @dataclass(frozen=True, slots=True)
 class ConceptInputs:
-    """What the concept page itself states (§4.6, §5.2). Nothing has a default."""
+    """What the concept page itself states (§4.6, §5.2; LIQ-8 §2.2). No defaults."""
 
     engine_mass: float | None = None            # kg
     mass_basis: MassBasis | None = None
     eta_cstar: float | None = None              # c*_real / c*_ideal
     eta_cf: float | None = None                 # CF_real / CF_ideal
+    power: PowerInputs = PowerInputs()          # LIQ-8, a gas-generator engine only
 
     def issues(self) -> tuple[tuple[str, str, str], ...]:
         """``(code, field, message)`` for every input that cannot be recorded."""
@@ -225,12 +268,16 @@ class ConceptInputs:
             value = getattr(self, name)
             if value is not None and not (math.isfinite(value) and 0.0 < value <= 1.0):
                 out.append((code, name, f"{label} must be above 0 and at most 1."))
-        return tuple(out)
+        return tuple(out) + self.power.issues()
 
     def to_dict(self) -> dict[str, Any]:
-        return {"engine_mass_kg": self.engine_mass,
-                "mass_basis": None if self.mass_basis is None else self.mass_basis.value,
-                "eta_cstar": self.eta_cstar, "eta_cf": self.eta_cf}
+        out: dict[str, Any] = {
+            "engine_mass_kg": self.engine_mass,
+            "mass_basis": None if self.mass_basis is None else self.mass_basis.value,
+            "eta_cstar": self.eta_cstar, "eta_cf": self.eta_cf}
+        if not self.power.empty:
+            out["power"] = self.power.to_dict()
+        return out
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> "ConceptInputs":
@@ -241,7 +288,8 @@ class ConceptInputs:
         basis = payload.get("mass_basis")
         return cls(engine_mass=number("engine_mass_kg"),
                    mass_basis=None if basis is None else MassBasis(basis),
-                   eta_cstar=number("eta_cstar"), eta_cf=number("eta_cf"))
+                   eta_cstar=number("eta_cstar"), eta_cf=number("eta_cf"),
+                   power=PowerInputs.from_dict(payload.get("power") or {}))
 
     @property
     def fingerprint(self) -> str:
@@ -309,8 +357,12 @@ class ConceptRecord:
     def fingerprint(self) -> str:
         return fingerprint(self._body())
 
+    @property
+    def schema_version(self) -> int:
+        return CONCEPT_SCHEMA_VERSION if self.inputs.power.empty else POWER_SCHEMA_VERSION
+
     def to_dict(self) -> dict[str, Any]:
-        return {"schema": CONCEPT_SCHEMA, "version": CONCEPT_SCHEMA_VERSION,
+        return {"schema": CONCEPT_SCHEMA, "version": self.schema_version,
                 "fingerprint": self.fingerprint, **self._body()}
 
     def to_json(self) -> str:
@@ -320,7 +372,7 @@ class ConceptRecord:
     def from_dict(cls, payload: Mapping[str, Any]) -> "ConceptRecord":
         if payload.get("schema") != CONCEPT_SCHEMA:
             raise RequirementFormatError(f"not an engine concept record: {payload.get('schema')!r}")
-        if payload.get("version") != CONCEPT_SCHEMA_VERSION:
+        if payload.get("version") not in CONCEPT_SCHEMA_VERSIONS:
             raise RequirementFormatError(
                 f"engine concept record version {payload.get('version')!r} is not supported")
         try:
@@ -335,6 +387,10 @@ class ConceptRecord:
                             for k, v in dict(payload.get("provenance", {})).items()})
         except (KeyError, TypeError, ValueError) as error:
             raise RequirementFormatError(f"malformed engine concept record: {error}") from error
+        if payload["version"] != record.schema_version:
+            raise RequirementFormatError(
+                f"malformed engine concept record: its content is version "
+                f"{record.schema_version}, not {payload['version']}")
         if payload.get("fingerprint") != record.fingerprint:
             raise RequirementFormatError("the engine concept record does not match its fingerprint")
         return record

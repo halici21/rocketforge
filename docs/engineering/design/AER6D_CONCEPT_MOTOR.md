@@ -92,6 +92,10 @@ gives less thrust; it is not re-sized (LIQ-7 §5.2 keeps re-sizing out).
   modelled (LIQ-7 §9).
 - Propellant mass: m_p = ṁ · t_b. With F constant, F10's
   impulse-proportional depletion is depletion at the flow ṁ.
+  **Since LIQ-8** a gas-generator concept also burns its turbine-drive flow,
+  so m_p = (ṁ + ṁ_g) · t_b when the record knows ṁ_g. When it does not, the
+  chamber flow alone counts and `CONCEPT_DRIVE_FLOW_MISSING` says so
+  ([LIQ8_POWER_BALANCE.md](LIQ8_POWER_BALANCE.md) §7).
 - Propellant CG: the vehicle's own motor's propellant CG, as stated on the
   example (the tank position is the vehicle's, not the engine's).
 - Propellant pitch inertia: the vehicle's stated value scaled by

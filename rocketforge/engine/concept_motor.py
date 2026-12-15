@@ -1,12 +1,14 @@
 """A vehicle motor from an engine concept record (AER-6d).
 
 The LIQ-7 engine concept record crosses to the vehicle side as its JSON text
-(schema ``rocketforge.engine-concept``, version 1). :func:`read_concept`
+(schema ``rocketforge.engine-concept``). :func:`read_concept`
 loads it with LIQ-7's own :class:`ConceptRecord` (schema, version,
 fingerprint and every row checked there), then reads the rows the motor
 needs by id; a row that is not Computed or Stated refuses, carrying the
 record's own reason. :func:`concept_motor` builds a constant-thrust
-motor at the concept's design point (M3, M4). Nothing has a fallback.
+motor at the concept's design point (M3, M4). A gas-generator engine also
+burns its turbine-drive flow, so that flow counts in the propellant mass when
+the record knows it (LIQ-8 §7). Nothing has a fallback.
 
 Design record: ``docs/engineering/design/AER6D_CONCEPT_MOTOR.md``.
 Pure, Qt-free, SI.
@@ -76,7 +78,9 @@ class ConceptCarried:
     thrust: float                    # F_d at the design ambient, N
     burn_time: float                 # s
     design_ambient: float            # p_d, Pa
-    mass_flow: float                 # kg/s
+    mass_flow: float                 # kg/s, through the chamber
+    drive_flow: float | None         # kg/s, turbine drive; None when there is none or not known
+    drive_flow_reason: str           # why it is missing from an engine that has one
     exit_diameter: float             # m
     exit_pressure: float | None      # Pa, for the over-expansion warning only
     isp_ideal: float | None          # s
@@ -136,6 +140,14 @@ def read_concept(payload: Mapping[str, Any]) -> ConceptCarried:
     reason = "" if corrected_value is not None else (
         "the record has no corrected Isp row" if corrected is None
         else corrected.reason or "the corrected Isp is not known")
+    # Turbine drive (LIQ-8): Not applicable means the engine has none; a row that
+    # is Unresolved, or a pump-fed record without one, means it is missing.
+    drive, drive_value = record.row("cycle.turbine_flow"), number("cycle.turbine_flow")
+    drive_reason = ""
+    if drive is None:
+        drive_reason = "the record has no turbine-drive flow row"
+    elif drive_value is None and drive.state is not RowState.NOT_APPLICABLE:
+        drive_reason = drive.reason or f"it is {drive.state.value}"
     return ConceptCarried(
         fingerprint=record.fingerprint,
         pair="" if pair is None else pair.text,
@@ -143,6 +155,8 @@ def read_concept(payload: Mapping[str, Any]) -> ConceptCarried:
         burn_time=values["requirement.burn_time"],
         design_ambient=values["requirement.design_ambient_pressure"],
         mass_flow=values["chamber.mass_flow"],
+        drive_flow=drive_value,
+        drive_flow_reason=drive_reason,
         exit_diameter=values["chamber.exit_diameter"],
         exit_pressure=number("chamber.exit_pressure"),
         isp_ideal=number("chamber.specific_impulse"),
@@ -191,7 +205,7 @@ def concept_motor(carried: ConceptCarried, basis: ThrustBasis,
                                     f"{carried.corrected_reason or 'the ideal Isp is not known'}.",
                                     "chamber.corrected_specific_impulse")
         thrust = carried.thrust * carried.isp_corrected / carried.isp_ideal
-    propellant = carried.mass_flow * carried.burn_time
+    propellant = (carried.mass_flow + (carried.drive_flow or 0.0)) * carried.burn_time
     inertia = None
     if vehicle_motor.propellant_pitch_inertia is not None and vehicle_motor.propellant_mass > 0:
         inertia = (vehicle_motor.propellant_pitch_inertia

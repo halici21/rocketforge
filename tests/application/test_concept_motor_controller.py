@@ -49,7 +49,7 @@ def test_a_loaded_concept_waits_for_a_basis(pages):
     assert v.vehicle().motor == example_motor
     assert v.motorSourceText.startswith("Example motor")
     assert "Choose a thrust basis" in v.conceptMessage
-    assert v.motorModel.count() == 9                  # the carried rows only
+    assert v.motorModel.count() == 10                 # the carried rows only
 
 
 def test_choosing_the_basis_flies_the_concept(pages):
@@ -65,7 +65,7 @@ def test_choosing_the_basis_flies_the_concept(pages):
     assert motor.propellant_mass == pytest.approx(
         _row(CORRECTED, "chamber.mass_flow")["value"] * T_B, rel=1e-15)
     assert v.motorSourceText.startswith("Engine concept " + json.loads(CORRECTED)["fingerprint"][:10])
-    assert v.motorModel.count() == 11
+    assert v.motorModel.count() == 12
     titles = [r["title"] for r in v.equationModel.rows()]
     assert "Concept motor thrust (ideal basis)" in titles
     assert "Concept motor propellant" in titles
@@ -125,7 +125,10 @@ def test_the_concept_survives_a_change_of_example(pages):
     codes = [r["code"] for r in v.diagnosticModel.rows()]
     assert "CONCEPT_NOZZLE_WIDER" in codes            # 216 mm on a 54 mm rocket
     v.loadExample("large")
-    assert "CONCEPT_NOZZLE_WIDER" not in [r["code"] for r in v.diagnosticModel.rows()]
+    codes = [r["code"] for r in v.diagnosticModel.rows()]
+    assert "CONCEPT_NOZZLE_WIDER" not in codes
+    # the fixture is a gas-generator concept recorded before LIQ-8: its drive flow is open
+    assert "CONCEPT_DRIVE_FLOW_MISSING" in codes
 
 
 def test_flight_takes_the_pressure_term_from_the_concept(pages):
