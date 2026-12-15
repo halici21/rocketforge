@@ -9,7 +9,7 @@ import "../components"
  * Engine Concept - the Liquid Engine chain recorded as one engine at its
  * design point (LIQ-7), with the power balance of a gas generator (LIQ-8) or of
  * an expander or staged-combustion cycle (LIQ-10), and the first-order
- * regenerative-cooling estimate (LIQ-9).
+ * regenerative-cooling estimate (LIQ-9), the engine length and envelope (LIQ-11).
  *
  * Nothing is recorded until Record concept is pressed. Opening the page,
  * editing an input, expanding the database context and changes upstream only
@@ -19,7 +19,7 @@ import "../components"
  *   - Each row is Computed, Stated, Unresolved or Not applicable, with its
  *     source gate. An Unresolved row says why and is never shown as zero.
  *   - Only the engine mass with its basis, the two correction factors, the
- *     cooling inputs and, for a pump-fed engine with a stated cycle, that
+ *     cooling and envelope inputs and, for a pump-fed engine with a stated cycle, that
  *     cycle's power-balance inputs are stated here; every other value is an
  *     upstream record's or a model's.
  *   - The database context lists recorded engines with the same pair and
@@ -70,7 +70,7 @@ Item {
                     spacing: Metrics.spacing.s
                     RFStatusChip {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: EngineConcept.powerApplies ? "Record · power balance and cooling"
+                        text: EngineConcept.powerApplies ? "Record · power balance, cooling and envelope"
                                                          : "Record · cooling estimate"
                         showDot: false
                     }
@@ -116,6 +116,22 @@ Item {
                         width: parent.width
                         spacing: Metrics.spacing.s
 
+                        // Nothing can be recorded while another page blocks this one, so
+                        // that and its link come before the long list of inputs.
+                        Repeater {
+                            id: upstreamList
+                            model: EngineConcept.upstreamIssues
+                            delegate: RFIssueLine {
+                                objectName: "conceptIssue"
+                                required property var modelData
+                                required property int index
+                                Layout.fillWidth: true
+                                text: modelData.message
+                                code: modelData.code
+                                showLink: firstForPage(upstreamList.model, index)
+                                onOpenRequested: (target) => page.workspaceRequested(target)
+                            }
+                        }
                         Note {
                             text: "Every value comes from an upstream record or from what is "
                                   + "stated here. No input has a default."
@@ -235,18 +251,53 @@ Item {
                         }
                         Note { text: EngineConcept.coolingNote }
 
+                        // ---- LIQ-11: length and envelope --------------------------
+                        RFSectionLabel {
+                            objectName: "conceptEnvelopeSection"
+                            text: "Engine envelope"
+                        }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: Metrics.spacing.m
+                            rowSpacing: Metrics.spacing.s
+                            RFComboBox {
+                                objectName: "conceptNozzleShape"
+                                Layout.fillWidth: true
+                                label: "Nozzle shape"
+                                model: EngineConcept.nozzleShapeOptions
+                                currentIndex: EngineConcept.nozzleShapeIndex
+                                onActivated: function (index) { EngineConcept.setNozzleShape(index) }
+                            }
+                            Repeater {
+                                model: EngineConcept.envelopeModel
+                                delegate: RFNumberField {
+                                    required property string fieldKey
+                                    required property string fieldLabel
+                                    required property string fieldUnit
+                                    required property real fieldStep
+                                    required property string fieldText
+                                    objectName: "conceptEnvelope_" + fieldKey
+                                    Layout.fillWidth: true
+                                    label: fieldLabel
+                                    unit: fieldUnit
+                                    step: fieldStep
+                                    text: fieldText
+                                    onEdited: EngineConcept.setEnvelope(fieldKey, text)
+                                }
+                            }
+                        }
+                        Note { text: EngineConcept.envelopeNote }
+
                         Repeater {
-                            id: issueList
-                            model: EngineConcept.issues
+                            id: inputIssueList
+                            model: EngineConcept.inputIssues
                             delegate: RFIssueLine {
                                 objectName: "conceptIssue"
                                 required property var modelData
-                                required property int index
                                 Layout.fillWidth: true
                                 text: modelData.message
                                 code: modelData.code
-                                showLink: firstForPage(issueList.model, index)
-                                onOpenRequested: (target) => page.workspaceRequested(target)
                             }
                         }
                         Repeater {
@@ -304,10 +355,13 @@ Item {
                 // The action stays in view however long the inputs are.
                 Note {
                     objectName: "conceptBlocked"
-                    visible: issueList.count > 0
+                    readonly property int count: upstreamList.count + inputIssueList.count
+                    visible: count > 0
                     color: Theme.warning
-                    text: issueList.count + (issueList.count === 1 ? " issue stops" : " issues stop")
-                          + " the record; listed under the inputs."
+                    text: count + (count === 1 ? " issue stops" : " issues stop") + " the record; listed "
+                          + (inputIssueList.count === 0 ? "above" : upstreamList.count === 0 ? "under"
+                                                                                             : "above and under")
+                          + " the inputs."
                 }
                 Note { objectName: "conceptMessage"; text: EngineConcept.message }
                 RowLayout {

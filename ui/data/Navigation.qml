@@ -110,13 +110,14 @@ QtObject {
         { key: "injector", label: "Injector & Feed Pressure", page: "InjectorPage.qml",
           computed: true, solverNote: "RocketForge injector hydraulics · Sutton §8.1, §11.5",
           computedNote: "Orifice area, injection velocity and branch pressure ledger; no stability, atomization, pump or cycle" },
-        // Engine Concept (LIQ-7 to LIQ-10). Records the Liquid Engine chain as one
+        // Engine Concept (LIQ-7 to LIQ-11). Records the Liquid Engine chain as one
         // engine at its design point, with its cycle's power balance
-        // and a first-order regenerative-cooling estimate; computes and records
+        // a first-order regenerative-cooling estimate and its length and
+        // envelope; computes and records
         // only on its explicit Record action.
         { key: "engineconcept", label: "Engine Concept", page: "EngineConceptPage.qml",
           computed: true, solverNote: "Record of the Liquid Engine chain · cycle power balance · Bartz heat flux",
-          computedNote: "One ledger: every term Computed, Stated, Unresolved or Not applicable; no pump, turbine, preburner or cooling-channel design, no mass model" },
+          computedNote: "One ledger: every term Computed, Stated, Unresolved or Not applicable; no pump, turbine, preburner, cooling-channel or nozzle-contour design, no mass model" },
         // Propulsion System (SYS gates): what the stage carries and delivers to
         // the engine. Each computes only on its explicit Compute action.
         { key: "propellantinventory", label: "Propellant Inventory", page: "PropellantInventoryPage.qml",

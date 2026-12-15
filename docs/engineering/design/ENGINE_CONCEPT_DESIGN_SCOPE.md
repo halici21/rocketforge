@@ -342,6 +342,10 @@ relation. An external relation is only meaningful inside the range of
 engines it was derived from, so choosing it is an owner decision made with
 its sources in view, not a default.
 
+*Closed in LIQ-11 (2026-12-16):* the owner chose no relation; the engine length
+follows from a stated nozzle shape. See
+[LIQ11_MASS_ENVELOPE.md](LIQ11_MASS_ENVELOPE.md) §3 and §6.
+
 ### D7 — Delivered performance (decided 2026-12-13)
 
 **Answer: A.** The concept shows the ideal values as LIQ-4 gives them.

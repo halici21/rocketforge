@@ -366,8 +366,9 @@ def test_cooling_and_envelope_are_unresolved_and_priority_not_stated_is_not_appl
     assert all(row.state is RowState.UNRESOLVED and row.value is None and "not stated" in row.reason
                for row in cooling if row.key != "heat_load") and len(cooling) == 23
     assert r.schema_version == 1
-    assert r.row("mass.engine_length").reason == "engine length rule not chosen (LIQ-11)"
-    assert r.row("mass.envelope_diameter").reason == "engine envelope not modelled (LIQ-11)"
+    assert r.row("mass.engine_length").reason == (
+        "nozzle shape not stated; length ahead of the injector face not stated")
+    assert r.row("mass.envelope_diameter").reason == "radial allowance not stated"
     assert BASE.priority is DesignPriority.UNSTATED
     assert r.row("requirement.design_priority").state is RowState.NOT_APPLICABLE
     assert r.row("mass.engine_mass").value == 850.0 and r.row("mass.engine_mass").note == "dry"

@@ -230,6 +230,11 @@ The chamber and exit diameters in §4.2 are component dimensions, not the
 engine envelope. No ratio such as thrust-to-weight is formed: LIQ-7 adds no
 arithmetic (D2).
 
+*Since LIQ-11 (2026-12-16)* this group has 12 rows when a LIQ-11 input is
+stated, with the engine length, the envelope and the thrust-to-weight of a
+stated mass; see [LIQ11_MASS_ENVELOPE.md](LIQ11_MASS_ENVELOPE.md) §4. The two
+reasons above now name the missing input.
+
 **New inputs on the LIQ-7 page.** Only two kinds: the stated engine mass
 with its basis (this section) and the two correction factors (§5). Every
 other value comes from an upstream record.

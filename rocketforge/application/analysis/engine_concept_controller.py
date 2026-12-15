@@ -1,8 +1,8 @@
-"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-10).
+"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-11).
 
 It reads the trade, sizing, geometry, injector and feed-network controllers,
 holds the inputs the concept page states (engine mass and its basis, η_c*,
-η_CF, the regenerative-cooling inputs and, for a pump-fed engine with a stated
+η_CF, the regenerative-cooling and engine-envelope inputs and, for a pump-fed engine with a stated
 cycle, that cycle's power-balance inputs), and records **only** from
 :meth:`recordConcept`. Opening the page, editing an input, expanding the
 database context, or any change upstream never records: a change only
@@ -20,11 +20,13 @@ from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from rocketforge.engine.concept import ConceptInputs, ConceptRecord, MassBasis
+from rocketforge.engine.envelope import NozzleShape
 from rocketforge.engine.requirement import CyclePreference, RequirementFormatError
 
 from ..rowmodel import RowListModel
 from . import engine_concept_service as service
 from .engine_cooling_service import COOLING_FIELD_DISPLAY
+from .engine_envelope_service import ENVELOPE_FIELD_DISPLAY, envelope_field_display
 from .engine_power_service import FIELD_DISPLAY, field_display
 
 __all__ = ["EngineConceptController"]
@@ -75,6 +77,13 @@ COOLING_NOTE = ("A first estimate: the gas side by one correlation, the coolant 
                 "fluid model, such as RP-1, or to replace that model.")
 COOLANT_KEYS = (None, "fuel", "oxidiser")
 COOLANT_LABELS = ("Not stated", "Fuel", "Oxidiser")
+ENVELOPE_NOTE = ("A length and a diameter, not a layout. The nozzle runs straight from the throat plane; "
+                 "a bell is stated as a percent of the 15° cone with the same area ratio. Ahead of the "
+                 "injector face come the dome and the mounting, up to the attachment plane. The radial "
+                 "allowance covers everything outside the largest hot-gas diameter: wall, manifolds, "
+                 "turbopumps and lines. No engine mass is estimated: the mass is the one you state.")
+NOZZLE_SHAPES = (None, NozzleShape.CONICAL, NozzleShape.BELL)
+NOZZLE_SHAPE_LABELS = ("Not stated", "Conical", "Bell")
 MASS_BASES = (None, MassBasis.DRY, MassBasis.WET, MassBasis.DRY_WITH_ACCESSORIES)
 MASS_BASIS_LABELS = ("Not stated", "Dry", "Wet", "Dry with accessories")
 UNDER_SIZING = ("LIQ-4 sized the flow with the ideal Isp. A real engine at the same thrust "
@@ -127,6 +136,7 @@ class EngineConceptController(QObject):
         self._context_model = RowListModel(CONTEXT_ROLES, self)
         self._power_model = RowListModel(POWER_ROLES, self)
         self._cooling_model = RowListModel(POWER_ROLES, self)
+        self._envelope_model = RowListModel(POWER_ROLES, self)
         self._publish_inputs()
         for source in (trade_source, sizing_source, geometry_source, injector_source,
                        feed_source):
@@ -215,7 +225,9 @@ class EngineConceptController(QObject):
     def _publish_inputs(self) -> None:
         for model, table, inputs in (
                 (self._power_model, field_display(self._cycle()), self._inputs.power),
-                (self._cooling_model, COOLING_FIELD_DISPLAY, self._inputs.cooling)):
+                (self._cooling_model, COOLING_FIELD_DISPLAY, self._inputs.cooling),
+                (self._envelope_model, envelope_field_display(self._inputs.envelope.shape),
+                 self._inputs.envelope)):
             rows = []
             for key, label, unit, scale, step in table:
                 value = getattr(inputs, key)
@@ -282,15 +294,59 @@ class EngineConceptController(QObject):
             self._set_inputs(replace(self._inputs, cooling=replace(
                 self._inputs.cooling, coolant=COOLANT_KEYS[index])))
 
+    # -- length and envelope (LIQ-11): any engine -------------------------------
+
+    @Property(QObject, constant=True)
+    def envelopeModel(self):
+        return self._envelope_model
+
+    @Property(str, constant=True)
+    def envelopeNote(self) -> str:
+        return ENVELOPE_NOTE
+
+    @Slot(str, str)
+    def setEnvelope(self, key: str, text: str) -> None:
+        scale = next((s for k, _l, _u, s, _st in ENVELOPE_FIELD_DISPLAY if k == key), None)
+        ok, value = _parse(text)
+        if scale is None or not ok:
+            return
+        self._set_inputs(replace(self._inputs, envelope=replace(
+            self._inputs.envelope, **{key: None if value is None else value * scale})))
+
+    @Property("QVariantList", constant=True)
+    def nozzleShapeOptions(self):
+        return list(NOZZLE_SHAPE_LABELS)
+
+    @Property(int, notify=inputsChanged)
+    def nozzleShapeIndex(self) -> int:
+        return NOZZLE_SHAPES.index(self._inputs.envelope.shape)
+
+    @Slot(int)
+    def setNozzleShape(self, index: int) -> None:
+        if 0 <= index < len(NOZZLE_SHAPES):
+            self._set_inputs(replace(self._inputs, envelope=replace(
+                self._inputs.envelope, shape=NOZZLE_SHAPES[index])))
+
     def _effective(self) -> ConceptInputs:
         return service.effective_inputs(self._resolve()[0], self._inputs)
 
     @Property("QVariantList", notify=inputsChanged)
     def issues(self):
         """Every reason Record would refuse now: the chain (§3), then this page's inputs."""
-        _basis, issues = self._resolve()
-        found = list(issues) + list(service.input_issues(self._effective()))
+        return self.upstreamIssues + self.inputIssues
+
+    @staticmethod
+    def _issue_rows(found):
         return [{"code": i.code, "field": i.field, "message": i.message} for i in found]
+
+    @Property("QVariantList", notify=inputsChanged)
+    def upstreamIssues(self):
+        """What another page must fix first. The page shows it above its inputs."""
+        return self._issue_rows(self._resolve()[1])
+
+    @Property("QVariantList", notify=inputsChanged)
+    def inputIssues(self):
+        return self._issue_rows(service.input_issues(self._effective()))
 
     @Property(bool, notify=inputsChanged)
     def canRecord(self) -> bool:
@@ -391,11 +447,12 @@ class EngineConceptController(QObject):
             return ()
         return (service.power_warnings(self._record)
                 + service.closed_cycle_warnings(self._record)
-                + service.cooling_warnings(self._record))
+                + service.cooling_warnings(self._record)
+                + service.envelope_warnings(self._record))
 
     @Property("QVariantList", notify=resultChanged)
     def warnings(self):
-        """The record's warnings (LIQ-8 §5, LIQ-9 §5), read from its own rows."""
+        """The record's warnings (LIQ-8 §5, LIQ-9 §5, LIQ-11 §5), read from its own rows."""
         return [{"code": w.code, "message": w.message} for w in self._warnings()]
 
     @Property(str, constant=True)
