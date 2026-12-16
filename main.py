@@ -56,6 +56,9 @@ from rocketforge.application.analysis.control_surface_controller import (
 from rocketforge.application.analysis.pitch_control_controller import (
     PitchControlController,
 )
+from rocketforge.application.analysis.controlled_flight_controller import (
+    ControlledFlightController,
+)
 from rocketforge.application.analysis.dispersion_controller import FlightDispersionController
 from rocketforge.application.analysis.flight_controller import FlightController
 from rocketforge.application.analysis.performance_controller import (
@@ -509,6 +512,12 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     # vehicle; computes only from its Compute action.
     flight = FlightController(vehicle_stability, parent)
     qmlRegisterSingletonInstance(FlightController, QML_URI, 1, 0, "FlightSimulation", flight)
+    # Controlled Flight (AER-8): the controllers of Pitch Control inside that
+    # flight, beside the airframe alone; flies only from its Fly action.
+    controlled_flight = ControlledFlightController(vehicle_stability, flight, control_surface,
+                                                   pitch_control, parent)
+    qmlRegisterSingletonInstance(ControlledFlightController, QML_URI, 1, 0, "ControlledFlight",
+                                 controlled_flight)
     dispersion = FlightDispersionController(flight, parent)
     qmlRegisterSingletonInstance(FlightDispersionController, QML_URI, 1, 0, "FlightDispersion",
                                  dispersion)

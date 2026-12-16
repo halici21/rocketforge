@@ -346,9 +346,6 @@ class _ControlledModel(_Model):
         super().release(y)
         y[6] = y[7] = 0.0
 
-    def tidy(self, y) -> None:
-        y[6] = max(-self.limit, min(self.limit, y[6]))
-
     def stop(self, s: FlightSample) -> str | None:
         """K8: the angle of attack says that nothing holds the vehicle."""
         self.top_q = max(self.top_q, s.dynamic_pressure)
@@ -599,8 +596,10 @@ def _diagnose(run: ControlledRun, solution: Solution[Flight], actuator: Actuator
     if run.capped_share > 0.0:
         add("SCHEDULE_AT_LIMIT", Severity.INFO,
             f"The schedule asks for more than its largest factor "
-            f"{autopilot.schedule_limit:g} during {100.0 * run.capped_share:.2g} % of that "
-            "time: the air is too thin or too slow for the design response.", "schedule")
+            f"{autopilot.schedule_limit:g} during {100.0 * run.capped_share:.2g} % of the time "
+            "the controller acts. The "
+            + ("thrust is too low" if run.peak_hinge is None else "air is too thin or too slow")
+            + " for the design response.", "schedule")
     if run.peak_hinge is not None:
         if actuator.torque is not None and run.peak_hinge > actuator.torque:
             add("ACTUATOR_TORQUE_SHORT", Severity.WARNING,

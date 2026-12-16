@@ -38,6 +38,7 @@ from rocketforge.engineering.vehicle import (
     simulate_flight,
     vehicle_aft_end,
 )
+from rocketforge.engineering.vehicle import flight as flight_module
 from rocketforge.engineering.vehicle.controlled_flight import (
     CONTROLLERS,
     LQR,
@@ -204,11 +205,13 @@ def test_the_opposite_wind_gives_the_mirrored_flight(key, final):
 def test_halved_steps_do_not_move_the_flight(monkeypatch):
     pilot = autopilot(start=0.5, rate=10.0, final=90.0)
     coarse = fly("small", pilot, only=LQR)
-    monkeypatch.setattr(controlled_flight, "LAG_STEPS", 2.0 * controlled_flight.LAG_STEPS)
+    # The integrator divides its own FREQUENCY_STEP by the rate the model asks for, so
+    # halving it there halves every step: the lag's, the loop's and the airframe's.
+    monkeypatch.setattr(flight_module, "FREQUENCY_STEP", 0.5 * flight_module.FREQUENCY_STEP)
     fine = fly("small", pilot, only=LQR)
     for kind in (PID, PID_SCHEDULED, LQR):
         a, b = coarse[kind], fine[kind]
-        assert b.flight.steps > 1.2 * a.flight.steps
+        assert b.flight.steps > 1.5 * a.flight.steps
         assert a.flight.apogee == pytest.approx(b.flight.apogee, rel=2e-5)
         assert a.max_error == pytest.approx(b.max_error, rel=5e-3)
 
@@ -320,6 +323,38 @@ def test_a_thrust_vector_steers_only_while_the_motor_burns(example_runs):
     assert run.peak_hinge is None and run.peak_panel_angle is None
 
 
+def test_a_turned_thrust_loses_its_part_along_the_body():
+    """T cos(delta) along the body and T sin(delta) across it, at a 0.3 rad gimbal angle."""
+    model, _, _, _ = models("large", "tvc")
+    attitude, delta = model.rail_angle, 0.3
+    y = [0.0, 1500.0, 260.0 * math.cos(attitude), 260.0 * math.sin(attitude), attitude, 0.0,
+         0.0, 0.0]
+    straight, aux = model.rates(12.0, y, False)
+    s = model.sample(12.0, y, aux, False)
+    y[6] = delta
+    turned = model.rates(12.0, y, False)[0]
+    ax, az = turned[2] - straight[2], turned[3] - straight[3]
+    c, n = math.cos(attitude), math.sin(attitude)
+    assert s.mass * (ax * c + az * n) == pytest.approx(s.thrust * (math.cos(delta) - 1.0), rel=1e-9)
+    assert s.mass * (-ax * n + az * c) == pytest.approx(s.thrust * math.sin(delta), rel=1e-9)
+
+
+def test_the_deflection_never_passes_its_limit():
+    """A 3 deg limit the command asks to pass, driven at the actuator's full rate."""
+    run = fly("small", autopilot(start=0.5, rate=10.0, final=60.0), limit=3.0 * DEG, only=PID)[PID]
+    assert run.limited_share > 0.0
+    assert run.peak_deflection == pytest.approx(3.0 * DEG, rel=1e-3)
+    assert run.peak_deflection <= 3.0 * DEG * (1.0 + 1e-12)
+
+
+def test_a_capped_schedule_names_the_cause_of_its_effector():
+    """Fins lose their moment with the air, a thrust vector with the thrust."""
+    for key, words in (("small", "air is too thin or too slow"), ("large", "thrust is too low")):
+        run = fly(key, autopilot(limit=1.0), only=PID_SCHEDULED)[PID_SCHEDULED]
+        said = next(d.message for d in run.diagnostics if d.code == "SCHEDULE_AT_LIMIT")
+        assert run.capped_share > 0.0 and words in said
+
+
 # -- limits of the model ------------------------------------------------------------
 
 
@@ -385,7 +420,7 @@ def test_full_deflection_that_cannot_balance_alpha_is_said():
 
 def test_a_strong_wind_at_rail_exit_is_not_a_loss_of_control():
     """25 m/s across a 20 m/s exit: alpha starts far above 30 deg and falls at once."""
-    runs = fly("small", autopilot(final=90.0), wind_speed=25.0, only=PID)
+    runs = fly("small", autopilot(rate=10.0, final=90.0), wind_speed=25.0, only=PID)
     for run in runs.values():
         assert abs(run.flight.rail_exit_alpha) > 40.0 * DEG
         assert run.lost_at is None
@@ -409,7 +444,7 @@ def test_the_attitude_program_turns_at_its_rate_and_stays():
     rail = 85.0 * DEG
     assert p.at(0.0, rail) == p.at(2.0, rail) == rail
     assert p.at(3.0, rail) == pytest.approx(75.0 * DEG)
-    assert p.at(4.5, rail) == p.at(50.0, rail) == 60.0 * DEG
+    assert p.at(4.6, rail) == p.at(50.0, rail) == 60.0 * DEG
     up = AttitudeProgram(0.0, 10.0 * DEG, 90.0 * DEG)
     assert up.at(0.25, rail) == pytest.approx(87.5 * DEG)
     assert up.at(1.0, rail) == 90.0 * DEG

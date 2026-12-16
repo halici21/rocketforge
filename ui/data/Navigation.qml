@@ -175,6 +175,11 @@ QtObject {
         { key: "flightdispersion", label: "Flight Dispersion", page: "FlightDispersionPage.qml",
           computed: true, solverNote: "RocketForge Monte Carlo · SplitMix64 + Box–Muller draws over the Flight Simulation model",
           computedNote: "Independent normal input spreads; statistics over the runs that reach apogee" },
+        // Controlled Flight (AER-8): the Pitch Control loops inside the flight,
+        // beside the airframe alone. Flies on Fly, one flight per event-loop turn.
+        { key: "controlledflight", label: "Controlled Flight", page: "ControlledFlightPage.qml",
+          computed: true, solverNote: "RocketForge 3-DOF flight with actuator, PID and LQR · Åström & Murray gain scheduling and anti-windup",
+          computedNote: "Pitch plane, perfect sensors; a stated attitude program, no guidance; deflected-panel drag not modelled" },
         // Vehicle Sizing (AER-7): the smallest one-stage rocket for a stated
         // payload and apogee. Computes on Size; the trade runs on request.
         { key: "vehiclesizing", label: "Vehicle Sizing", page: "VehicleSizingPage.qml",
@@ -243,7 +248,7 @@ QtObject {
             key: "vehicle", label: "Vehicle", short: "VEH", icon: "rocket",
             hasStatus: false,
             groups: [ { label: "", items: keys(["vehiclesizing", "vehiclestability", "findesign", "controlsurface", "pitchcontrol",
-                                                       "flightsimulation", "flightdispersion"]) } ]
+                                                       "flightsimulation", "controlledflight", "flightdispersion"]) } ]
         },
         {
             key: "reference", label: "Reference", short: "REF", icon: "reference",
