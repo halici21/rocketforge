@@ -1,0 +1,49 @@
+{
+  "contract": "FLUID PROPERTIES API",
+  "version": "1.1",
+  "algorithm": "rocketforge-freeze-manifest/2",
+  "roots": [
+    "rocketforge/physics/fluids"
+  ],
+  "note": "the fluid-property domain: identity, phase, request, state, capabilities, provenance, provider protocol; v1.0 plus parahydrogen",
+  "file_count": 8,
+  "digest": "0351c4beb84f9a728def3ad508bd217eafb32bf13a188dbe8525eaa90206e354",
+  "files": [
+    {
+      "path": "rocketforge/physics/fluids/__init__.py",
+      "sha256": "cc95d3fbed76696fde6ca542c53d2d11977f314ee93067b2f89fc6339eb58bd8"
+    },
+    {
+      "path": "rocketforge/physics/fluids/errors.py",
+      "sha256": "92e9465c09f3e9617c8fefd6188fa5f8694071c17c9345c689a792adde11f6ae"
+    },
+    {
+      "path": "rocketforge/physics/fluids/identity.py",
+      "sha256": "bce856fe318674245bdd40d6a5fe10307049615522c4f1024ba1ac9b86224f66"
+    },
+    {
+      "path": "rocketforge/physics/fluids/protocols.py",
+      "sha256": "d8f21804e98e81718b223df7588ce712d53c6cc445e10b95679fd7f032e5c8a5"
+    },
+    {
+      "path": "rocketforge/physics/fluids/provenance.py",
+      "sha256": "e94fd2fc76b2ef404ed6cc67f4df2edfedc54dacfbeaa9e2d659d99bdddad1de"
+    },
+    {
+      "path": "rocketforge/physics/fluids/requests.py",
+      "sha256": "bf1ad72845277e493d0e414b426d6fa3ad050ef540b8893303584fb9d67c0c4c"
+    },
+    {
+      "path": "rocketforge/physics/fluids/states.py",
+      "sha256": "a148f935a733019b1f35dfdc1b758e7f245e74486ab09f556e414e6baec1f47f"
+    },
+    {
+      "path": "rocketforge/physics/fluids/types.py",
+      "sha256": "a067b7644f052410af4e6084884192e2531e80585337534fa4037193863459bf"
+    }
+  ],
+  "supersedes": "freeze_fluid_properties_api_v1",
+  "change": [
+    "added the fluid definition PARAHYDROGEN (LIQ-13); every v1.0 definition is unchanged"
+  ]
+}

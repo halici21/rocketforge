@@ -59,7 +59,8 @@ The compared quantities, all of Table 6.1.1 unless a page is given:
 | `turbine_inlet_pressure`, `pump_discharge_pressure:fuel` | 813.8, 1067.3 psia | LIQ-10 pressure loop |
 | `jacket_exit_temperature` | 384.2 R | LIQ-9 coolant enthalpy balance |
 | `jacket_heat` | 7714.2 Btu/s | LIQ-9 Bartz heat load |
-| `chamber_temperature`, `characteristic_velocity` | 5816 R, 93885 in/s | LIQ-3 equilibrium chamber |
+| `chamber_temperature`, `characteristic_velocity` | 5816 R, 93885 in/s | LIQ-3 equilibrium chamber; since LIQ-13 also its heated chamber, in step A |
+| `nozzle_stagnation_pressure` | 473.5 psia | LIQ-13 pressure loss of burning, from the printed face pressure |
 | `vacuum_specific_impulse` | 445.6 s | LIQ-4 ideal nozzle |
 | `fuel_flow`, `oxidiser_flow`, `throat_area` | 6.082, 30.75 lb/s; 19.19 in² (p. 16) | LIQ-4 sizing |
 | `turbine_flow` | 6.056 lb/s | LIQ-10 power balance |
@@ -77,8 +78,8 @@ Three of them are not like for like, and the case says so:
 cannot reach it. It calls the functions the program calls: `PumpBranch`, `fluid_expansion`, `coolant_outlet`,
 `wall_heat`, `solve_loop`. The hydrogen is whatever fluid the program uses for LH2.
 
-**B. The jacket heat over the printed contour.** The same local heat flux, summed over Table E1's fourteen nodes plus
-the throat and the exit as conical frustums. LIQ-9 sums over a cylinder and two straight cones. The step separates the
+**B. The jacket heat over the printed contour.** The same local heat flux, summed over Table E1's sixteen nodes plus
+the throat as conical frustums, out to the last node at A/At 56.1. LIQ-9 sums over a cylinder and two straight cones. The step separates the
 error of the wall shape from the error of the correlation.
 
 **C. The recorded concept.** LIQ-2 to LIQ-10 run as the page runs them, on one set of stated inputs, and the rows are
@@ -121,7 +122,7 @@ compared there. Step A's loop computes them.
 4. A step that cannot run (no CEA, no fluid model) says so and gives nothing.
 5. Every later LIQ phase reruns this comparison and states its before and after.
 
-## 7. First run: readings, not results to hold
+## 7. First run, before LIQ-13: readings, not results to hold
 
 `run_rl10_comparison()` in `rocketforge/application/analysis/rl10_comparison.py`, on `50c50b8` plus this phase, with
 NASA CEA 3.3.4 and CoolProp 8.1.0. Differences are RocketForge over the report, minus one.
@@ -169,6 +170,17 @@ spread on an assumed cone angle. Table E1 fixes the angle; the rest is the wall 
 
 Not explained: Table 2.4.1 prints an effective hot-gas surface of 7200 in². The smooth wall of Table E1 is about
 4200 in² out to the exit plane. Tubes exposed over 112° (p. 123) would add 18 %. The report does not define the area.
+
+### 7.2 After LIQ-13
+
+Rule 5. The full before-and-after table is `LIQ13_ENERGY_CLOSURE.md` §9. In short:
+
+- Reading 2 is settled. With parahydrogen the jacket exit is +0.02 % on the report's own heat, from +13.0 %.
+- Reading 4 is settled for its first part. With the printed heat and shaft work in the propellants, CEA's c* is
+  +0.20 %, from -1.1 %. LIQ-4's own -2.7 % stands.
+- Reading 3 came true. The record's jacket exit is now 6.1 % low, the same size as before with the other sign, and the
+  expander falls 3.4 % short of the coolant it needs. The record says so and gives no turbine flow, and the comparison
+  lists that quantity as not observed.
 
 ## 8. Tests
 

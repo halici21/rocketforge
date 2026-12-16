@@ -172,6 +172,8 @@ RL10A33A_1997 = ReferenceCase(
                  "Table 6.1.1 (printed p.37); p.16 multiplies CET93's temperature by the c* efficiency, and the table "
                  "does not say whether this value carries that factor"),
         _printed("characteristic_velocity", 93885.0, "in/s", 5, "Table 6.1.1 (printed p.37); the ideal value"),
+        _printed("nozzle_stagnation_pressure", 473.5, "psia", 4,
+                 "Table 6.1.1 (printed p.37); the injector face is at 475.5 psia"),
         _printed("vacuum_specific_impulse", 445.6, "lbf*s/lbm", 4,
                  "Table 6.1.1 (printed p.37); thrust over chamber flow at 0.01 psia, every loss included"),
         _printed("fuel_flow", 6.082, "lb/s", 4, "Table 6.1.1 (printed p.37); at the injector"),

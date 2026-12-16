@@ -9,6 +9,7 @@ nothing in ``engineering.chamber``.
 
 from __future__ import annotations
 
+from .pressure_loss import combustion_pressure_ratio
 from .relations import (
     CONTRACTION_PRESSURE_LOSS_ADVISORY,
     CYLINDER_VOLUME_TOLERANCE,
@@ -24,6 +25,7 @@ __all__ = [
     "CYLINDER_VOLUME_TOLERANCE",
     "TYPICAL_BIPROPELLANT_L_STAR",
     "ChamberGeometry",
+    "combustion_pressure_ratio",
     "conical_frustum_volume",
     "converging_length",
     "cylindrical_conical_chamber",

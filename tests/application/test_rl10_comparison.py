@@ -121,6 +121,31 @@ def test_one_frustum_by_hand():
     assert val1.contour_heat(GAS, throat, 700.0, ((0.0, 1.0), (0.2, 4.0))) == pytest.approx(area * mean, rel=1e-12)
 
 
+def test_the_printed_energy_is_the_jacket_heat_less_the_shaft_loss():
+    """LIQ-13 §3.1 on the report's own numbers, worked in its units."""
+    loss = (1577.8 - 645.5 - 700.7) * 31494.0 - 529.1 * 12598.0           # lbf in rpm: turbine less pumps
+    heat = 7714.2 - loss * math.pi / 30.0 / 12.0 / 778.169                # Btu/s
+    per_pound = heat / (6.082 + 30.75)
+    assert val1.printed_enthalpy_gain() == pytest.approx(per_pound * 2326.0, rel=1e-6)
+    assert 0.0 < loss * math.pi / 30.0 / 12.0 / 778.169 < 0.01 * 7714.2
+
+
+def test_the_chamber_with_the_printed_energy_and_the_pressure_it_loses(stub_gateway):
+    """The stub's gas is 3000 + 100 O/F + dh/cp and its c* 1800 + dh/10^4 (``conftest.py``)."""
+    requirement, settings, _inputs = val1.stated_inputs()
+    found = val1._injected_rows(val1._basis(requirement, settings), GAS)
+    gain = val1.printed_enthalpy_gain()
+    assert found["chamber_temperature"] == (pytest.approx(3505.5 + gain / 2050.55, rel=1e-12), "K")
+    assert found["characteristic_velocity"] == (pytest.approx(1800.0 + 1e-4 * gain, rel=1e-12), "m/s")
+    ((_request, area_ratio, frozen, asked),) = stub_gateway.expansions
+    assert (area_ratio, frozen, asked) == (61.0, False, gain)
+    # from the face to the nozzle: rho u^2 at the chamber's Mach number, then isentropic
+    mach = mach_from_area_ratio(4.27, PerfectGas(1.2), FlowBranch.SUBSONIC).value
+    total = 475.5 * PSI * (1.0 + 0.1 * mach ** 2) ** 6.0 / (1.0 + 1.2 * mach ** 2)
+    assert found["nozzle_stagnation_pressure"] == (pytest.approx(total, rel=1e-9), "Pa")
+    assert total < 475.5 * PSI
+
+
 def test_the_pumps_are_worked_from_their_own_stations():
     """Torque from dp Q / (eta omega), in printed units, against the runner."""
     found = val1._pump_torques()
@@ -162,7 +187,8 @@ def test_a_fluid_that_refuses_is_reported_and_does_not_raise():
 
 
 def test_the_ideal_fluid_gives_the_closed_form_turbine_jacket_and_loop():
-    hydrogen, cp = val1.PRODUCTION_FLUID_MAPPING.require("LH2").fluid, IdealHydrogen.cp
+    hydrogen, cp = val1.coolant_fluid("LH2"), IdealHydrogen.cp
+    assert hydrogen.name == "PARAHYDROGEN"
     fluid = IdealHydrogen()
     found = {key: value for key, (value, _unit) in val1._fluid_rows(fluid, hydrogen).items()}
     t_in, lb, exponent = 384.2 * 5.0 / 9.0, 0.45359237, UNIVERSAL_GAS_CONSTANT / hydrogen.molar_mass / cp
@@ -193,7 +219,11 @@ def test_the_real_comparison_reports_every_step_and_judges_none():
     out = val1.run_rl10_comparison()
     assert out.refused == () and out.concept is not None
     seen = {row.key for step in (out.relations, out.record) for row in step.rows}
-    assert seen == {q.key for q in rl10.RL10A33A_1997.quantities}
+    missing = {q.key for q in rl10.RL10A33A_1997.quantities} - seen
+    # LIQ-9's heat may leave the expander short of coolant; the record then says so and gives no flow
+    assert missing <= {"turbine_flow"}
+    if missing:
+        assert "does not close" in out.concept.row("cycle.turbine_flow").reason
     assert [row.key for row in out.contour.rows] == ["jacket_heat"]
     assert len(out.test_heat.rows) == len(rl10.TEST_MIXTURE_RATIOS)
     for step in (out.relations, out.contour, out.record, out.test_heat):

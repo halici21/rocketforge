@@ -9,8 +9,9 @@ Unresolved. The declared exceptions are the specific impulse with stated
 corrections, a product of three recorded operands
 (``docs/engineering/design/LIQ7_ENGINE_CONCEPT_RECORD.md`` §5.4), the
 power balances (``LIQ8_POWER_BALANCE.md``, ``LIQ10_CLOSED_CYCLES.md``), the
-regenerative cooling estimate (``LIQ9_REGENERATIVE_COOLING.md``) and the engine
-length and envelope (``LIQ11_MASS_ENVELOPE.md``).
+regenerative cooling estimate (``LIQ9_REGENERATIVE_COOLING.md``), the engine
+length and envelope (``LIQ11_MASS_ENVELOPE.md``) and the energy and pressure at
+the injector (``LIQ13_ENERGY_CLOSURE.md``).
 
 This module holds the shapes: the row, the stated inputs, the cycle table
 that needs no upstream value, and the record with its versioned JSON. The
@@ -38,6 +39,8 @@ from .requirement import CyclePreference, FeedArchitecture, RequirementFormatErr
 __all__ = [
     "CLOSED_CYCLE_GATE",
     "CLOSED_CYCLE_ROWS",
+    "CLOSURE_GATE",
+    "CLOSURE_ROWS",
     "CONCEPT_SCHEMA",
     "CONCEPT_SCHEMA_VERSION",
     "CONCEPT_SCHEMA_VERSIONS",
@@ -63,16 +66,18 @@ CONCEPT_SCHEMA: Final = "rocketforge.engine-concept"
 #: Version 1 is the LIQ-7 record. Version 2 is written only when the record
 #: holds power inputs (LIQ-8 §6), so a record without them stays version 1.
 #: Version 3 is written only when it holds cooling inputs (LIQ-9 §6),
-#: version 4 only when it holds rows of a closed cycle (LIQ-10 §6), and version
-#: 5 only when it holds LIQ-11 rows (LIQ-11 §7).
+#: version 4 only when it holds rows of a closed cycle (LIQ-10 §6), version 5
+#: only when it holds LIQ-11 rows (LIQ-11 §7), and version 6 only when it holds
+#: LIQ-13 rows, which every record made since then does (LIQ-13 §6).
 CONCEPT_SCHEMA_VERSION: Final = 1
 POWER_SCHEMA_VERSION: Final = 2
 COOLING_SCHEMA_VERSION: Final = 3
 CLOSED_CYCLE_SCHEMA_VERSION: Final = 4
 ENVELOPE_SCHEMA_VERSION: Final = 5
+CLOSURE_SCHEMA_VERSION: Final = 6
 CONCEPT_SCHEMA_VERSIONS: Final = (CONCEPT_SCHEMA_VERSION, POWER_SCHEMA_VERSION,
                                   COOLING_SCHEMA_VERSION, CLOSED_CYCLE_SCHEMA_VERSION,
-                                  ENVELOPE_SCHEMA_VERSION)
+                                  ENVELOPE_SCHEMA_VERSION, CLOSURE_SCHEMA_VERSION)
 
 #: The gates a concept reads, in chain order. SYS-5 is optional.
 GATES: Final = ("LIQ-2", "LIQ-3", "LIQ-4", "LIQ-5", "LIQ-6", "SYS-5")
@@ -86,6 +91,8 @@ COOLING_GATE: Final = "LIQ-9"
 CLOSED_CYCLE_GATE: Final = "LIQ-10"
 #: The source of a length or envelope row (LIQ-11).
 ENVELOPE_GATE: Final = "LIQ-11"
+#: The source of a row of the energy and pressure at the injector (LIQ-13).
+CLOSURE_GATE: Final = "LIQ-13"
 
 
 class RowState(StrEnum):
@@ -113,13 +120,15 @@ class FeedState(StrEnum):
     CURRENT = "current"
 
 
-#: (key, title). The ledger's six groups, in page order (§4.1-§4.6).
+#: (key, title). The ledger's groups, in page order (§4.1-§4.6; LIQ-13 §6). A
+#: record made before LIQ-13 has no ``closure`` rows.
 GROUPS: Final[tuple[tuple[str, str], ...]] = (
     ("requirement", "Requirement and choice"),
     ("chamber", "Thrust chamber and nozzle"),
     ("injector", "Injector and feed pressure"),
     ("cycle", "Cycle and power"),
     ("cooling", "Cooling"),
+    ("closure", "Energy and pressure at the injector"),
     ("mass", "Mass and envelope"),
 )
 _GROUP_KEYS = frozenset(key for key, _title in GROUPS)
@@ -255,6 +264,24 @@ COOLING_ROWS: Final[tuple[tuple[str, str, str], ...]] = (
     ("coolant_temperature_limit", "Coolant outlet temperature limit", "K"),
 )
 
+#: (key, label, SI unit, per branch). Filled by LIQ-13 (LIQ-13 §6).
+CLOSURE_ROWS: Final[tuple[tuple[str, str, str, bool], ...]] = (
+    ("jacket_heat_returned", "Heat the coolant brings to the injector", "W", False),
+    ("shaft_power_retained", "Shaft work left in the chamber propellants", "W", False),
+    ("enthalpy_gain", "Enthalpy gain, storage to injector", "J/kg", False),
+    ("injection_temperature", "Temperature at the injector", "K", True),
+    ("injection_density", "Density at the injector", "kg/m³", True),
+    ("injection_area", "Orifice area at that density", "m²", True),
+    ("combustion_pressure_ratio", "Nozzle total pressure / injector-face pressure", "", False),
+    ("injector_face_pressure", "Injector-face pressure", "Pa", False),
+    ("stored_cstar", "c*, propellants as stored", "m/s", False),
+    ("stored_impulse_equilibrium", "Isp, as stored, equilibrium expansion", "s", False),
+    ("stored_impulse_frozen", "Isp, as stored, frozen expansion", "s", False),
+    ("injected_temperature", "Chamber temperature, propellants as injected", "K", False),
+    ("injected_cstar", "c*, propellants as injected", "m/s", False),
+    ("injected_impulse", "Isp, as injected, equilibrium expansion", "s", False),
+)
+
 #: (key, label, SI unit). The LIQ-11 rows, after the stated engine mass (§4).
 ENVELOPE_ROWS: Final[tuple[tuple[str, str, str], ...]] = (
     ("nozzle_shape", "Nozzle shape", ""),
@@ -326,7 +353,7 @@ class ConceptRow:
         if self.branch not in _BRANCHES:
             raise ValueError(f"{self.key}: unknown branch {self.branch!r}")
         if self.source not in (*GATES, OWN_GATE, POWER_GATE, COOLING_GATE, CLOSED_CYCLE_GATE,
-                               ENVELOPE_GATE):
+                               ENVELOPE_GATE, CLOSURE_GATE):
             raise ValueError(f"{self.key}: unknown source gate {self.source!r}")
         if self.value is not None and not math.isfinite(self.value):
             raise ValueError(f"{self.key}: a value is finite")
@@ -493,6 +520,8 @@ class ConceptRecord:
 
     @property
     def schema_version(self) -> int:
+        if any(row.source == CLOSURE_GATE for row in self.rows):
+            return CLOSURE_SCHEMA_VERSION
         if not self.inputs.envelope.empty:
             return ENVELOPE_SCHEMA_VERSION
         if any(row.source == CLOSED_CYCLE_GATE for row in self.rows):

@@ -10,14 +10,16 @@ The concept reads the Liquid Engine chain as one engine::
         record_concept     the ledger, carried verbatim; the record
         stale_reasons      what changed since the record was made
 
-**Four things are computed here, all declared.** Every other ledger value is
+**What is computed here is declared.** Every other ledger value is
 copied from the record it names, with its unit and state, or is stated on the
 concept page, or is Unresolved with the reason. The corrected specific impulse
 ``η_c* · η_CF · Isp_ideal`` (``LIQ7_ENGINE_CONCEPT_RECORD.md`` §5.4) keeps its
 three operands. A gas-generator engine's power balance comes from
 ``engine_power_service`` (``LIQ8_POWER_BALANCE.md``), and the cooling rows from
-``engine_cooling_service`` (``LIQ9_REGENERATIVE_COOLING.md``) and the length and
-envelope from ``engine_envelope_service`` (``LIQ11_MASS_ENVELOPE.md``).
+``engine_cooling_service`` (``LIQ9_REGENERATIVE_COOLING.md``), the length and
+envelope from ``engine_envelope_service`` (``LIQ11_MASS_ENVELOPE.md``), and the
+energy and pressure at the injector from ``engine_closure_service``
+(``LIQ13_ENERGY_CLOSURE.md``).
 
 **Nothing records by itself.** :func:`record_concept` runs only when the page's
 Record action calls it. Reading the database context (§6) reads the shipped
@@ -69,6 +71,7 @@ from .engine_closed_cycle_service import (
     closed_cycle_rows,
     closed_cycle_warnings,
 )
+from .engine_closure_service import CLOSURE_NOTE_ROWS, closure_rows
 from .engine_cooling_service import COOLING_NOTE_ROWS, cooling_rows, cooling_warnings
 from .engine_envelope_service import ENVELOPE_NOTE_ROWS, envelope_warnings, mass_rows
 from .engine_power_service import GAS_ROWS, power_rows, power_warnings
@@ -558,15 +561,17 @@ def record_concept(basis: ConceptBasis, inputs: ConceptInputs) -> ConceptRecord:
         cycle, gas_source = _cycle_rows(basis.requirement), {}
     elif cycle_choice is CyclePreference.GAS_GENERATOR:
         cycle, gas_source = power_rows(basis, inputs.power)
-    else:                                  # an expander's turbine reads the cooling rows
+    else:                                  # a turbine here reads the cooling rows
         cycle, gas_source = closed_cycle_rows(basis, inputs.power, cooling,
                                               inputs.cooling.coolant)
+    closure, expansion_source = closure_rows(basis, inputs.cooling, cooling, cycle)
     rows = (_requirement_rows(basis) + chamber
             + _branch_rows(basis, Branch.OXIDISER) + _branch_rows(basis, Branch.FUEL)
-            + cycle + cooling + mass_rows(basis, inputs))
+            + cycle + cooling + closure + mass_rows(basis, inputs))
     provenance = {f"LIQ-4 {k}": v for k, v in basis.sizing.provenance.items() if v}
     provenance.update(gas_source)
     provenance.update(coolant_source)
+    provenance.update(expansion_source)
     return ConceptRecord(upstream=basis.upstream(), feed_state=basis.feed_state,
                          feed_reason=basis.feed_reason, inputs=inputs, rows=tuple(rows),
                          operands=operands, provenance=provenance)
@@ -640,7 +645,7 @@ _UNIT_DISPLAY: dict[str, tuple[str, float, str]] = {
     "rad": ("°", 180.0 / math.pi, ".4g"), "kg": ("kg", 1.0, ",.6g"), "W": ("kW", 1.0e-3, ",.1f"),
     "W/m²": ("MW/m²", 1.0e-6, ",.4g"), "": ("", 1.0, ".6g"),
     "J/(kg·K)": ("J/(kg·K)", 1.0, ",.1f"), "Pa·s": ("µPa·s", 1.0e6, ",.2f"),
-    "W/(m²·K)": ("W/(m²·K)", 1.0, ",.0f"),
+    "W/(m²·K)": ("W/(m²·K)", 1.0, ",.0f"), "J/kg": ("kJ/kg", 1.0e-3, ",.1f"),
 }
 _KEY_DISPLAY: dict[str, tuple[str, float, str]] = {
     "flow_area": ("mm²", 1.0e6, ",.4f"), "pressure_drop_ratio": ("%", 100.0, ".2f"),
@@ -658,11 +663,14 @@ _KEY_DISPLAY: dict[str, tuple[str, float, str]] = {
     "forward_length": ("mm", 1.0e3, ",.1f"), "engine_length": ("mm", 1.0e3, ",.1f"),
     "hot_gas_diameter": ("mm", 1.0e3, ",.1f"), "radial_allowance": ("mm", 1.0e3, ",.1f"),
     "envelope_diameter": ("mm", 1.0e3, ",.1f"),
+    "jacket_heat_returned": ("MW", 1.0e-6, ",.4g"), "injection_area": ("mm²", 1.0e6, ",.4f"),
+    "combustion_pressure_ratio": ("", 1.0, ".5f"),
 }
 _STATE_WORDS = {"computed": "Computed", "stated": "Stated", "unresolved": "Unresolved",
                 "not_applicable": "Not applicable"}
 #: Rows whose note is on the page at all times, not in a tooltip.
-_NOTES_SHOWN = frozenset(GAS_ROWS) | COOLING_NOTE_ROWS | CLOSED_NOTE_ROWS | ENVELOPE_NOTE_ROWS
+_NOTES_SHOWN = (frozenset(GAS_ROWS) | COOLING_NOTE_ROWS | CLOSED_NOTE_ROWS | ENVELOPE_NOTE_ROWS
+                | CLOSURE_NOTE_ROWS)
 _TEXT_KEYS = frozenset({"feed_architecture", "power_cycle", "design_priority", "flow_regime",
                         "gamma_basis", "nozzle_shape"})
 _WORDS = {"pressure_fed": "Pressure-fed", "pump_fed": "Pump-fed",
@@ -722,7 +730,10 @@ def ledger_rows(record: ConceptRecord) -> list[dict[str, Any]]:
             fuel = next((r for r in pair if r.branch == "fuel"), None)
             branched = ox is not None
             note = " · ".join(sorted({r.note for r in pair if r.note}))
-            shown = note if row.key in _NOTES_SHOWN and row.known else ""
+            reason, known = _reason(pair), next((r for r in pair if r.known), None)
+            shown = note if row.key in _NOTES_SHOWN and known is not None else ""
+            if shown and reason and known is not None:     # one branch has a value, one a reason
+                shown = f"{known.branch.capitalize()}: {known.note}" if known.note else ""
             out.append({
                 "rowKey": f"{group}.{row.key}", "group": group, "groupTitle": title,
                 "firstInGroup": first, "groupBranched": group_branched,
@@ -736,7 +747,7 @@ def ledger_rows(record: ConceptRecord) -> list[dict[str, Any]]:
                 "fuelState": _STATE_WORDS[fuel.state.value] if fuel else "",
                 "known": all(r.known for r in pair),
                 "rowSource": row.source,
-                "rowReason": _reason(pair) or shown,
+                "rowReason": " · ".join(filter(None, (reason, shown))),
                 "rowNote": "" if shown else note,
             })
             first = False

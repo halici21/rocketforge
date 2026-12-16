@@ -164,6 +164,11 @@ is not known here and is not claimed. Where CEA reports condensed carbon,
 the expansion still treats the mixture as one ideal gas; the page warns and
 gives the mass fraction.
 
+**Pump work (since LIQ-13).** The generator is fed from the pump discharge, so
+the propellants bring the work of their pumps. CEA is called with that enthalpy
+added, the gas row gives its size, and a pump that is not known is left out and
+named (`LIQ13_ENERGY_CLOSURE.md` §3.3). The table above is the gas without it.
+
 **Stated gas.** When the designer states T, cp and γ, those rows are Stated
 and drive the balance. If r_g and p_g are stated and CEA is available, its
 values are shown beside them, as a comparison only.

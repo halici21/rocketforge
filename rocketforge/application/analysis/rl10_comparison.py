@@ -40,12 +40,17 @@ from rocketforge.engine.requirement import (
     PropellantMode,
     PropellantPreference,
 )
-from rocketforge.engineering.chamber_geometry import conical_frustum_volume, converging_length
+from rocketforge.engineering.chamber_geometry import (
+    combustion_pressure_ratio,
+    conical_frustum_volume,
+    converging_length,
+)
 from rocketforge.engineering.heat_transfer import (
     CoolantError,
     HeatFluxError,
     HotGas,
     Throat,
+    coolant_fluid,
     coolant_outlet,
     heat_flux,
     wall_heat,
@@ -57,10 +62,10 @@ from rocketforge.engineering.power_cycle import (
     LoopTurbine,
     PumpBranch,
     PumpStage,
+    chamber_enthalpy_gain,
     fluid_expansion,
     solve_loop,
 )
-from rocketforge.engineering.propellants import PRODUCTION_FLUID_MAPPING
 from rocketforge.physics.compressible import FlowBranch, PerfectGas
 from rocketforge.physics.compressible.isentropic import mach_from_area_ratio
 from rocketforge.physics.fluids import FluidError, FluidProperty, FluidStateRequest
@@ -294,6 +299,40 @@ class _Refused(ValueError):
     """The chain stopped before a record."""
 
 
+def printed_enthalpy_gain() -> float:
+    """J per kg of chamber flow, storage to injector, from the report's own heat and torques (LIQ-13 §3.1)."""
+    def power(torque: float, rpm: float) -> float:
+        return _si(torque, "lbf*in") * rpm * math.pi / 30.0
+
+    shaft = (sum(power(pump.torque, pump.speed) for pump in rl10.PUMPS.values())
+             - power(rl10.TURBINE["torque_lbf_in"], rl10.TURBINE["speed_rpm"]))
+    flow = _F["injector_plenum"].flow + _O["injector_plenum"].flow
+    return chamber_enthalpy_gain(_si(rl10.JACKET["heat_btu_per_s"], "Btu/s"), shaft, _si(flow, "lb/s"))
+
+
+def _injected_rows(basis: Any, gas: HotGas) -> dict[str, tuple[float, str]]:
+    """LIQ-13's chamber with the printed energy, and its pressure loss from the printed injector face."""
+    from .thermochemistry_provider import chamber_provider
+    from .thermochemistry_service import ChamberCase, build_request
+
+    point = basis.sizing.definition.point
+    heated = chamber_provider().rocket_expansion(
+        build_request(ChamberCase(
+            fuel=point.fuel, oxidiser=point.oxidiser, oxidiser_fuel_ratio=point.oxidiser_fuel_ratio,
+            chamber_pressure=point.chamber_pressure, fuel_temperature=point.fuel_temperature,
+            oxidiser_temperature=point.oxidiser_temperature)),
+        area_ratio=rl10.OVERALL["area_ratio"], frozen=False, enthalpy_gain=printed_enthalpy_gain())
+    if heated is None:
+        raise _Refused("the heated chamber has no solution")
+    face = _si(rl10.OVERALL["chamber_pressure_psia"], "psia")
+    return {
+        "chamber_temperature": (heated.chamber_temperature, "K"),
+        "characteristic_velocity": (heated.characteristic_velocity, "m/s"),
+        "nozzle_stagnation_pressure": (
+            face * combustion_pressure_ratio(gas.gamma, _shape()["contraction_ratio"]), "Pa"),
+    }
+
+
 def _cone_heat(gas: HotGas, cooling: CoolingInputs) -> float:
     """LIQ-9's heat on the printed throat: a cylinder and two cones."""
     shape = _shape()
@@ -373,7 +412,7 @@ def run_rl10_comparison(*, fluids: Any = None,
         refused.append(f"turbine, jacket and loop: {gateway.availability().detail}")
     else:
         try:
-            relations |= _fluid_rows(fluids, PRODUCTION_FLUID_MAPPING.require("LH2").fluid)
+            relations |= _fluid_rows(fluids, coolant_fluid("LH2"))
         except (ExpansionError, CoolantError, LoopError, FluidError, InputError) as error:
             refused.append(f"turbine, jacket and loop: {error}")
 
@@ -387,6 +426,7 @@ def run_rl10_comparison(*, fluids: Any = None,
         if gas is None:
             raise _Refused(why)
         relations["jacket_heat"] = (_cone_heat(gas, inputs.cooling), "W")
+        relations |= _injected_rows(basis, gas)
         radius = _shape()["throat_radius"]
         contour = compare(rl10.RL10A33A_1997, _seen({"jacket_heat": (contour_heat(
             gas, Throat(2.0 * radius, inputs.cooling.throat_curvature * radius),

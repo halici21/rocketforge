@@ -55,8 +55,8 @@ GAS_GENERATOR_NOTE = (
     "cover pump discharge to injector. Each pump also carries its share of the "
     "gas-generator flow. The model takes a constant density through a pump, which is "
     "poorer for liquid hydrogen. State the exhaust Isp as 0 when the exhaust gives no "
-    "thrust. Stated gas T, cp and γ replace the NASA CEA gas; leave them empty to use "
-    "CEA.")
+    "thrust. The NASA CEA gas counts the work of the pumps that feed the generator. Stated "
+    "gas T, cp and γ replace it; leave them empty to use CEA.")
 _SERIES = ("The turbine exhaust enters the main chamber, so the turbine's pressure drop is added "
            "to the pump discharge. Every LIQ-6 loss term is read as upstream of the turbine. The "
            "model takes a constant density through a pump, which is poorer for liquid hydrogen. ")
@@ -72,14 +72,14 @@ POWER_SECTIONS = {
         "Power balance · staged combustion",
         _SERIES + "A preburner O/F below the chamber's gives a fuel-rich drive gas, above it an "
         "oxidiser-rich one. The preburner pressure is an output: the lowest one that closes the "
-        "loop. The CEA gas leaves out pump work and jacket heat, so the real gas is hotter. "
-        "Stated gas T, cp and γ replace it."),
+        "loop. The CEA gas counts the pump work and the jacket heat its propellants bring, and "
+        "its row names what is not known. Stated gas T, cp and γ replace it."),
     CyclePreference.FULL_FLOW_STAGED_COMBUSTION: (
         "Power balance · full-flow staged combustion",
         _SERIES + "The fuel-rich gas drives the fuel pump and the oxidiser-rich gas drives the "
         "oxidiser pump. All the propellant passes the two preburners, and each pump delivers at "
-        "the higher of the two feed pressures. The CEA gases leave out pump work and jacket heat, "
-        "so the real gases are hotter."),
+        "the higher of the two feed pressures. The CEA gases count the pump work and the jacket "
+        "heat their propellants bring, and their rows name what is not known."),
 }
 COOLING_NOTE = ("A first estimate: the gas side by one correlation, the coolant by its enthalpy "
                 "balance. No channel, wall or coolant-side film is modelled, so the wall "

@@ -587,7 +587,7 @@ def test_cooling_is_typed_without_a_solve_and_recorded_with_one_transport_call(r
     assert run["cooling_record"] == [1, 1, 1]
     assert run["cooling_flux"] > 0.0
     assert run["cooling_flux_text"] == format(run["cooling_flux"] * 1e-6, ",.4g")
-    assert run["cooling_version"] == 3
+    assert run["cooling_version"] == 6
 
 
 def test_another_cycle_shows_its_own_inputs_and_keeps_what_was_typed(run):
@@ -598,7 +598,7 @@ def test_another_cycle_shows_its_own_inputs_and_keeps_what_was_typed(run):
     assert run["staged_title"] == "Power balance · staged combustion"
     assert run["staged_kept_text"] == "0.55"
     assert run["staged_typed_calls"] == [0, 0, 0]
-    assert run["staged_record"] == [1, 4]
+    assert run["staged_record"] == [1, 6]
     assert run["staged_pressure"] > 0.0
     assert run["staged_pressure_text"] == format(run["staged_pressure"] * 1e-5, ",.4f")
 
@@ -612,7 +612,7 @@ def test_the_envelope_section_shows_one_shape_and_records_only_on_record(run):
     assert run["blocked_text"] == "1 issue stops the record; listed under the inputs."
     assert run["envelope_typed_calls"] == [0, 0, 0]
     assert run["envelope_shape_index"] == 2 and run["envelope_field_text"] == "80"
-    assert run["envelope_record"] == [1, 5]
+    assert run["envelope_record"] == [1, 6]
     assert run["envelope_length"] > 0.35
     assert run["envelope_length_text"] == format(run["envelope_length"] * 1e3, ",.1f")
     assert sum("two cones" in t for t in run["envelope_warning"]) == 1

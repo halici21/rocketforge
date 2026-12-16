@@ -29,12 +29,12 @@ from rocketforge.engineering.heat_transfer import (
     HotGas,
     Throat,
     adiabatic_wall_temperature,
+    coolant_fluid,
     coolant_outlet,
     heat_flux,
     heat_transfer_coefficient,
     wall_heat,
 )
-from rocketforge.engineering.propellants import PRODUCTION_FLUID_MAPPING
 from rocketforge.physics.fluids import FluidError
 from rocketforge.physics.thermochemistry import ProviderError
 
@@ -62,8 +62,8 @@ CORRELATION_NOTE = ("Bartz's closed-form correlation (JPL TR 32-387, Eq. 50), no
                     "data, at 5.5 to 20 bar")
 CHAMBER_NOTE = ("same correlation, which does not hold near the injector and was well below "
                 "rocket data upstream of the throat")
-LOAD_NOTE = ("convection only, at one wall temperature; the heat returned to the injector is not "
-             "fed back to LIQ-4 or LIQ-6")
+LOAD_NOTE = ("convection only, at one wall temperature; the LIQ-13 rows take this heat to the "
+             "injector, LIQ-4 and LIQ-6 do not")
 
 #: input field -> (page label, display unit, SI per display unit, step). Page order.
 COOLING_FIELD_DISPLAY: tuple[tuple[str, str, str, float, float], ...] = (
@@ -141,7 +141,8 @@ def _outlet(cooling: CoolingInputs, propellant: str, pressure: float | None, pre
     if cooling.coolant_cp is not None:
         return (cooling.inlet_temperature + heat_per_mass / cooling.coolant_cp, "",
                 "stated mean cp")
-    if not PRODUCTION_FLUID_MAPPING.has(propellant):
+    fluid = coolant_fluid(propellant)
+    if fluid is None:
         return None, f"no fluid model for {propellant}: state its mean cp", ""
     if pressure is None:
         return None, pressure_why, ""
@@ -153,14 +154,15 @@ def _outlet(cooling: CoolingInputs, propellant: str, pressure: float | None, pre
     assert cooling.inlet_pressure is not None
     try:
         found = coolant_outlet(
-            gateway.property_provider(), PRODUCTION_FLUID_MAPPING.require(propellant).fluid,
+            gateway.property_provider(), fluid,
             inlet_temperature=cooling.inlet_temperature, inlet_pressure=cooling.inlet_pressure,
             outlet_pressure=pressure, heat_per_mass=heat_per_mass)
     except (CoolantError, FluidError, InputError) as error:
         return None, str(error), ""
     phases = (found.phase if found.phase == found.inlet_phase
               else f"{found.inlet_phase} to {found.phase}")
-    return found.temperature, "", f"{found.model}, {phases.replace('_', ' ')}"
+    return (found.temperature, "",
+            f"{found.model}, {fluid.name.lower()}, {phases.replace('_', ' ')}")
 
 
 def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs) -> tuple[list, dict[str, str]]:
@@ -268,7 +270,7 @@ def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs) -> tuple[list, d
         ledger.put("coolant_cp", S, cooling.coolant_cp)
     elif branch is None:
         ledger.put("coolant_cp", U, reason="coolant not stated")
-    elif PRODUCTION_FLUID_MAPPING.has(propellant):
+    elif coolant_fluid(propellant) is not None:
         ledger.put("coolant_cp", NA, reason="the fluid model gives the enthalpy")
     else:
         ledger.put("coolant_cp", U, reason=f"no fluid model for {propellant}: state its mean cp")

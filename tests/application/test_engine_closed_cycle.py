@@ -145,7 +145,7 @@ def test_a_staged_balance_by_hand(staged, stub_gas_constant, ratio, drive, minor
     rho = {"oxidiser": 1141.0, "fuel": 422.6}
     eta = {"oxidiser": 0.75, "fuel": 0.70}
     suction = {"oxidiser": 4 * BAR, "fuel": 3 * BAR}
-    t, cp = 3000.0 + 100.0 * ratio, 2000.0 + 10.0 * ratio
+    cp = 2000.0 + 10.0 * ratio
     gamma = cp / (cp - stub_gas_constant)
     rich = 0.8 * flows[drive]
     kick_flow = ratio * rich if minor == "oxidiser" else rich / ratio
@@ -158,6 +158,14 @@ def test_a_staged_balance_by_hand(staged, stub_gas_constant, ratio, drive, minor
     kick_rise = losses(staged, minor) + 1.15 * p_pb - discharge[minor]
     power = {b: flows[b] * (discharge[b] - suction[b]) / (rho[b] * eta[b]) for b in flows}
     kick = kick_flow * kick_rise / (rho[minor] * eta[minor])
+    # each stream brings the work of the pumps it passed (LIQ-13 §3.3). The gas is the one at the
+    # loop's last pressure but one, which is within 0.1 %
+    gain = (rich * power[drive] / flows[drive] + kick_flow * power[minor] / flows[minor] + kick) / (
+        rich + kick_flow)
+    t = value(r, "turbine_gas_temperature")
+    assert gain > 1.0e4 and t - (3000.0 + 100.0 * ratio) == pytest.approx(gain / cp, rel=2e-3)
+    brought = (t - 3000.0 - 100.0 * ratio) * cp / 1e3
+    assert f"{brought:,.4g} kJ/kg of pump work" in row(r, "turbine_gas_temperature").note
     work = 0.72 * cp * t * (1.0 - (p_out / p_pb) ** ((gamma - 1.0) / gamma))
     turbine = (rich + kick_flow) * work
     assert 0.98 * turbine == pytest.approx(sum(power.values()) + kick, rel=1e-9)     # it closes
@@ -204,7 +212,7 @@ def test_a_gas_that_changes_with_pressure_is_repeated_until_it_agrees(staged, mo
     from rocketforge.application.analysis.engine_power_service import DriveGas
     asked = []
 
-    def gas(_basis, _ratio, pressure, _burner):
+    def gas(_basis, _ratio, pressure, *_rest):
         asked.append(pressure)
         return DriveGas(C, 900.0 + pressure / BAR, 3000.0, 1.2, 0.0, source="made so")
 
@@ -263,8 +271,14 @@ def test_a_full_flow_balance_by_hand(full_flow, stub_gas_constant):
     for b, ratio, whole, rho, eta, eta_t, suction in (
             ("fuel", 0.35, m_f, 422.6, 0.70, 0.72, 3 * BAR),
             ("oxidiser", 10.0, m_ox, 1141.0, 0.75, 0.68, 4 * BAR)):
-        t, cp = 3000.0 + 100.0 * ratio, 2000.0 + 10.0 * ratio
+        cp = 2000.0 + 10.0 * ratio
         gamma = cp / (cp - stub_gas_constant)
+        # the pump work both streams bring, at the pressure both pumps reach (LIQ-13 §3.3)
+        lift = {n: (losses(full_flow, n) + 1.15 * top - s) / (d * e) for n, s, d, e in (
+            ("fuel", 3 * BAR, 422.6, 0.70), ("oxidiser", 4 * BAR, 1141.0, 0.75))}
+        gain = (ratio * lift["oxidiser"] + lift["fuel"]) / (1.0 + ratio)
+        t = value(r, f"turbine_gas_temperature.{b}")
+        assert t - (3000.0 + 100.0 * ratio) == pytest.approx(gain / cp, rel=2e-3), b
         p_out = 100 * BAR + liq6(full_flow, b)["pressure_drop"]
         discharge = losses(full_flow, b) + 1.15 * top           # the higher of the two
         pump = whole * (discharge - suction) / (rho * eta)
@@ -360,7 +374,6 @@ def test_an_expander_without_its_coolant_gives_that_one_reason(expander):
 
 def test_an_expander_needs_the_coolants_fluid_model(expander, monkeypatch):
     from rocketforge.application.analysis import engine_closed_cycle_service as closed
-    from rocketforge.engineering.propellants import PropellantFluidMapping
 
     absent = fluids.FluidProviderAvailability(installed=False, label="x", library_version="",
                                               backend="", detail="Install it.")
@@ -368,7 +381,7 @@ def test_an_expander_needs_the_coolants_fluid_model(expander, monkeypatch):
         patch.setattr(fluids, "availability", lambda: absent)
         r = recorded(expander, PUMPS, COOLING)
         assert "no fluid model is installed. Install it." in row(r, "turbine_flow").reason
-    monkeypatch.setattr(closed, "PRODUCTION_FLUID_MAPPING", PropellantFluidMapping({}))
+    monkeypatch.setattr(closed, "coolant_fluid", lambda _propellant: None)
     r = recorded(expander, PUMPS, COOLING)
     assert "its expansion is not known" in row(r, "turbine_exit_temperature").reason
 
@@ -480,8 +493,9 @@ def test_warnings_come_from_the_rows(staged, full_flow):
     r = recorded(full_flow, TWO)
     assert codes(r) == ["TURBINE_TEMPERATURE_OVER_LIMIT"] * 2
     words = [w.message for w in service.power_warnings(r)]
-    assert words[0].startswith("The oxidiser-rich drive gas is at 4,000 K")
-    assert words[1].startswith("The fuel-rich drive gas is at 3,035 K")
+    for word, side in zip(words, ("oxidiser", "fuel"), strict=True):
+        at = value(r, f"turbine_gas_temperature.{side}")
+        assert word.startswith(f"The {side}-rich drive gas is at {at:,.0f} K")
     open_limit = recorded(full_flow, replace(TWO, temperature_limit=None))
     assert codes(open_limit) == ["TURBINE_LIMIT_NOT_STATED"]
     assert codes(recorded(staged, replace(RICH, temperature_limit=1e4))) == []
@@ -491,7 +505,7 @@ def test_condensed_gas_is_named_by_its_side(full_flow, monkeypatch):
     from rocketforge.application.analysis import engine_closed_cycle_service as closed
     from rocketforge.application.analysis.engine_power_service import DriveGas
 
-    monkeypatch.setattr(closed, "equilibrium_gas", lambda _b, ratio, _p, _n: DriveGas(
+    monkeypatch.setattr(closed, "equilibrium_gas", lambda _b, ratio, *_rest: DriveGas(
         C, 950.0, 2000.0, 1.25, 0.18 if ratio < 1.0 else 0.0, source="made so"))
     r = recorded(full_flow, TWO)
     assert codes(r) == ["DRIVE_GAS_CONDENSED"]
@@ -510,7 +524,7 @@ def test_a_coolant_above_its_pumps_discharge_is_a_warning(stub_gateway):
 
 def test_the_page_always_shows_what_the_numbers_leave_out(staged, expander):
     rows = {x["rowKey"]: x for x in service.ledger_rows(recorded(staged, RICH))}
-    assert "pump work and jacket heat" in rows["cycle.turbine_gas_temperature"]["rowReason"]
+    assert "kJ/kg of pump work" in rows["cycle.turbine_gas_temperature"]["rowReason"]
     assert "lowest pressure that closes the loop" in rows["cycle.drive_pressure"]["rowReason"]
     assert "arrives as a gas" in rows["cycle.turbine_exit_pressure"]["rowReason"]
     assert rows["cycle.preburner_drop"]["rowValue"] == "15"
@@ -522,7 +536,7 @@ def test_the_page_always_shows_what_the_numbers_leave_out(staged, expander):
 
 @pytest.mark.parametrize("cycle", CASES)
 def test_version_four_round_trips_and_its_number_must_match(stub_gateway, ideal_coolant, cycle):
-    r = recorded(case(cycle), CASES[cycle], COOLING)
+    r = concept_tests.before_liq13(recorded(case(cycle), CASES[cycle], COOLING))
     assert r.schema_version == 4 and {x.source for x in r.rows_of("cycle")} == {"LIQ-10"}
     loaded = ConceptRecord.from_json(r.to_json())
     assert loaded == r and loaded.fingerprint == r.fingerprint

@@ -169,7 +169,11 @@ h comes from the fluid gateway (CoolProp: oxygen, methane, hydrogen). The
 outlet temperature is found with the project's bracketed root finder. Two
 results are refused with a reason: an outlet inside the two-phase region, and
 an outlet beyond the range of the equation of state. Kinetic energy is
-neglected. Hydrogen is CoolProp's normal hydrogen, not parahydrogen.
+neglected.
+
+**Since LIQ-13** the hydrogen is CoolProp's parahydrogen, which is what liquid
+hydrogen is (`LIQ13_ENERGY_CLOSURE.md` §2). LIQ-9 was written with normal
+hydrogen; VAL-1 measured what that cost, 27.7 K at the RL10A-3-3A's jacket exit.
 
 For a coolant without a fluid model (RP-1, MMH, A-50, NTO) the designer may
 state a mean cp; then T_o = T_i + Q/(ṁ_c cp_c) and no pressure is needed. A
@@ -180,7 +184,9 @@ Coking and decomposition are not modelled.
 
 The heat the coolant returns to the injector would raise the chamber enthalpy
 and change the fuel density at the injector. LIQ-4 and LIQ-6 keep their
-values; the page says this.
+values; the page says this. **Since LIQ-13** rows of their own follow the heat
+to the injector and into the chamber, and a preburner burns the heated coolant.
+Nothing in LIQ-4, LIQ-6 or this phase's own rows changed for it.
 
 ## 4. Ledger rows
 

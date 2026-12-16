@@ -36,7 +36,13 @@ from .errors import (
     UnsupportedFluidError,
     UnsupportedFluidPropertyError,
 )
-from .identity import HYDROGEN, METHANE, OXYGEN, FluidDefinition
+from .identity import (
+    HYDROGEN,
+    METHANE,
+    OXYGEN,
+    PARAHYDROGEN,
+    FluidDefinition,
+)
 from .protocols import (
     FluidPropertyCapabilities,
     FluidPropertyCapability,
@@ -54,6 +60,7 @@ __all__ = [
     "OXYGEN",
     "METHANE",
     "HYDROGEN",
+    "PARAHYDROGEN",
     # vocabulary
     "FluidPhase",
     "FluidProperty",

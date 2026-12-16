@@ -155,10 +155,12 @@ because the gas hardly depends on pressure:
 
 The gateway refuses O/F above 100.
 
-**The real gas is hotter than this.** [L25] Eq. (14) also puts the pump work
-and the jacket heat into the preburner. CEA is called with the propellants at
-the trade's inlet temperatures, so both are left out. The page says this at
-all times; the designer may state a gas instead.
+**Pump work and jacket heat.** [L25] Eq. (14) also puts both into the preburner.
+LIQ-10 left them out and said so on the page. **Since LIQ-13** they are in
+(`LIQ13_ENERGY_CLOSURE.md` §3.3): CEA is called at the trade's inlet
+temperatures plus the enthalpy the propellants have gained. A term that is not
+known is still left out, and the page names it. The table above is the gas
+without them. The designer may state a gas instead.
 
 ### 3.7 Expander
 
@@ -196,7 +198,8 @@ penalty. Pump work and jacket heat return to the chamber with the propellant;
 LIQ-4's chamber temperature and Isp do not count them (LIQ-9 §3.5). LIQ-6
 sized the drive branch's orifices for the density stated there, while in these
 cycles that stream arrives as a gas; the page says this under the turbine exit
-pressure.
+pressure. **Since LIQ-13** rows of their own show the chamber with that energy
+and the density of that stream; LIQ-4 and LIQ-6 still keep their values.
 
 ## 4. Ledger rows
 
@@ -283,7 +286,7 @@ flow missing" warning is given.
 | Q7 | full-flow: each pump at the higher feed pressure, no kick pumps | two discharges per pump |
 | Q8 | one equivalent turbine for staged combustion | two turbines with a split, as in the SSME |
 | Q9 | the rich side follows from the two O/F values | a separate choice |
-| Q10 | preburner reactants at the trade's temperatures, said on the page | feed pump work and jacket heat into CEA |
+| Q10 | preburner reactants at the trade's temperatures, said on the page. **Replaced by LIQ-13 T3**: the known terms are in | feed pump work and jacket heat into CEA |
 | Q11 | coolant expansion by ∫dp/ρ | add entropy to the frozen fluid contract, or use an ideal gas |
 | Q12 | closed expander only | guess between closed and bleed |
 | Q13 | record version 4 when LIQ-10 rows are present | change the meaning of version 2 |

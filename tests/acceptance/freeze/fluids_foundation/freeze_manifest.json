@@ -21,17 +21,17 @@
     "__pycache__"
   ],
   "contracts": {
-    "freeze_fluid_properties_api_v1": {
+    "freeze_fluid_properties_api_v1_1": {
       "contract": "FLUID PROPERTIES API",
-      "version": "1.0",
+      "version": "1.1",
       "file_count": 8,
-      "digest": "8703a6e26cbb5f6e21422d51e7e46ce398ad2b988569dc50a0fbf5b0ef2b5cb8"
+      "digest": "0351c4beb84f9a728def3ad508bd217eafb32bf13a188dbe8525eaa90206e354"
     },
-    "freeze_coolprop_provider_v1": {
+    "freeze_coolprop_provider_v1_1": {
       "contract": "COOLPROP FLUID PROVIDER",
-      "version": "1.0",
+      "version": "1.1",
       "file_count": 3,
-      "digest": "f6bb7bb5021504cd7469f26cf090482596427924d149004216de57097af71cc5"
+      "digest": "fd484a5ac3e9628b7345620ec879d905d587ab55a3598614dd3f3b08c018e6ba"
     },
     "freeze_propellant_metrics_api_v1": {
       "contract": "PROPELLANT METRICS API",
