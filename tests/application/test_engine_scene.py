@@ -288,6 +288,28 @@ def test_the_section_by_hand(engine):
         envelope_tests.recorded(engine, envelope_tests.BELL)).bell
 
 
+def test_every_section_has_the_recorded_diameters(every_record, engine):
+    """Chamber and throat heights, read back from the two walls of each scene."""
+    r = envelope_tests.recorded(engine, envelope_tests.BELL)
+    cooled = next(x for x in every_record.values() if schematic.topology(x).coolant)
+    for record, key, part in ((cooled, "cooling", "wall"), (r, "chamber", "chamber"),
+                              (r, "nozzle", "throat"), (r, "envelope", "gas")):
+        outlines = [[(float(x), float(y)) for x, y in re.findall(
+            r"[ML] (-?[\d.]+) (-?[\d.]+)", shape["shapePath"])]
+            for shape in scene_of(record, key).plan["shapes"]
+            if shape["partKey"] == part and shape["shapeInk"] != "thin"]
+        upper, lower = [o for o in outlines if len(o) >= 3][:2]    # a wall and its mirror image
+        assert [x for x, _y in upper] == [x for x, _y in lower], key
+        (a, top), (b, _), (c, throat) = upper[:3]
+        scale = (c - b) / value(record, "chamber.converging_length")
+        assert lower[0][1] - top == pytest.approx(
+            scale * value(record, "chamber.chamber_diameter"), abs=0.1), key
+        assert lower[2][1] - throat == pytest.approx(
+            scale * value(record, "chamber.throat_diameter"), abs=0.1), key
+        if key != "nozzle":                              # that one starts inside the cylinder
+            assert b - a == pytest.approx(scale * value(record, "chamber.cylinder_length"), abs=0.1)
+
+
 def test_the_envelope_is_drawn_to_one_scale(engine):
     for stated, dashed in ((envelope_tests.BELL, True), (envelope_tests.CONE, False)):
         r = envelope_tests.recorded(engine, stated)
