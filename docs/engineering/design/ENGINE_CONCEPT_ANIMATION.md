@@ -1,7 +1,7 @@
 # Engine concept animation — the teaching layer of the Liquid Engine chain
 
-**Status: ACCEPTED under delegation and IMPLEMENTED on its branch (2026-12-16, §12); not
-merged.** The owner asked on
+**Status: ACCEPTED under delegation and IMPLEMENTED (2026-12-16, §12); merged into
+`master` the same day.** The owner asked on
 2026-12-16 for interactive animations of the cycles and of the whole engine
 concept, with <https://sunumatik.vercel.app/> as an example, and delegated the
 design decisions of this track. Each decision taken is in §10 and can be
@@ -370,6 +370,9 @@ The first rounds load components and fonts; from round 30 on there is no growth.
   ran over its own 60 s limit in that run, and took 6 s alone and in the second run. This work
   does not touch its code. Other test runs were using the machine afterwards; whether they
   did at that moment was not recorded, so **the cause is unknown**.
+
+- **Full suite on the merge** with AER-8 and the Vehicle page fixes: 11 226 passed,
+  24 skipped, 0 failed (23 min 45 s). The sizing test above passed.
 
 ### 12.3 Not verified
 
