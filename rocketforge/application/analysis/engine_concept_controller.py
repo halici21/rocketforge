@@ -40,11 +40,12 @@ UPSTREAM_ROLES = ("gate", "name", "identity", "rowStatus")
 CONTEXT_ROLES = ("configurationId", "label", "valuesText")
 #: The cycle schematic (LIQ-12): one model per kind of thing on the drawing.
 SCHEMATIC_ROLES = {
-    "boxes": ("boxKey", "boxTitle", "boxKind", "boxBoundary", "bx", "by", "bw", "bh"),
+    "boxes": ("boxKey", "boxTitle", "boxKind", "boxBoundary", "bx", "by", "bw", "bh",
+              "figureX", "figureY", "figureSize", "figurePath", "wheelPath"),
     "values": ("boxKey", "rowId", "shortLabel", "valueText", "valueUnit", "valueMark",
                "valueState", "valueKnown", "fullLabel", "valueSource", "valueWhy", "detail",
                "bx", "by", "bw", "bh"),
-    "lines": ("lineKey", "lineKind", "linePath", "headPath"),
+    "lines": ("lineKey", "lineKind", "linePath", "headPath", "midX", "midY", "markCount"),
     "kinds": ("kindKey", "kindWord"),
     "notes": ("noteText",),
     "open": ("openNames", "openReason"),
