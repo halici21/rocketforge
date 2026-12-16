@@ -13,6 +13,9 @@ the wall temperature and the throat curvature are stated, and not otherwise.
 
 ``cooling_warnings`` reads a record's own rows, so a loaded record warns the
 same way (``docs/engineering/design/LIQ9_REGENERATIVE_COOLING.md`` §5).
+
+With a LIQ-14 contour the same flux is taken over that wall, and the cooled
+cone's half-angle does not apply (``LIQ14_NOZZLE_CONTOUR.md`` §4).
 """
 
 from __future__ import annotations
@@ -29,12 +32,13 @@ from rocketforge.engineering.heat_transfer import (
     HotGas,
     Throat,
     adiabatic_wall_temperature,
+    contour_heat,
+    coolant_fluid,
     coolant_outlet,
     heat_flux,
     heat_transfer_coefficient,
     wall_heat,
 )
-from rocketforge.engineering.propellants import PRODUCTION_FLUID_MAPPING
 from rocketforge.physics.fluids import FluidError
 from rocketforge.physics.thermochemistry import ProviderError
 
@@ -42,8 +46,10 @@ from .engine_power_service import Ledger, ConceptWarning
 
 if TYPE_CHECKING:
     from .engine_concept_service import ConceptBasis
+    from .engine_contour_service import Contour
 
-__all__ = ["COOLING_FIELD_DISPLAY", "COOLING_NOTE_ROWS", "cooling_rows", "cooling_warnings"]
+__all__ = ["COOLING_FIELD_DISPLAY", "COOLING_NOTE_ROWS", "cooling_field_display", "cooling_rows",
+           "cooling_warnings", "hot_gas"]
 
 S, C, U, NA = RowState.STATED, RowState.COMPUTED, RowState.UNRESOLVED, RowState.NOT_APPLICABLE
 BAR = 1.0e5
@@ -61,8 +67,8 @@ CORRELATION_NOTE = ("Bartz's closed-form correlation (JPL TR 32-387, Eq. 50), no
                     "data, at 5.5 to 20 bar")
 CHAMBER_NOTE = ("same correlation, which does not hold near the injector and was well below "
                 "rocket data upstream of the throat")
-LOAD_NOTE = ("convection only, at one wall temperature; the heat returned to the injector is not "
-             "fed back to LIQ-4 or LIQ-6")
+LOAD_NOTE = ("convection only, at one wall temperature; the LIQ-13 rows take this heat to the "
+             "injector, LIQ-4 and LIQ-6 do not")
 
 #: input field -> (page label, display unit, SI per display unit, step). Page order.
 COOLING_FIELD_DISPLAY: tuple[tuple[str, str, str, float, float], ...] = (
@@ -78,12 +84,18 @@ COOLING_FIELD_DISPLAY: tuple[tuple[str, str, str, float, float], ...] = (
 )
 
 
+def cooling_field_display(contoured: bool) -> tuple[tuple[str, str, str, float, float], ...]:
+    """The fields the page shows: a LIQ-14 contour replaces the cooled cone."""
+    return tuple(row for row in COOLING_FIELD_DISPLAY
+                 if not (contoured and row[0] == "diverging_half_angle"))
+
+
 def _bar(value: float) -> str:
     return f"{value / BAR:.6g} bar"
 
 
-def _transport(basis: "ConceptBasis") -> tuple[Any, str]:
-    """The chamber gas's transport set at the LIQ-4 operating point, or why there is none."""
+def hot_gas(basis: "ConceptBasis") -> tuple[HotGas | None, str]:
+    """The chamber gas of §3.2 at the LIQ-4 operating point, or why there is none."""
     from .thermochemistry_provider import availability, chamber_provider
     from .thermochemistry_service import ChamberCase, build_request
 
@@ -105,7 +117,9 @@ def _transport(basis: "ConceptBasis") -> tuple[Any, str]:
     if expected is None or abs(found.temperature / expected - 1.0) > CHAMBER_TEMPERATURE_TOLERANCE:
         return None, (f"hot-gas properties: their solve gives {found.temperature:,.1f} K, not the "
                       "chamber temperature of LIQ-3")
-    return found, ""
+    return HotGas(point.chamber_pressure, expected, basis.sizing.value("characteristic_velocity"),
+                  basis.candidate.metrics[f"gamma_{point.gamma_basis}"], found.viscosity, found.cp,
+                  found.prandtl), ""
 
 
 def _outlet_pressure(basis: "ConceptBasis", cooling: CoolingInputs) -> tuple[float | None, str]:
@@ -138,7 +152,8 @@ def _outlet(cooling: CoolingInputs, propellant: str, pressure: float | None, pre
     if cooling.coolant_cp is not None:
         return (cooling.inlet_temperature + heat_per_mass / cooling.coolant_cp, "",
                 "stated mean cp")
-    if not PRODUCTION_FLUID_MAPPING.has(propellant):
+    fluid = coolant_fluid(propellant)
+    if fluid is None:
         return None, f"no fluid model for {propellant}: state its mean cp", ""
     if pressure is None:
         return None, pressure_why, ""
@@ -150,17 +165,19 @@ def _outlet(cooling: CoolingInputs, propellant: str, pressure: float | None, pre
     assert cooling.inlet_pressure is not None
     try:
         found = coolant_outlet(
-            gateway.property_provider(), PRODUCTION_FLUID_MAPPING.require(propellant).fluid,
+            gateway.property_provider(), fluid,
             inlet_temperature=cooling.inlet_temperature, inlet_pressure=cooling.inlet_pressure,
             outlet_pressure=pressure, heat_per_mass=heat_per_mass)
     except (CoolantError, FluidError, InputError) as error:
         return None, str(error), ""
     phases = (found.phase if found.phase == found.inlet_phase
               else f"{found.inlet_phase} to {found.phase}")
-    return found.temperature, "", f"{found.model}, {phases.replace('_', ' ')}"
+    return (found.temperature, "",
+            f"{found.model}, {fluid.name.lower()}, {phases.replace('_', ' ')}")
 
 
-def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs) -> tuple[list, dict[str, str]]:
+def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs, contour: "Contour | None" = None
+                 ) -> tuple[list, dict[str, str]]:
     """The cooling rows and the provenance of the gas and the coolant."""
     ledger = Ledger(_TABLE, "cooling", COOLING_GATE)
     sizing, geometry = basis.sizing, basis.geometry
@@ -176,40 +193,37 @@ def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs) -> tuple[list, d
     ledger.stated("coolant_temperature_limit", cooling.temperature_limit)
     if end == 1.0:
         ledger.put("diverging_half_angle", NA, reason="the cooled wall ends at the throat")
+    elif contour is not None:
+        ledger.put("diverging_half_angle", NA, reason="the cooled wall is the LIQ-14 contour")
     else:
         ledger.stated("diverging_half_angle", cooling.diverging_half_angle)
 
     # the hot gas (§3.2) and the throat (§3.1)
     missing = [f"{name} not stated" for name, value in (
         ("gas-side wall temperature", wall), ("throat curvature", curvature)) if value is None]
-    found, why = (None, "; ".join(missing)) if missing else _transport(basis)
+    gas, why = (None, "; ".join(missing)) if missing else hot_gas(basis)
     model = ""
-    if found is not None:
+    if gas is not None:
         from .propellant_trade_service import provenance as trade_provenance
 
         model = trade_provenance().get("chamber", "") or "the equilibrium provider"
         provenance["LIQ-9 hot gas"] = f"{model}; frozen cp and Prandtl number"
     for key, value, note in (
-            ("gas_viscosity", None if found is None else found.viscosity,
+            ("gas_viscosity", None if gas is None else gas.viscosity,
              f"{model}, at the chamber equilibrium"),
-            ("gas_cp", None if found is None else found.cp, "frozen composition"),
-            ("gas_prandtl", None if found is None else found.prandtl, "frozen composition")):
+            ("gas_cp", None if gas is None else gas.cp, "frozen composition"),
+            ("gas_prandtl", None if gas is None else gas.prandtl, "frozen composition")):
         ledger.computed(key, value, why, note=note)
-    gas = throat = load = None
+    throat = load = None
     recovery = coefficient = flux = chamber_flux = None
     flux_why = chamber_why = why
     shape: dict[str, Any] = {}
-    if found is not None:
+    if gas is not None:
         assert wall is not None and curvature is not None
-        point, metrics = sizing.definition.point, basis.candidate.metrics
         diameter = sizing.value("throat_diameter")
         shape = {"contraction_ratio": geometry.value("contraction_ratio"),
                  "converging_half_angle": geometry.value("converging_half_angle"),
                  "cylinder_length": geometry.value("cylinder_length")}
-        gas = HotGas(point.chamber_pressure, metrics["chamber_temperature"],
-                     sizing.value("characteristic_velocity"),
-                     metrics[f"gamma_{point.gamma_basis}"], found.viscosity, found.cp,
-                     found.prandtl)
         throat = Throat(diameter, curvature * diameter / 2.0)
         recovery = adiabatic_wall_temperature(1.0, gas)
         coefficient = heat_transfer_coefficient(1.0, gas, throat, wall)
@@ -236,16 +250,27 @@ def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs) -> tuple[list, d
     elif nozzle is not None and end > nozzle:
         wall_missing.append(f"the cooled wall ends at A/At {end:g}, beyond the nozzle exit at "
                             f"{nozzle:g}")
+    elif contour is not None:
+        wall_missing += [reason for reason in (
+            contour.converging_why, contour.diverging_why if end > 1.0 else "") if reason]
     elif end > 1.0 and cooling.diverging_half_angle is None:
         wall_missing.append("half-angle of the cooled diverging cone not stated")
     load_why = "; ".join(wall_missing + ([chamber_why] if load is None else []))
     if wall_missing:
         load = None
-    elif load is not None and end > 1.0:
+    elif load is not None and (end > 1.0 or contour is not None):
         assert gas is not None and throat is not None
         try:
-            load = wall_heat(gas, throat, wall, cooled_area_ratio=end,
-                             diverging_half_angle=cooling.diverging_half_angle, **shape)
+            if contour is None:
+                load = wall_heat(gas, throat, wall, cooled_area_ratio=end,
+                                 diverging_half_angle=cooling.diverging_half_angle, **shape)
+            else:
+                ahead, behind = contour.converging, contour.diverging
+                assert ahead is not None
+                load = contour_heat(
+                    gas, throat, wall, contraction_ratio=ahead.contraction_ratio,
+                    cylinder_area=ahead.cylinder_area, converging=ahead.stations(),
+                    diverging=() if behind is None or end == 1.0 else behind.stations(end))
         except HeatFluxError as error:
             load, load_why = None, str(error)
     ledger.computed("cooled_wall_area", None if load is None else load.area, load_why)
@@ -270,7 +295,7 @@ def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs) -> tuple[list, d
         ledger.put("coolant_cp", S, cooling.coolant_cp)
     elif branch is None:
         ledger.put("coolant_cp", U, reason="coolant not stated")
-    elif PRODUCTION_FLUID_MAPPING.has(propellant):
+    elif coolant_fluid(propellant) is not None:
         ledger.put("coolant_cp", NA, reason="the fluid model gives the enthalpy")
     else:
         ledger.put("coolant_cp", U, reason=f"no fluid model for {propellant}: state its mean cp")

@@ -198,7 +198,7 @@ def test_without_an_envelope_input_the_record_is_what_liq7_wrote(engine):
         r = recorded(engine, envelope)
         assert [(x.key, x.source) for x in r.rows_of("mass")] == [
             ("engine_mass", "LIQ-7"), ("engine_length", "LIQ-7"), ("envelope_diameter", "LIQ-7")]
-        assert r.schema_version == 1 and "envelope" not in json.loads(r.to_json())["inputs"]
+        assert concept_tests.before_liq13(r).schema_version == 1 and "envelope" not in json.loads(r.to_json())["inputs"]
         assert row(r, "engine_length").reason == (
             "nozzle shape not stated; length ahead of the injector face not stated")
         assert row(r, "envelope_diameter").reason == "radial allowance not stated"
@@ -206,7 +206,8 @@ def test_without_an_envelope_input_the_record_is_what_liq7_wrote(engine):
 
 @pytest.mark.parametrize("envelope", [BELL, CONE, EnvelopeInputs(radial_allowance=0.0)])
 def test_version_five_round_trips_and_a_hand_edit_is_refused(engine, envelope):
-    r = recorded(engine, envelope)
+    assert recorded(engine, envelope).schema_version == 6
+    r = concept_tests.before_liq13(recorded(engine, envelope))
     assert r.schema_version == 5
     payload = json.loads(r.to_json())
     assert payload["version"] == 5
@@ -221,9 +222,11 @@ def test_version_five_round_trips_and_a_hand_edit_is_refused(engine, envelope):
         ConceptRecord.from_dict(payload)
 
 
-def test_the_vehicle_side_reads_a_version_five_record(engine):
+def test_the_vehicle_side_reads_a_version_five_and_a_version_six_record(engine):
     concept = read_concept(recorded(engine).to_dict())
     assert concept.engine_mass == 850.0
+    older = read_concept(concept_tests.before_liq13(recorded(engine)).to_dict())
+    assert replace(older, fingerprint=concept.fingerprint) == concept
     assert concept == replace(read_concept(recorded(engine, EnvelopeInputs()).to_dict()),
                               fingerprint=concept.fingerprint)
 

@@ -24,6 +24,7 @@ __all__ = [
     "OXYGEN",
     "METHANE",
     "HYDROGEN",
+    "PARAHYDROGEN",
 ]
 
 
@@ -96,3 +97,9 @@ METHANE = FluidDefinition(name="METHANE", formula="CH4",
 #: Hydrogen.
 HYDROGEN = FluidDefinition(name="HYDROGEN", formula="H2",
                            molar_mass=0.00201588, source=_CODATA)
+
+#: Hydrogen held in its para form, as liquid hydrogen is stored (API v1.1). A
+#: fluid of its own: between 20 K and room temperature its enthalpy differs
+#: from that of :data:`HYDROGEN`, the normal 3:1 ortho-para mixture.
+PARAHYDROGEN = FluidDefinition(name="PARAHYDROGEN", formula="H2",
+                               molar_mass=0.00201588, source=_CODATA)

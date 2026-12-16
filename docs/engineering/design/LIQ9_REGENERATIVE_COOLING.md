@@ -104,6 +104,9 @@ the γ the trade used for c\* and the nozzle. p0/c\* is the ideal LIQ-4 value.
   Its p. 72 leaves the choice of reference temperature open and proposes
   factors of 1.3-1.8 on a different form for the chamber. None of that is
   applied: no factor is chosen here.
+- NASA's thermocouples in a hydrogen-oxygen chamber put it 17 to 126 % high along
+  the wall at 67 bar, and 40 % high at the throat near 21 bar
+  (`VAL2_MEASURED_HEAT_FLUX.md` §7).
 - It does not hold near the entrance of a thin boundary layer. The
   chamber cylinder starts at the injector, so its flux is the weakest number.
 - No radiation, no recombination at the wall, no film or ablative cooling, no
@@ -157,6 +160,11 @@ They use a fixed 48-point Gauss-Legendre rule. The converging wall is the
 LIQ-5 cone; the rounding at the throat that r_c describes is not in the area.
 The injector face is not cooled by this flow.
 
+**Since LIQ-14** an engine with a stated nozzle contour takes the same flux over
+that wall: the throat's two arcs and a cone or a bell. ε_c keeps its meaning and
+θ_d does not apply (`LIQ14_NOZZLE_CONTOUR.md` §4). Without a contour nothing
+here changed.
+
 ### 3.4 Coolant
 
     ṁ_c = x_c ṁ_branch,   p_o = p_i − Δp_jacket,   h(T_o, p_o) = h(T_i, p_i) + Q/ṁ_c
@@ -169,7 +177,11 @@ h comes from the fluid gateway (CoolProp: oxygen, methane, hydrogen). The
 outlet temperature is found with the project's bracketed root finder. Two
 results are refused with a reason: an outlet inside the two-phase region, and
 an outlet beyond the range of the equation of state. Kinetic energy is
-neglected. Hydrogen is CoolProp's normal hydrogen, not parahydrogen.
+neglected.
+
+**Since LIQ-13** the hydrogen is CoolProp's parahydrogen, which is what liquid
+hydrogen is (`LIQ13_ENERGY_CLOSURE.md` §2). LIQ-9 was written with normal
+hydrogen; VAL-1 measured what that cost, 27.7 K at the RL10A-3-3A's jacket exit.
 
 For a coolant without a fluid model (RP-1, MMH, A-50, NTO) the designer may
 state a mean cp; then T_o = T_i + Q/(ṁ_c cp_c) and no pressure is needed. A
@@ -180,7 +192,9 @@ Coking and decomposition are not modelled.
 
 The heat the coolant returns to the injector would raise the chamber enthalpy
 and change the fuel density at the injector. LIQ-4 and LIQ-6 keep their
-values; the page says this.
+values; the page says this. **Since LIQ-13** rows of their own follow the heat
+to the injector and into the chamber, and a preburner burns the heated coolant.
+Nothing in LIQ-4, LIQ-6 or this phase's own rows changed for it.
 
 ## 4. Ledger rows
 
@@ -196,7 +210,7 @@ Group **Cooling**, source gate LIQ-9. C = Computed, S = Stated.
 | Throat heat flux | C |
 | Chamber-cylinder heat flux | C |
 | Cooled to area ratio | S |
-| Half-angle of the cooled diverging cone | S; Not applicable when the cooled wall ends at the throat |
+| Half-angle of the cooled diverging cone | S; Not applicable when the cooled wall ends at the throat or is a LIQ-14 contour |
 | Cooled wall area | C |
 | Total heat load | C |
 | Coolant | S |
@@ -259,7 +273,8 @@ and refuses a record whose version does not match its content.
 
 Cooling channels, coolant-side film coefficient, wall conduction and wall
 temperature, materials, jacket pressure loss, film, dump, transpiration,
-radiation and ablative cooling, nozzle contour, boiling, coking, the effect of
+radiation and ablative cooling, nozzle contour (since in LIQ-14), boiling,
+coking, the effect of
 the returned heat on LIQ-4 and LIQ-6, and the expander turbine (LIQ-10).
 
 ## 9. Decisions taken under delegation (2026-12-15)

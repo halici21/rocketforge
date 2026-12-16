@@ -82,8 +82,24 @@ def test_importing_the_fluids_domain_does_not_import_coolprop():
 # --- identity mapping -----------------------------------------------------
 
 def test_no_provider_native_name_is_a_domain_identity():
-    assert set(COOLPROP_FLUID_NAMES) == {"OXYGEN", "METHANE", "HYDROGEN"}
+    assert set(COOLPROP_FLUID_NAMES) == {"OXYGEN", "METHANE", "HYDROGEN", "PARAHYDROGEN"}
     assert COOLPROP_FLUID_NAMES["OXYGEN"] == "Oxygen"
+    assert COOLPROP_FLUID_NAMES["HYDROGEN"] == "Hydrogen"
+
+
+@requires_coolprop
+def test_parahydrogen_is_its_own_equation_of_state(provider):
+    """Between 100 and 250 K para has the larger heat capacity (the rotational bump of J = 0 to 2)."""
+    from rocketforge.physics.fluids import HYDROGEN, PARAHYDROGEN
+
+    def rise(fluid):
+        low, high = (provider.evaluate(at(fluid, t, 1.0e7)).value for t in (100.0, 250.0))
+        return (high.values[FluidProperty.SPECIFIC_ENTHALPY]
+                - low.values[FluidProperty.SPECIFIC_ENTHALPY])
+
+    assert 1.05 * rise(HYDROGEN) < rise(PARAHYDROGEN) < 1.4 * rise(HYDROGEN)
+    result = provider.evaluate(at(PARAHYDROGEN, 25.0, 1.0e6)).value
+    assert result.provenance.native_fluid_name == "ParaHydrogen"
 
 
 def test_an_unmapped_fluid_is_refused_rather_than_guessed(provider):

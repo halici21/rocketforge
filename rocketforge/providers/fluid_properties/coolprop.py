@@ -55,6 +55,7 @@ COOLPROP_FLUID_NAMES: Mapping[str, str] = MappingProxyType({
     "OXYGEN": "Oxygen",
     "METHANE": "Methane",
     "HYDROGEN": "Hydrogen",
+    "PARAHYDROGEN": "ParaHydrogen",
 })
 
 #: CoolProp's ``PropsSI`` key for each property, with its canonical SI unit.

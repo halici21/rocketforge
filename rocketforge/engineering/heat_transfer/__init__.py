@@ -14,12 +14,13 @@ from .bartz import (
     Throat,
     WallHeat,
     adiabatic_wall_temperature,
+    contour_heat,
     heat_flux,
     heat_transfer_coefficient,
     property_correction,
     wall_heat,
 )
-from .coolant import CoolantError, CoolantOutlet, coolant_outlet
+from .coolant import CoolantError, CoolantOutlet, coolant_fluid, coolant_outlet
 
 __all__ = [
     "CoolantError",
@@ -29,6 +30,8 @@ __all__ = [
     "Throat",
     "WallHeat",
     "adiabatic_wall_temperature",
+    "contour_heat",
+    "coolant_fluid",
     "coolant_outlet",
     "heat_flux",
     "heat_transfer_coefficient",

@@ -116,6 +116,8 @@ class StubProvider:
         self.condensed = condensed
         self.calls: list = []
         self.transport_calls: list = []
+        self.gains: list = []
+        self.expansions: list = []
 
     def species_table(self, names):
         return {name: STUB_SPECIES[name] for name in names if name in STUB_SPECIES}
@@ -187,6 +189,30 @@ class StubProvider:
             status = Status.OK_WITH_WARNINGS
         return Solution(value=state, status=status, diagnostics=diagnostics,
                         provenance=(provenance,))
+
+    def solve_chamber_heated(self, request, enthalpy_gain):
+        """The same state, hotter by the gain over the stub's own cp."""
+        from dataclasses import replace
+
+        self.gains.append(enthalpy_gain)
+        solution = self.solve_chamber(request)
+        if solution.value is None:
+            return solution
+        hotter = solution.value.temperature + enthalpy_gain / solution.value.cp
+        return replace(solution, value=replace(solution.value, temperature=hotter))
+
+    def rocket_expansion(self, request, *, area_ratio, frozen, enthalpy_gain=0.0):
+        """Test numbers that move with the gain and the freezing, not CEA values."""
+        from rocketforge.providers.cea_liquid import RocketExpansion
+
+        self.expansions.append((request, area_ratio, frozen, enthalpy_gain))
+        of = round(float(request.of_mass), 6)
+        if of in self.fail_at:
+            return None
+        return RocketExpansion(
+            chamber_temperature=3000.0 + 100.0 * of + enthalpy_gain / (2000.0 + 10.0 * of),
+            characteristic_velocity=(1700.0 if frozen else 1800.0) + 1.0e-4 * enthalpy_gain,
+            impulse_vacuum=(3300.0 if frozen else 3500.0) + 2.0e-4 * enthalpy_gain)
 
     def solve_chamber_transport(self, request):
         """Test numbers at the stub's own chamber temperature, not CEA values."""

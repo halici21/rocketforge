@@ -16,6 +16,7 @@ same way (``docs/engineering/design/LIQ8_POWER_BALANCE.md`` §5).
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -34,6 +35,7 @@ from rocketforge.engineering.power_cycle import (
     TurbineGas,
     close_balance,
     dumped_exhaust_impulse,
+    mixed_enthalpy_gain,
     pump_head,
     turbine_expansion,
 )
@@ -50,6 +52,7 @@ __all__ = [
     "GAS_ROWS",
     "Ledger",
     "bar_text",
+    "energy_note",
     "equilibrium_gas",
     "field_display",
     "power_rows",
@@ -123,9 +126,23 @@ class DriveGas:
     notes: tuple[str, str, str] = ("", "", "")      # for T, cp and γ; the page shows them
 
 
+def energy_note(gain: float, counted: str, left_out: Iterable[str] = ()) -> str:
+    """What the propellants bring to a burner beyond their stored state, in words (LIQ-13 §3.3)."""
+    missing = ", ".join(left_out)
+    parts = [f"the propellants bring {gain / 1.0e3:,.4g} kJ/kg of {counted}"] if gain else []
+    if missing:
+        parts.append(f"left out, so the real gas is hotter: {missing}")
+    return "; ".join(parts)
+
+
 def equilibrium_gas(basis: "ConceptBasis", ratio: float, pressure: float,
-                    burner: str = "gas-generator") -> DriveGas:
-    """The drive gas from the gateway at a gas generator's or a preburner's state."""
+                    burner: str = "gas-generator", gain: float = 0.0,
+                    gain_note: str = "") -> DriveGas:
+    """The drive gas from the gateway at a gas generator's or a preburner's state.
+
+    ``gain`` is the enthalpy the propellants bring beyond their stored state,
+    J per kg of mixture, and ``gain_note`` says what is in it.
+    """
     from .propellant_trade_service import provenance
     from .thermochemistry_provider import propellant_named
     from .thermochemistry_service import ChamberCase, solve_case
@@ -139,7 +156,7 @@ def equilibrium_gas(basis: "ConceptBasis", ratio: float, pressure: float,
     outcome = solve_case(ChamberCase(
         fuel=fuel.key, oxidiser=oxidiser.key, oxidiser_fuel_ratio=ratio,
         chamber_pressure=pressure, fuel_temperature=point.fuel_temperature,
-        oxidiser_temperature=point.oxidiser_temperature))
+        oxidiser_temperature=point.oxidiser_temperature), enthalpy_gain=gain)
     if outcome.state is None:
         return DriveGas(U, reason=f"{burner} equilibrium: {outcome.status_label}. "
                               f"{outcome.message}".strip())
@@ -150,15 +167,23 @@ def equilibrium_gas(basis: "ConceptBasis", ratio: float, pressure: float,
     return DriveGas(C, temperature=float(gas.temperature), cp=float(gas.cp_frozen),
                 gamma=float(gas.gamma_frozen), condensed=gas.condensed_mass_fraction,
                 source=f"{model}; frozen cp and γ",
-                notes=(f"{model}, chemical equilibrium assumed; a cool, rich gas may not reach it",
+                notes=("; ".join(filter(None, (
+                    f"{model}, chemical equilibrium assumed; a cool, rich gas may not reach it",
+                    gain_note))),
                        "frozen composition", "frozen composition"))
 
 
-def _drive_gas(basis: "ConceptBasis", power: PowerInputs) -> DriveGas:
+def _drive_gas(basis: "ConceptBasis", power: PowerInputs,
+               pumps: Mapping[str, PumpBranch | None]) -> DriveGas:
     ratio, pressure = power.drive_mixture_ratio, power.drive_pressure
     found = None
     if ratio is not None and pressure is not None:
-        found = equilibrium_gas(basis, ratio, pressure)
+        # the generator is fed from the pump discharge, so pump work is in its gas
+        work = {name: 0.0 if pump is None else pump.specific_work for name, pump in pumps.items()}
+        gain = mixed_enthalpy_gain(((ratio, work["oxidiser"]), (1.0, work["fuel"])))
+        found = equilibrium_gas(basis, ratio, pressure, gain=gain, gain_note=energy_note(
+            gain, "pump work", [f"{name} pump work" for name, pump in pumps.items()
+                                if pump is None]))
     if power.gas_stated:
         notes = ("", "", "")
         if found is not None and found.state is C:
@@ -273,7 +298,7 @@ def power_rows(basis: "ConceptBasis", power: PowerInputs) -> tuple[list[ConceptR
     ledger.stated("turbine_pressure_ratio", power.turbine_pressure_ratio)
     ledger.stated("exhaust_impulse", power.exhaust_impulse)
 
-    gas = _drive_gas(basis, power)
+    gas = _drive_gas(basis, power, pumps)
     for key, value, note in zip(GAS_ROWS, (gas.temperature, gas.cp, gas.gamma), gas.notes):
         ledger.put(key, gas.state, value, reason=gas.reason, note=note)
     if gas.state is S:

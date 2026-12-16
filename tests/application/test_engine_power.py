@@ -52,14 +52,15 @@ def value(r: ConceptRecord, key: str) -> float:
 def test_the_balance_by_hand_from_the_upstream_records(gg, stub_gas_constant):
     r = recorded(gg)
     sizing, injector = gg.sizing, gg.injector
-    # the stub's drive gas at O/F 0.35
-    t, cp = 3000.0 + 35.0, 2000.0 + 3.5
-    gamma = cp / (cp - stub_gas_constant)
-    work = 0.55 * cp * t * (1.0 - 16.0 ** (-(gamma - 1.0) / gamma))
     dp_ox = injector.oxidiser.quantities["required_pressure"] - 4 * BAR
     dp_f = injector.fuel.quantities["required_pressure"] - 3 * BAR
     assert dp_ox == pytest.approx(124.5 * BAR) and dp_f == pytest.approx(120.5 * BAR)
     k_ox, k_f = dp_ox / (1141.0 * 0.70), dp_f / (422.6 * 0.65)
+    # the stub's drive gas at O/F 0.35, with the pump work its propellants bring (LIQ-13 §3.3)
+    cp = 2000.0 + 3.5
+    t = 3000.0 + 35.0 + (0.35 * k_ox + k_f) / 1.35 / cp
+    gamma = cp / (cp - stub_gas_constant)
+    work = 0.55 * cp * t * (1.0 - 16.0 ** (-(gamma - 1.0) / gamma))
     m_ox, m_f = sizing.quantities["oxidiser_mass_flow"], sizing.quantities["fuel_mass_flow"]
     drive = (k_ox * m_ox + k_f * m_f) / (0.98 * work - (0.35 * k_ox + k_f) / 1.35)
     m_c, isp = sizing.quantities["mass_flow"], sizing.quantities["specific_impulse"]
@@ -102,7 +103,7 @@ def test_nothing_stated_leaves_every_row_open_and_calls_no_solver(gg, stub_gatew
                  "turbine efficiency", "turbine pressure ratio", "gas-generator O/F",
                  "gas-generator pressure"):
         assert f"{name} not stated" in why, name
-    assert r.schema_version == 1                        # nothing of LIQ-8 is in it
+    assert concept_tests.before_liq13(r).schema_version == 1       # nothing of LIQ-8 is in it
 
 
 def test_one_record_makes_one_equilibrium_call_at_the_gas_generator_state(gg, stub_gateway):
@@ -180,7 +181,8 @@ def test_a_stated_gas_drives_the_balance_and_shows_the_model_beside_it(gg, stub_
         assert value(r, key) == want
         assert r.row(f"cycle.{key}").state is RowState.STATED
     shown = {row["rowKey"]: row["rowReason"] for row in service.ledger_rows(r)}
-    for key, words in (("temperature", "3,035.0 K"), ("cp", "2,003.5 J/(kg·K), frozen"),
+    modelled = f"{value(recorded(gg), 'turbine_gas_temperature'):,.1f} K"
+    for key, words in (("temperature", modelled), ("cp", "2,003.5 J/(kg·K), frozen"),
                        ("gamma", "frozen")):
         line = shown[f"cycle.turbine_gas_{key}"]
         assert line.startswith("for comparison, the equilibrium model gives") and words in line
@@ -199,6 +201,21 @@ def test_the_page_always_shows_which_gas_model_and_composition(gg):
     assert temperature["known"] and temperature["rowNote"] == ""       # not hidden in a tooltip
     for key in ("cp", "gamma"):
         assert shown[f"cycle.turbine_gas_{key}"]["rowReason"] == "frozen composition"
+
+
+def test_pump_work_that_is_not_known_is_left_out_of_the_gas_and_named(gg):
+    """LIQ-13 §3.3: the gas is still given, and says what it lacks."""
+    def gas(power):
+        r = recorded(gg, power)
+        return value(r, "turbine_gas_temperature"), r.row("cycle.turbine_gas_temperature").note
+
+    whole, words = gas(POWER)
+    assert "kJ/kg of pump work" in words and "left out" not in words
+    part, words = gas(replace(POWER, fuel_pump_efficiency=None))
+    assert 3035.0 < part < whole and words.endswith(
+        "left out, so the real gas is hotter: fuel pump work")
+    none, words = gas(replace(POWER, fuel_pump_efficiency=None, oxidiser_inlet_pressure=None))
+    assert none == 3035.0 and words.endswith("oxidiser pump work, fuel pump work")
 
 
 def test_no_provider_leaves_the_gas_open_unless_it_is_stated(gg, gateway):
@@ -231,7 +248,7 @@ def test_an_engine_without_a_stated_cycle_ignores_the_power_inputs(stub_gateway)
         c = concept_tests.chain(replace(GG, feed=feed, cycle=cycle), with_feed=False)
         inputs = ConceptInputs(power=replace(POWER, turbine_efficiency=7.0))   # invalid, unused
         r = concept_tests.record(c, inputs)
-        assert r.inputs.power.empty and r.schema_version == 1
+        assert r.inputs.power.empty and concept_tests.before_liq13(r).schema_version == 1
         assert not any(row.known for row in r.rows_of("cycle"))
         basis, issues = concept_tests.resolve(c)
         assert service.stale_reasons(r, basis, issues, inputs) == []
@@ -247,7 +264,7 @@ def test_an_edited_power_input_makes_the_concept_stale(gg):
 
 
 def test_version_two_round_trips_and_its_number_must_match(gg):
-    r = recorded(gg)
+    r = concept_tests.before_liq13(recorded(gg))
     payload = json.loads(r.to_json())
     assert payload["version"] == 2 and payload["inputs"]["power"]["drive_mixture_ratio"] == 0.35
     loaded = ConceptRecord.from_json(r.to_json())

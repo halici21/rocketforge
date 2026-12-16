@@ -49,13 +49,14 @@ MANIFEST_DIRECTORIES = (ACCEPTANCE, FLUIDS_ACCEPTANCE, LINE_ACCEPTANCE, COMPRESS
 #: digest no longer describes the source -- which is the freeze machinery
 #: working. The v1.0 manifest is kept unmodified as the record of what Phase 5G
 #: accepted, and is checked below as *history*; v1.1 is what must match now.
+#: LIQ-13 extended the fluid domain and the CoolProp provider the same way.
 MANIFEST_STEMS = [
     "freeze_thermochemistry_api_v1",
     "freeze_rocket_performance_api_v1",
     "freeze_trade_study_api_v1",
     "freeze_cea_provider_v1_1",
-    "freeze_fluid_properties_api_v1",
-    "freeze_coolprop_provider_v1",
+    "freeze_fluid_properties_api_v1_1",
+    "freeze_coolprop_provider_v1_1",
     "freeze_propellant_metrics_api_v1",
     "freeze_line_api_v1",
     "freeze_compressible_api_v1",
@@ -65,6 +66,8 @@ MANIFEST_STEMS = [
 #: longer expected to match the working tree.
 HISTORICAL_MANIFESTS = {
     "freeze_cea_provider_v1": "freeze_cea_provider_v1_1",
+    "freeze_fluid_properties_api_v1": "freeze_fluid_properties_api_v1_1",
+    "freeze_coolprop_provider_v1": "freeze_coolprop_provider_v1_1",
 }
 
 
@@ -226,8 +229,8 @@ def test_each_manifest_covers_its_whole_package():
                                              "rocketforge/engineering/nozzle"],
         "freeze_trade_study_api_v1": ["rocketforge/engine/studies"],
         "freeze_cea_provider_v1_1": ["rocketforge/providers/cea"],
-        "freeze_fluid_properties_api_v1": ["rocketforge/physics/fluids"],
-        "freeze_coolprop_provider_v1": ["rocketforge/providers/fluid_properties"],
+        "freeze_fluid_properties_api_v1_1": ["rocketforge/physics/fluids"],
+        "freeze_coolprop_provider_v1_1": ["rocketforge/providers/fluid_properties"],
         "freeze_propellant_metrics_api_v1": ["rocketforge/engineering/propellants"],
         "freeze_line_api_v1": ["rocketforge/engineering/line"],
     }
@@ -808,11 +811,16 @@ def test_the_migration_record_proves_every_migrated_file():
 
     The record keeps both digests of every file and the proof that the
     canonical text is the committed text; it must cover every file of every
-    current manifest, and its digests must be the ones the manifests hold.
+    manifest that existed then, and its digests must be the ones those hold. A
+    contract extended since was frozen under algorithm 2 from the start: its
+    manifest says what it supersedes, and the superseded one is in the record.
     """
     record = json.loads((FREEZE / "MIGRATION_V1_TO_V2.json").read_text(encoding="utf-8"))
     proven = {m["stem"]: {f["path"]: f["algorithm_2"] for f in m.get("files", [])}
               for m in record["manifests"]}
-    for stem in MANIFEST_STEMS:
+    younger = {s for s in MANIFEST_STEMS if "migrated_from" not in load_manifest(s)}
+    assert younger == {"freeze_fluid_properties_api_v1_1", "freeze_coolprop_provider_v1_1"}
+    replaced = {load_manifest(s)["supersedes"] for s in younger}
+    for stem in (set(MANIFEST_STEMS) - younger) | replaced:
         manifest = load_manifest(stem)
         assert {e["path"]: e["sha256"] for e in manifest["files"]} == proven[stem], stem

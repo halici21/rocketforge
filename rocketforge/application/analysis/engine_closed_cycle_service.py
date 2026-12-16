@@ -33,6 +33,7 @@ from rocketforge.engine.concept import (
 )
 from rocketforge.engine.power import PowerInputs
 from rocketforge.engine.requirement import CyclePreference
+from rocketforge.engineering.heat_transfer import coolant_fluid
 from rocketforge.engineering.power_cycle import (
     Demand,
     ExpansionError,
@@ -42,19 +43,21 @@ from rocketforge.engineering.power_cycle import (
     PumpStage,
     fluid_expansion,
     full_flow_split,
+    mixed_enthalpy_gain,
     pump_head,
     solve_loop,
     staged_split,
 )
-from rocketforge.engineering.propellants import PRODUCTION_FLUID_MAPPING
 from rocketforge.physics.fluids import FluidError
 
+from .engine_closure_service import JacketHeat, jacket_heat
 from .engine_power_service import (
     GAS_ROWS,
     ConceptWarning,
     DriveGas,
     Ledger,
     bar_text,
+    energy_note,
     equilibrium_gas,
 )
 
@@ -74,9 +77,8 @@ NO_COOLANT = "coolant not stated in the cooling inputs"
 CLOSED_EXPANDER = ("closed expander: the turbine exhaust enters the main chamber. A bleed expander "
                    "has no model here")
 EXIT_NOTE = ("chamber pressure plus LIQ-6's injector drop of this branch. LIQ-6 sized those "
-             "orifices for the density recorded there, while this stream arrives as a gas")
-GAS_NOTE = ("the propellants enter at the trade's temperatures: pump work and jacket heat, which "
-            "make the real gas hotter, are left out")
+             "orifices for the density recorded there, while this stream arrives as a gas; the "
+             "LIQ-13 rows give its density")
 LOOP_NOTE = ("the lowest pressure that closes the loop; every LIQ-6 loss term is read as upstream "
              "of the turbine")
 
@@ -199,12 +201,15 @@ class _Loop:
 
 def _close(flows: Sequence[float], exits: Sequence[float], efficiencies: Sequence[float],
            shafts: tuple[tuple[PumpStage, ...], ...], mechanical: float,
-           gas_at: Callable[[int, float], DriveGas]) -> _Loop:
-    """The loop and its gases, repeated until each gas is the one at the loop's pressure."""
+           gas_at: Callable[[int, tuple[float, ...]], DriveGas]) -> _Loop:
+    """The loop and its gases, repeated until each gas is the one at the loop's pressures.
+
+    ``gas_at(i, pressures)`` reads every pressure, because the pumps' work is in the gas.
+    """
     pressures = tuple(exits)
     gases: tuple[DriveGas, ...] = ()
     for _ in range(_GAS_PASSES):
-        gases = tuple(gas_at(i, p) for i, p in enumerate(pressures))
+        gases = tuple(gas_at(i, pressures) for i in range(len(pressures)))
         unresolved = _joined(g.reason for g in gases if g.state is U)
         if unresolved:
             return _Loop(reason=unresolved)
@@ -229,10 +234,8 @@ def _gas_rows(ledger: Ledger, loop: _Loop, index: int, branch: str = "") -> None
         return
     gas = loop.gases[index]
     notes = list(gas.notes)
-    if gas.state is C:
-        notes[0] = _joined((notes[0], GAS_NOTE))
-        if not loop.pressures:
-            notes[0] = _joined((notes[0], "at the last pressure tried"))
+    if gas.state is C and not loop.pressures:
+        notes[0] = _joined((notes[0], "at the last pressure tried"))
     for key, value, note in zip(GAS_ROWS, (gas.temperature, gas.cp, gas.gamma), notes):
         ledger.put(key, gas.state, value, note=note, branch=branch)
     if gas.state is S:
@@ -271,7 +274,30 @@ def _checked(loop: _Loop, branches: Iterable[_Branch],
     return _Loop(gases=loop.gases, reason=idle) if loop.pressures and idle else loop
 
 
-def _staged(basis: "ConceptBasis", power: PowerInputs, ledger: Ledger) -> dict[str, str]:
+def _burner_gas(basis: "ConceptBasis", ratio: float, pressures: tuple[float, ...], index: int,
+                burner: str, feeds: Iterable[tuple[_Branch, float, tuple[PumpStage, ...]]],
+                jacket: JacketHeat) -> DriveGas:
+    """A preburner's gas, from propellants that bring their pump work and jacket heat (LIQ-13 §3.3).
+
+    ``feeds`` gives, per branch, the flow into this preburner and the pumps it
+    passed. The coolant is taken as mixed with the rest of its branch.
+    """
+    streams = []
+    for branch, flow, pumps in feeds:
+        gain = sum(pump.power(pressures) / pump.flow for pump in pumps)
+        if branch.name == jacket.branch and jacket.heat is not None:
+            gain += jacket.heat / branch.flow
+        streams.append((flow, gain))
+    gain = mixed_enthalpy_gain(streams)
+    heated = jacket.heat is not None and not jacket.absent
+    return equilibrium_gas(
+        basis, ratio, pressures[index], burner, gain,
+        energy_note(gain, "pump work and jacket heat" if heated else "pump work",
+                    [] if jacket.heat is not None else [f"jacket heat ({jacket.reason})"]))
+
+
+def _staged(basis: "ConceptBasis", power: PowerInputs, jacket: JacketHeat,
+            ledger: Ledger) -> dict[str, str]:
     branches = {name: _branch(basis, power, name) for name in ("oxidiser", "fuel")}
     ratio, share, phi = power.drive_mixture_ratio, power.preburner_share, power.preburner_drop
     ledger.stated("drive_mixture_ratio", ratio)
@@ -313,17 +339,18 @@ def _staged(basis: "ConceptBasis", power: PowerInputs, ledger: Ledger) -> dict[s
         main = d.stage((Demand(d.losses, 1.0 + phi),))
         kick = PumpStage(getattr(flows, m.name), m.density, m.efficiency, m.required,
                          (Demand(m.losses, 1.0 + phi),))
-        rich = ratio
+        minor = m.stage((Demand(m.required),))
+        rich, feeds = ratio, ((d, getattr(flows, d.name), (main,)),
+                              (m, kick.flow, (minor, kick)))
 
-        def gas_at(_index: int, pressure: float) -> DriveGas:
+        def gas_at(index: int, pressures: tuple[float, ...]) -> DriveGas:
             if power.gas_stated:
                 return DriveGas(S, power.gas_temperature, power.gas_cp, power.gas_gamma,
                                 source="stated by the designer")
-            return equilibrium_gas(basis, rich, pressure, "preburner")
+            return _burner_gas(basis, rich, pressures, index, "preburner", feeds, jacket)
 
         loop = _close((flows.total,), (d.injector,), (power.turbine_efficiency,),
-                      ((main, m.stage((Demand(m.required),)), kick),),
-                      power.mechanical_efficiency, gas_at)
+                      ((main, minor, kick),), power.mechanical_efficiency, gas_at)
         if loop.pressures:
             discharges[drive] = main.discharge(loop.pressures)
             loop = _checked(loop, branches.values(), discharges)
@@ -353,7 +380,8 @@ def _staged(basis: "ConceptBasis", power: PowerInputs, ledger: Ledger) -> dict[s
     return {"LIQ-10 preburner gas": loop.gases[0].source} if loop.gases else {}
 
 
-def _full_flow(basis: "ConceptBasis", power: PowerInputs, ledger: Ledger) -> dict[str, str]:
+def _full_flow(basis: "ConceptBasis", power: PowerInputs, jacket: JacketHeat,
+               ledger: Ledger) -> dict[str, str]:
     """Turbine 0 is the fuel-rich one on the fuel pump, 1 the oxidiser-rich one."""
     order = ("fuel", "oxidiser")
     branches = {name: _branch(basis, power, name) for name in order}
@@ -368,13 +396,15 @@ def _full_flow(basis: "ConceptBasis", power: PowerInputs, ledger: Ledger) -> dic
 
     ox, fuel = branches["oxidiser"].flow, branches["fuel"].flow
     flows: dict[str, float] = {}
+    splits: dict[str, PreburnerFlows] = {}
     split_reason = _joined(_not_stated(("fuel-rich preburner O/F", ratios["fuel"]),
                                        ("oxidiser-rich preburner O/F", ratios["oxidiser"])))
     if not split_reason:
         assert ratios["fuel"] is not None and ratios["oxidiser"] is not None
         try:
             rich_fuel, rich_ox = full_flow_split(ox, fuel, ratios["fuel"], ratios["oxidiser"])
-            flows = {"fuel": rich_fuel.total, "oxidiser": rich_ox.total}
+            splits = {"fuel": rich_fuel, "oxidiser": rich_ox}
+            flows = {name: split.total for name, split in splits.items()}
         except LoopError as error:
             split_reason = str(error)
 
@@ -395,8 +425,10 @@ def _full_flow(basis: "ConceptBasis", power: PowerInputs, ledger: Ledger) -> dic
         loop = _close(tuple(flows[n] for n in order), tuple(branches[n].injector for n in order),
                       tuple(efficiencies[n] for n in order),
                       tuple((stages[n],) for n in order), power.mechanical_efficiency,
-                      lambda i, p: equilibrium_gas(basis, ratios[order[i]], p,
-                                                   f"{order[i]}-rich preburner"))
+                      lambda i, p: _burner_gas(
+                          basis, ratios[order[i]], p, i, f"{order[i]}-rich preburner",
+                          [(branches[n], getattr(splits[order[i]], n), (stages[n],))
+                           for n in order], jacket))
         if loop.pressures:
             discharges = {n: stages[n].discharge(loop.pressures) for n in order}
             loop = _checked(loop, branches.values(), discharges)
@@ -478,15 +510,15 @@ def _expander(basis: "ConceptBasis", power: PowerInputs, cooling: Iterable[Conce
         from . import fluid_property_provider as gateway
 
         available = gateway.availability()
-        if not PRODUCTION_FLUID_MAPPING.has(propellant):
+        fluid = coolant_fluid(propellant)
+        if fluid is None:
             reason = f"no fluid model for {propellant}, so its expansion is not known"
         elif not available.is_usable:
             reason = f"no fluid model is installed. {available.detail}"
         else:
             try:
                 found = fluid_expansion(
-                    gateway.property_provider(),
-                    PRODUCTION_FLUID_MAPPING.require(propellant).fluid,
+                    gateway.property_provider(), fluid,
                     inlet_temperature=temperature, inlet_pressure=inlet,
                     exit_pressure=exit_pressure, efficiency=power.turbine_efficiency)
             except (ExpansionError, FluidError, InputError) as error:
@@ -525,8 +557,8 @@ def closed_cycle_rows(basis: "ConceptBasis", power: PowerInputs, cooling: Iterab
                       coolant: str | None) -> tuple[list[ConceptRow], dict[str, str]]:
     """The cycle rows of an engine that dumps nothing, and the provenance of its gas.
 
-    ``cooling`` and ``coolant`` are LIQ-9's rows and stated branch; only the
-    expander reads them.
+    ``cooling`` and ``coolant`` are LIQ-9's rows and stated branch: an expander's
+    turbine runs on that coolant, and a preburner burns it.
     """
     cycle = basis.requirement.cycle
     assert cycle is not None
@@ -540,9 +572,9 @@ def closed_cycle_rows(basis: "ConceptBasis", power: PowerInputs, cooling: Iterab
     if expander:
         provenance = _expander(basis, power, cooling, coolant, ledger)
     elif cycle is CyclePreference.STAGED_COMBUSTION:
-        provenance = _staged(basis, power, ledger)
+        provenance = _staged(basis, power, jacket_heat(basis, cooling, coolant), ledger)
     else:
-        provenance = _full_flow(basis, power, ledger)
+        provenance = _full_flow(basis, power, jacket_heat(basis, cooling, coolant), ledger)
     return ledger.rows(), provenance
 
 

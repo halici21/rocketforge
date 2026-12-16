@@ -154,7 +154,7 @@ def test_nothing_stated_leaves_every_row_open_and_calls_no_solver(engine, stub_g
     r = recorded(engine, CoolingInputs())
     assert stub_gateway.transport_calls == []
     assert all(x.state is U and x.value is None and x.reason for x in r.rows_of("cooling"))
-    assert r.schema_version == 1 and "cooling" not in json.loads(r.to_json())["inputs"]
+    assert concept_tests.before_liq13(r).schema_version == 1 and "cooling" not in json.loads(r.to_json())["inputs"]
     assert service.cooling_warnings(r) == ()
 
 
@@ -250,8 +250,7 @@ def test_no_provider_leaves_the_flux_open(engine, gateway):
 
 def test_a_coolant_without_a_fluid_model_needs_a_stated_cp(engine, monkeypatch):
     from rocketforge.application.analysis import engine_cooling_service as cooling
-    from rocketforge.engineering.propellants import PropellantFluidMapping
-    monkeypatch.setattr(cooling, "PRODUCTION_FLUID_MAPPING", PropellantFluidMapping({}))
+    monkeypatch.setattr(cooling, "coolant_fluid", lambda _propellant: None)
     r = recorded(engine, replace(COOLING, coolant_cp=None))
     for key in ("coolant_cp", "coolant_outlet_temperature"):
         assert row(r, key).state is U and "state its mean cp" in row(r, key).reason
@@ -313,13 +312,13 @@ def test_the_page_always_shows_what_the_numbers_are_worth(engine):
     assert "not a measurement" in flux["rowReason"] and "45 % below" in flux["rowReason"]
     assert flux["rowUnit"] == "MW/m²" and flux["rowNote"] == ""          # not in a tooltip
     assert "near the injector" in shown["cooling.chamber_heat_flux"]["rowReason"]
-    assert "not fed back" in shown["cooling.heat_load"]["rowReason"]
+    assert "LIQ-4 and LIQ-6 do not" in shown["cooling.heat_load"]["rowReason"]
     assert shown["cooling.gas_cp"]["rowReason"] == "frozen composition"
     assert shown["cooling.coolant_outlet_temperature"]["rowReason"] == "stated mean cp"
 
 
 def test_version_three_round_trips_and_its_number_must_match(engine):
-    r = recorded(engine)
+    r = concept_tests.before_liq13(recorded(engine))
     payload = json.loads(r.to_json())
     assert payload["version"] == 3 and payload["inputs"]["cooling"]["coolant"] == "fuel"
     loaded = ConceptRecord.from_json(r.to_json())

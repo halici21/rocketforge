@@ -7,6 +7,10 @@ temperature and a pressure, so the outlet temperature is the root of a
 monotonic function. An outlet inside the two-phase region, where temperature
 does not fix the state, and one beyond the equation of state's range are
 refused. Kinetic energy is neglected. SI.
+
+:func:`coolant_fluid` names the fluid behind a cooling propellant. Liquid
+hydrogen is stored as parahydrogen (J. Res. NBS 60(3), 1958, p. 221) and
+nothing in a jacket converts it, so that is what the jacket heats (LIQ-13 §2).
 """
 
 from __future__ import annotations
@@ -15,7 +19,9 @@ import math
 from dataclasses import dataclass
 
 from rocketforge.core.numerics.roots import brent
+from rocketforge.engineering.propellants import PRODUCTION_FLUID_MAPPING
 from rocketforge.physics.fluids import (
+    PARAHYDROGEN,
     FluidDefinition,
     FluidProperty,
     FluidPropertyProvider,
@@ -23,7 +29,7 @@ from rocketforge.physics.fluids import (
     FluidStateRequest,
 )
 
-__all__ = ["CoolantError", "CoolantOutlet", "coolant_outlet"]
+__all__ = ["CoolantError", "CoolantOutlet", "coolant_fluid", "coolant_outlet"]
 
 #: First step of the upward search, and the smallest before the range is the limit, K.
 _STEP, _SMALLEST_STEP = 20.0, 0.1
@@ -43,6 +49,19 @@ class CoolantOutlet:
     inlet_phase: str
     enthalpy_rise: float                 # J/kg
     model: str                           # provider and version
+
+
+#: Where the jacket's fluid is not the one the frozen propellant table names.
+_JACKET_FLUIDS = {"LH2": PARAHYDROGEN}
+
+
+def coolant_fluid(propellant: str) -> FluidDefinition | None:
+    """The fluid a cooling jacket heats, or ``None`` without a fluid model."""
+    if propellant in _JACKET_FLUIDS:
+        return _JACKET_FLUIDS[propellant]
+    if not PRODUCTION_FLUID_MAPPING.has(propellant):
+        return None
+    return PRODUCTION_FLUID_MAPPING.require(propellant).fluid
 
 
 def _state(provider: FluidPropertyProvider, fluid: FluidDefinition, temperature: float,

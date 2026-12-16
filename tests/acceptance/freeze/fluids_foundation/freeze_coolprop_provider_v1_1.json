@@ -1,0 +1,29 @@
+{
+  "contract": "COOLPROP FLUID PROVIDER",
+  "version": "1.1",
+  "algorithm": "rocketforge-freeze-manifest/2",
+  "roots": [
+    "rocketforge/providers/fluid_properties"
+  ],
+  "note": "the constant-property and CoolProp implementations of that domain, versioned separately from it; v1.0 plus parahydrogen",
+  "file_count": 3,
+  "digest": "fd484a5ac3e9628b7345620ec879d905d587ab55a3598614dd3f3b08c018e6ba",
+  "files": [
+    {
+      "path": "rocketforge/providers/fluid_properties/__init__.py",
+      "sha256": "7f403723ad6eb890878fe7eb204a1b9a5df7cdfc5d41231f102dab0e897fbfb9"
+    },
+    {
+      "path": "rocketforge/providers/fluid_properties/constant.py",
+      "sha256": "ffeebd8eedcd7e64d2f2fa9e76e5730525309efedbf51e8ac0ee1c2440d898bb"
+    },
+    {
+      "path": "rocketforge/providers/fluid_properties/coolprop.py",
+      "sha256": "1b96f8fa8fe6c3851e3cbab71b2f1f3f68f9df2938feb935f3efae63a1a0218e"
+    }
+  ],
+  "supersedes": "freeze_coolprop_provider_v1",
+  "change": [
+    "COOLPROP_FLUID_NAMES gained PARAHYDROGEN -> ParaHydrogen (LIQ-13); every v1.0 mapping is unchanged"
+  ]
+}

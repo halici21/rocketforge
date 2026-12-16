@@ -360,12 +360,17 @@ def test_cycle_rows(stub_gateway, feed, cycle, rows, dumped):
         assert power.text == cycle.value
 
 
+def before_liq13(r: ConceptRecord) -> ConceptRecord:
+    """The record as the phases before LIQ-13 wrote it: without its group."""
+    return replace(r, rows=tuple(row for row in r.rows if row.group != "closure"))
+
+
 def test_cooling_and_envelope_are_unresolved_and_priority_not_stated_is_not_applicable(full):
     r = record(full)
     cooling = r.rows_of("cooling")                       # nothing of LIQ-9 is stated
     assert all(row.state is RowState.UNRESOLVED and row.value is None and "not stated" in row.reason
                for row in cooling if row.key != "heat_load") and len(cooling) == 23
-    assert r.schema_version == 1
+    assert r.schema_version == 6 and before_liq13(r).schema_version == 1
     assert r.row("mass.engine_length").reason == (
         "nozzle shape not stated; length ahead of the injector face not stated")
     assert r.row("mass.envelope_diameter").reason == "radial allowance not stated"
@@ -554,14 +559,14 @@ def test_the_context_is_not_part_of_the_record(full, catalog):
 # ===========================================================================
 
 def test_the_record_round_trips(full):
-    r = record(full)
-    loaded = ConceptRecord.from_json(r.to_json())
-    assert loaded == r and loaded.fingerprint == r.fingerprint
+    for r in (record(full), before_liq13(record(full))):
+        loaded = ConceptRecord.from_json(r.to_json())
+        assert loaded == r and loaded.fingerprint == r.fingerprint
 
 
 def test_unknown_schema_version_or_a_hand_edit_is_refused(full):
     payload = json.loads(record(full).to_json())
-    for change in ({"schema": "rocketforge.other"}, {"version": 2}, {"version": 3}):
+    for change in ({"schema": "rocketforge.other"}, {"version": 5}, {"version": 8}):
         with pytest.raises(RequirementFormatError):
             ConceptRecord.from_dict({**payload, **change})
     edited = json.loads(json.dumps(payload))
@@ -579,7 +584,8 @@ def test_ledger_rows_pair_the_branches_and_keep_every_group(full):
     rows = service.ledger_rows(record(full))
     assert [r["groupTitle"] for r in rows if r["firstInGroup"]] == [
         "Requirement and choice", "Thrust chamber and nozzle", "Injector and feed pressure",
-        "Cycle and power", "Cooling", "Mass and envelope"]
+        "Cycle and power", "Cooling", "Energy and pressure at the injector",
+        "Mass and envelope"]
     drop = next(r for r in rows if r["rowKey"] == "injector.pressure_drop")
     assert drop["branched"] and drop["oxValue"] == "20.0000" and drop["fuelValue"] == "15.0000"
     assert drop["rowUnit"] == "bar"

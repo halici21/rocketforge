@@ -240,8 +240,11 @@ def build_request(case: ChamberCase) -> Any:
     )
 
 
-def solve_case(case: ChamberCase) -> ChamberOutcome:
+def solve_case(case: ChamberCase, enthalpy_gain: float = 0.0) -> ChamberOutcome:
     """Run one chamber equilibrium and package the answer for display.
+
+    ``enthalpy_gain`` is what the propellants bring beyond their stored state,
+    J per kg of mixture (LIQ-13 §3).
 
     Never raises. Every failure mode the chain can produce is turned into an
     outcome that names what happened:
@@ -280,7 +283,8 @@ def solve_case(case: ChamberCase) -> ChamberOutcome:
                               message=str(exc), field=_field_of(exc))
 
     try:
-        solution = provider.solve_chamber(request)
+        solution = (provider.solve_chamber(request) if enthalpy_gain == 0.0
+                    else provider.solve_chamber_heated(request, enthalpy_gain))
     except ProviderError as exc:
         return ChamberOutcome(kind=OUTCOME_PROVIDER_ERROR, case=case,
                               message=str(exc), field=_field_of(exc))

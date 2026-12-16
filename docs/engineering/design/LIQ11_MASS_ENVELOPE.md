@@ -74,6 +74,11 @@ radius of 0.4 R_t the arc adds 0.05 R_t.
 contour of that length performs well. The divergence loss of a cone and the
 loss of a short bell are not in the ideal Cf. They belong in the stated η_CF.
 
+**Since LIQ-14** a stated nozzle contour gives a cone's length with its throat
+arc, and the chamber length with the rounded throat. A bell keeps the length
+above, which is stated. The divergence loss has a row of its own
+(`LIQ14_NOZZLE_CONTOUR.md`). Without a contour nothing here changed.
+
 ### 3.2 Engine length
 
     L_chamber+nozzle = L_injector→throat (LIQ-5) + L_nozzle
@@ -213,7 +218,8 @@ read as before.
 
 ## 10. Not in LIQ-11
 
-Nozzle contour and its loss; extendible nozzles; the throat arc; wall, manifold
+Nozzle contour and its loss, and the throat arc (all three since in LIQ-14);
+extendible nozzles; wall, manifold
 and turbopump layout; gimbal envelope; centre of mass and inertia; component
 masses; a size limit in LIQ-2 to check the envelope against.
 

@@ -26,19 +26,28 @@ frozen class builds its species table through it and offers no other seam.
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 
+from rocketforge.core.result import Diagnostic, Severity, Solution, Status
 from rocketforge.physics.thermochemistry import (
     ChamberEquilibriumRequest,
+    ChamberGas,
     PropellantDefinition,
     Species,
 )
 from rocketforge.providers.cea import CEAThermochemistryProvider
 from rocketforge.providers.cea.errors import CEAMappingError
-from rocketforge.providers.cea.mapping import build_chamber_input
+from rocketforge.providers.cea.mapping import (
+    CEAChamberInput,
+    build_chamber_input,
+    solve_chamber_raw,
+    to_chamber_gas,
+)
 from rocketforge.providers.cea.naming import cea_name_for
 from rocketforge.providers.cea.species import CEA_FORMULAS
 
+from .heated import RocketExpansion, solve_rocket_raw
 from .propellants import LIQUID_REACTANT_TEMPERATURE_RANGES
 from .species import (
     FORMULAS,
@@ -183,10 +192,50 @@ class CEALiquidProvider(CEAThermochemistryProvider):
         The same request mapping and product set as :meth:`solve_chamber`, in
         a second CEA solve; ``None`` when CEA does not converge.
         """
+        return solve_transport_raw(self._cea(), self._input(request, 0.0)[1])
+
+    def _input(self, request: ChamberEquilibriumRequest, enthalpy_gain: float
+               ) -> tuple[ChamberEquilibriumRequest, CEAChamberInput]:
+        """The prepared request and its CEA input, ``enthalpy_gain`` J/kg of mixture added."""
+        if not math.isfinite(enthalpy_gain):
+            raise CEAMappingError(f"the enthalpy gain must be finite, got {enthalpy_gain!r}")
         request = self._prepare(request)
         self._check_declared_ranges(request)
-        return solve_transport_raw(self._cea(), build_chamber_input(
-            request, molar_masses=self._blend_molar_masses(request)))
+        found = build_chamber_input(request, molar_masses=self._blend_molar_masses(request))
+        return request, replace(found, enthalpy_correction=float(enthalpy_gain))
+
+    def solve_chamber_heated(self, request: ChamberEquilibriumRequest,
+                             enthalpy_gain: float) -> Solution[ChamberGas]:
+        """:meth:`solve_chamber` for propellants that bring ``enthalpy_gain`` J/kg (LIQ-13).
+
+        The frozen mapping, solve and validation, on the frozen input record
+        with its enthalpy increment set.
+        """
+        request, chamber_input = self._input(request, enthalpy_gain)
+        raw = solve_chamber_raw(self._cea(), chamber_input)
+        provenance = self.provenance(species_set=chamber_input.product_species,
+                                     reactant_conditions=request.reactant_conditions)
+        if not raw.converged:
+            return Solution(value=None, status=Status.NO_SOLUTION, diagnostics=(Diagnostic(
+                code="PROVIDER_NOT_CONVERGED", severity=Severity.ERROR,
+                message="NASA CEA did not converge for this chamber equilibrium; no state is "
+                        "returned.", field="converged"),), provenance=(provenance,))
+        species = self._species_for(chamber_input.product_species, chamber_input.reactant_names)
+        state = to_chamber_gas(raw, species, request, provenance)
+        diagnostics = tuple(self._post_validate(raw, state, species, request))
+        failed = any(d.severity is Severity.ERROR for d in diagnostics)
+        warned = any(d.severity is Severity.WARNING for d in diagnostics)
+        return Solution(
+            value=None if failed else state,
+            status=(Status.NO_SOLUTION if failed else
+                    Status.OK_WITH_WARNINGS if warned else Status.OK),
+            diagnostics=diagnostics, provenance=(provenance,))
+
+    def rocket_expansion(self, request: ChamberEquilibriumRequest, *, area_ratio: float,
+                         frozen: bool, enthalpy_gain: float = 0.0) -> RocketExpansion | None:
+        """NASA CEA's ideal expansion to ``area_ratio``; ``None`` when it does not converge."""
+        return solve_rocket_raw(self._cea(), self._input(request, enthalpy_gain)[1], area_ratio,
+                                frozen=frozen)
 
     def _species_for(self, product_species: tuple[str, ...],
                      extra: tuple[str, ...] = ()) -> dict[str, Species]:

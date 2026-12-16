@@ -78,6 +78,8 @@ its own design document.
 | **LIQ-10** | Expander and staged-combustion balance | LIQ-8, LIQ-9 | expander turbine drive from the LIQ-9 heat load; preburner flow and pressure for staged combustion |
 | **LIQ-11** | Mass and envelope | LIQ-7…LIQ-10 | engine length and diameter from the sized geometry; mass as stated or by a chosen source (decision D6) |
 | **LIQ-12** | Cycle schematic and the Engine Design canvas (asked on 2026-12-16; the questions D8 set aside) | LIQ-7…LIQ-11 | the recorded cycle drawn with its ledger rows; the canvas reading the record instead of sample values |
+| **LIQ-13** | Energy and pressure at the injector (roadmap of 2026-12-16, [§11](#11-decision-record) R1) | LIQ-7…LIQ-10, NASA CEA | jacket heat and pump work followed into the chamber and the preburner; CEA's equilibrium and frozen Isp; the pressure the gas loses by burning |
+| **LIQ-14** | Nozzle contour (roadmap of 2026-12-16, [§11](#11-decision-record) R1) | LIQ-4, LIQ-5, LIQ-9, LIQ-11 | one wall from the injector face to the exit; its area, length and heat; the divergence efficiency from a two-dimensional flow |
 
 LIQ-7 comes first on purpose. It needs no new physics. It shows a complete
 concept at once, with the missing terms marked Unresolved, and every later
@@ -145,6 +147,10 @@ results. Decision D8 asks whether the canvas stays apart for this phase.
 - Cavitation and NPSH closure (SYS-5 already excludes them).
 - Optimisation or automatic choice of any kind, including cycle choice.
 - Vehicle-level work: Δv, staging, trajectory.
+
+**Opened on 2026-12-16** by the owner's approval of the LIQ roadmap (§11, R1),
+for three subjects only: the nozzle contour, the gas-side wall temperature, and
+NPSH. Each still gets its own design document first. The rest of the list stands.
 
 ## 8. Verification, the same for every phase
 
@@ -423,3 +429,23 @@ Settled with it:
 Reason: the concept's required inputs are LIQ-2 to LIQ-6 (D2) and SYS-5 is
 optional, so the concept ends the Liquid Engine chain. The chain strip
 then shows its state the same way it shows every other step.
+
+### R1 — The roadmap after LIQ-12 (decided 2026-12-16)
+
+**Answer: approved.** The order is VAL-1, LIQ-13, LIQ-14 nozzle contour, VAL-2
+measured heat flux, LIQ-15 cooling channel, LIQ-16 turbopump, LIQ-17
+sensitivity, VAL-3 further engines, LIQ-18 export for outside analysis.
+
+Settled with it:
+
+1. **Comparison with real engines, reported and never judged.** VAL-1 sets the
+   chain beside NASA's model of the RL10A-3-3A
+   ([VAL1](VAL1_RL10A33A_COMPARISON.md)); every later phase reruns it and states
+   its before and after. No coefficient is tuned to an engine, and no test holds
+   a computed difference, so §8's last rule stands.
+2. **§7 opens for three subjects**, named there.
+3. **Parahydrogen is added** to the two frozen fluid packages, as v1.1.
+4. **LIQ-14 and later are settled on LIQ-13's numbers**, in the owner's hands.
+
+Not given by this approval: a published engine-mass relation, CFD inside the
+program, or any merge or push.

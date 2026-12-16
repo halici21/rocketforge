@@ -10,6 +10,12 @@
 | Digest | `8703a6e26cbb5f6e…` (algorithm 2, canonical text; frozen as `306ec275df25f850…` under algorithm 1) — full value in `tests/acceptance/freeze/fluids_foundation/freeze_fluid_properties_api_v1.json` |
 | Roadmap | `06_future_module_dependency_map.md` §8 **step 1** |
 
+**v1.1 (2026-12-16, LIQ-13) supersedes it, by addition only**: one fluid identity, `PARAHYDROGEN`. `HYDROGEN` and every
+other name, type and behaviour below are as v1.0 froze them. The current manifest is
+`tests/acceptance/freeze/fluids_foundation/freeze_fluid_properties_api_v1_1.json`; the v1.0 one stays as the record. The
+CoolProp provider is v1.1 with it (`freeze_coolprop_provider_v1_1.json`), for the one line that names the fluid to the
+library. The reason is in `docs/engineering/design/LIQ13_ENERGY_CLOSURE.md` §2.
+
 ---
 
 ## What it owns

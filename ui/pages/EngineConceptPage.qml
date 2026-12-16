@@ -294,6 +294,36 @@ Item {
                         }
                         Note { text: EngineConcept.envelopeNote }
 
+                        // ---- LIQ-14: the nozzle contour ---------------------------
+                        RFSectionLabel {
+                            objectName: "conceptContourSection"
+                            text: "Nozzle contour"
+                        }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: Metrics.spacing.m
+                            rowSpacing: Metrics.spacing.s
+                            Repeater {
+                                model: EngineConcept.contourModel
+                                delegate: RFNumberField {
+                                    required property string fieldKey
+                                    required property string fieldLabel
+                                    required property string fieldUnit
+                                    required property real fieldStep
+                                    required property string fieldText
+                                    objectName: "conceptContour_" + fieldKey
+                                    Layout.fillWidth: true
+                                    label: fieldLabel
+                                    unit: fieldUnit
+                                    step: fieldStep
+                                    text: fieldText
+                                    onEdited: EngineConcept.setContour(fieldKey, text)
+                                }
+                            }
+                        }
+                        Note { text: EngineConcept.contourNote }
+
                         Repeater {
                             id: inputIssueList
                             model: EngineConcept.inputIssues

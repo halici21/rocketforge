@@ -116,7 +116,7 @@ QtObject {
         // envelope; computes and records
         // only on its explicit Record action.
         { key: "engineconcept", label: "Engine Concept", page: "EngineConceptPage.qml",
-          computed: true, solverNote: "Record of the Liquid Engine chain · cycle power balance · Bartz heat flux",
+          computed: true, solverNote: "Record of the Liquid Engine chain · cycle power balance · Bartz heat flux · 2-D nozzle flow",
           computedNote: "One ledger: every term Computed, Stated, Unresolved or Not applicable; no pump, turbine, preburner, cooling-channel or nozzle-contour design, no mass model" },
         // Engine Animation: the cycles and the engine's parts explained by moving
         // drawings. Not a step of the chain: it reads the recorded concept and
