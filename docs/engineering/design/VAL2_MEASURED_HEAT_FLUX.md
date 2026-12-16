@@ -1,7 +1,7 @@
 # VAL-2 — LIQ-9's heat flux beside NASA's measurements: compared, never judged
 
 Status: IMPLEMENTED (2026-12-16). The owner approved the roadmap on 2026-12-16. §1-§6 were written before the code and before
-any flux of this comparison was computed; the two passages marked *added* came after the first run. §7 is that run.
+any flux of this comparison was computed; the passages marked *added* came after the first run. §7 is that run.
 
 LIQ-9 takes its gas-side heat flux from Bartz's closed form with the constant 0.026. VAL-1 set the total heat of one
 engine beside another model. This phase sets the local flux beside thermocouples, at five places along a hydrogen-oxygen
@@ -145,26 +145,46 @@ efficiency 0.9885, is +70 and +105 K.
 
 ### 7.1 What the readings say
 
-1. **The program's throat flux is high in this engine, and the constant is why.** With 0.026 in the reports' own relation,
-   the program's coefficient lies between -10.6 and +12.1 % of it at all 60 probes. The gas and the arithmetic are
-   therefore right, and what differs is the measured constant: 0.0184 at the throat in [71], 0.015 in [65].
-2. **The chamber is fair.** +9 to +33 % per ring, where the probes of one ring differ by 19 to 38 %.
-3. **The throat gets worse with pressure.** From about 300 to 967 psia the measured coefficient rises 2.44 times in the
-   chamber and 1.58 times at the throat; p^0.8 is 2.53. [71] p. 17 sees the same at the throat. Two test series and
-   different injectors stand behind this, so it is a trend and not an exponent.
+1. **The program's throat flux is high in this engine, and the constant is most of why.** Near 300 psia the program's
+   coefficient lies between -10.6 and +12.1 % of the reports' own relation with 0.026, at all 60 probes: its gas and its
+   arithmetic are the reports' to that degree. What differs is the measured constant, 0.0184 at the throat in [71].
+   §7.2 has the same check at 967 psia, where more is left over.
+2. **The chamber is fair.** +9 to +33 % per ring, where the constant of one ring's probes differs by 19 to 38 %.
+3. **The throat gets worse with pressure.** From about 300 psia (readings 24 to 34) to 967 psia the measured
+   coefficient rises 2.44 times in the chamber and 1.58 times at the throat; p^0.8 is 2.53. [71] p. 17 sees the same at
+   the throat. Two test series and different injectors stand behind this, so it is a trend and not an exponent.
 4. **Everything behind the throat is as high as the throat.** Stations 4 and 5 are twice the measurement.
-5. **The peak is in the wrong place.** The run of [65] peaks ahead of the throat, between A/A\* 1.78 and 1.0. Bartz peaks
-   at the throat.
+5. **The peak is in the wrong place.** Station 2 is hotter than the throat in [65], and the dashed curve of Figure 8 peaks
+   between the two. Bartz peaks at the throat.
 6. **The assumed hydrogen temperature does not matter.** 250 K or 320 K in place of 298.15 K moves the mean throat flux by
    less than 1 point. An efficiency of 0.98 lowers it from +40 to +33 %, and station 3 from +126 to +116 %.
-7. **VAL-1 does not contradict this.** There the total heat of a tube wall agreed within 10 %. Tubes expose more area than
-   the smooth wall the program sums over, and NASA's own model of that engine used 0.028. A total that agrees is no
-   evidence for the local flux.
+7. **VAL-1 does not contradict this.** There the total heat of a tube wall comes out 8 to 12 % *low* since LIQ-14. Tubes
+   expose more area than the smooth wall the program sums over, and NASA's model of that engine used 0.028
+   (TM-107318 pp. 120, 123). A total near the mark is no evidence for the local flux.
 
 The reports warn that their constants are not universal ([65] p. 18). Nothing here is a reason to put 0.015 in place of
 0.026, and no constant was changed.
 
-### 7.2 For LIQ-15
+### 7.2 The same check at 967 psia, by hand (*added*)
+
+Figure 8 prints no C, but Figure 10 of [65] (pp. 15-16) plots the 966 psia run twice at each station, for its last two
+instants, beside the line 0.026 Re_d\*^-0.2. The gap between marker and line is the part of the difference that is the
+constant. It was read at 300 dpi, where 3 pixels are about 1.5 %. Figure 8 is taken to be an instant of the same run.
+
+| Station | Line over marker | Program over Figure 8 | Left to the program |
+|---|---|---|---|
+| 1, chamber | 1.01 and 1.13 | 1.21 | +7 to +21 % |
+| 2, converging | 1.06 and 1.17 | 1.16 | -1 to +10 % |
+| 3, throat | 1.90 and 2.11 | 2.21 | +5 to +16 % |
+| 4, diverging | 1.76 and 1.84 | 2.03 | +11 to +16 % |
+| 5, diverging | 1.42 and 1.50 | 1.81 | +21 to +28 % |
+
+At the throat the constant carries a factor of about 2 out of 2.2. Near the exit 21 to 28 % is the program's own. One
+known difference is that its properties stay at the chamber while the reports take them at a reference enthalpy of the
+station; nothing here shows that this is the cause. This run lies below the report's own fit at the throat, so even the
+fitted 0.0148 would leave the program 26 % high there.
+
+### 7.3 For LIQ-15
 
 LIQ-15 will compute the wall temperature from this flux. At the throat it would inherit an error that is on the safe side
 for the wall and on the costly side for the jacket pressure loss. Its design has to say whether the designer may state the
@@ -176,4 +196,4 @@ gas-side constant, with 0.026 named as Bartz's and the values above as the evide
 I, q = h (T_aw - T_w) at 60 probes, the printed means and spreads of C, and one falling driving temperature from the three
 curves of Figure 8. `tests/application/test_heat_flux_comparison.py` works every row by hand on a made-up gas. 46 faults
 were planted, one at a time; 45 were caught, and the missed one (the chamber's area ratio) got its own check and is caught
-now.
+now. The readings of §7.2 are not in the module and no test holds them.
