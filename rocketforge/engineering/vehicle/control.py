@@ -21,7 +21,6 @@ angles in radians.
 
 from __future__ import annotations
 
-import dataclasses
 import math
 from dataclasses import dataclass
 
@@ -55,6 +54,7 @@ __all__ = [
     "HingeMoment",
     "ThrustVector",
     "analyse_control",
+    "control_power",
     "cp_travel",
     "vehicle_aft_end",
 ]
@@ -220,16 +220,24 @@ def _check(vehicle: Vehicle, surface: ControlSurface, condition: FlightCondition
     return errors
 
 
-def _power(vehicle: Vehicle, surface: ControlSurface, mach: float) -> ControlPower:
+def control_power(vehicle: Vehicle, surface: ControlSurface, mach: float) -> ControlPower:
+    """The pitch pair's normal force per radian of deflection and where it acts (C1-C3).
+
+    Valid on 0 <= M < 1; the flight of AER-8 evaluates it at its own Mach.
+    """
     fins = vehicle.fin_sets[surface.fin_index]
     radius = fin_root_section(vehicle, fins).diameter_fore / 2.0
     x = radius_to_semispan(radius, fins.span)
     cn1 = single_fin_cn_alpha(fins.root_chord, fins.tip_chord, fins.span, fins.sweep_distance,
                               vehicle.reference_area, mach)
     k_w, k_b = panel_in_body_deflection(x), body_carryover_deflection(x)
+    mac, _, x_le = trapezoidal_fin_mac(fins.root_chord, fins.tip_chord, fins.span,
+                                       fins.sweep_distance)
+    aspect = 2.0 * fins.span ** 2 / fins.fin_area
+    x_delta = fins.root_leading_edge + x_le + fin_cp_fraction(mach, aspect) * mac
     return ControlPower(fins.label, x, cn1, panel_in_body_alpha(x), body_carryover_alpha(x),
                         k_w, k_b, fin_body_interference(fins.span, radius),
-                        2.0 * cn1 * (k_w + k_b), 0.0)
+                        2.0 * cn1 * (k_w + k_b), x_delta)
 
 
 def _hinge(vehicle: Vehicle, surface: ControlSurface, power: ControlPower,
@@ -271,13 +279,8 @@ def analyse_control(vehicle: Vehicle, surface: ControlSurface, condition: Flight
         return Solution(None, Status.NO_SOLUTION, tuple(aero.diagnostics))
     a, s = aero.value, state.value
     fins = vehicle.fin_sets[surface.fin_index]
-    power = _power(vehicle, surface, condition.mach)
-    mac_data = trapezoidal_fin_mac(fins.root_chord, fins.tip_chord, fins.span,
-                                   fins.sweep_distance)
-    aspect = 2.0 * fins.span ** 2 / fins.fin_area
-    x_delta = (fins.root_leading_edge + mac_data[2]
-               + fin_cp_fraction(condition.mach, aspect) * mac_data[0])
-    power = dataclasses.replace(power, x_delta=x_delta)
+    power = control_power(vehicle, surface, condition.mach)
+    x_delta = power.x_delta
     hinge = _hinge(vehicle, surface, power, s, condition.angle_of_attack)
 
     q_s = s.dynamic_pressure * a.reference_area

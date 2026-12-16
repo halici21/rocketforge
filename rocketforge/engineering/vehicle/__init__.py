@@ -1,5 +1,5 @@
-"""The vehicle around the engine (AER-1..AER-7): geometry, mass, stability, fins,
-control surfaces, pitch control, drag, flight and sizing.
+"""The vehicle around the engine (AER-1..AER-8): geometry, mass, stability, fins,
+control surfaces, pitch control, drag, flight, controlled flight and sizing.
 
 Pure, Qt-free, SI. Positions are measured aft from the nose tip.
 """
@@ -21,6 +21,16 @@ from .control import (
     analyse_control,
     cp_travel,
     vehicle_aft_end,
+)
+from .controlled_flight import (
+    AttitudeProgram,
+    AutopilotInputs,
+    ControlledRun,
+    ControlledSample,
+    GainTable,
+    LoopPoint,
+    check_autopilot,
+    fly_controllers,
 )
 from .drag import (
     NOSE_DATA_MACH_LIMIT,
@@ -144,6 +154,14 @@ __all__ = [
     "MAX_CANT",
     "roll_damping_moment_of_area",
     "simulate_flight_6dof",
+    "AttitudeProgram",
+    "AutopilotInputs",
+    "ControlledRun",
+    "ControlledSample",
+    "GainTable",
+    "LoopPoint",
+    "check_autopilot",
+    "fly_controllers",
     "CG_CLEARANCE_CALIBERS",
     "MAX_SURFACE_DEFLECTION",
     "Actuator",
