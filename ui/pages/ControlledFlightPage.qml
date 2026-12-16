@@ -1071,7 +1071,7 @@ Item {
                                         Layout.fillWidth: true
                                         equation: Notation.rich(eq.equation)
                                     }
-                                    Note { text: eq.source }
+                                    Note { text: Notation.rich(eq.source); textFormat: Notation.textFormat(eq.source) }
                                     Text {
                                         Layout.fillWidth: true
                                         text: Notation.rich(eq.substituted)

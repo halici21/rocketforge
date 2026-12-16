@@ -14,6 +14,7 @@ import QtQuick
  *   - a descriptive subscript is upright:     p_c -> p<sub>c</sub> (c = chamber)
  *   - a subscript that is itself a quantity
  *     stays italic:                           c_p -> c<sub><i>p</i></sub>
+ *     a Greek index always is one:            C_Nα -> C<sub>N<i>α</i></sub>
  *   - operators and abbreviations stay upright: Δ, O/F, "sp" in Isp
  *
  * Why RichText, not StyledText: Qt Quick's StyledText silently drops <sub> and
@@ -92,6 +93,9 @@ QtObject {
             // constant volume), not descriptions, so they stay italic.
             if (i === 0 && base === "c" && (parts[i] === "p" || parts[i] === "v"))
                 parts[i] = notation.italicSymbol(parts[i])
+            // Z_δ, C_Nα: a Greek letter in a subscript is a quantity too.
+            else
+                parts[i] = parts[i].replace(/[α-ω]/g, "<i>$&</i>")
         }
         return notation.italicSymbol(base) + "<sub>" + parts.join(",") + "</sub>"
     }
@@ -168,7 +172,7 @@ QtObject {
              }],
 
             // x_sub: a single-letter symbol with a written subscript.
-            [g(B + "(" + L + ")_([A-Za-z0-9]+(?:,[A-Za-z0-9]+)*)" + E),
+            [g(B + "(" + L + ")_([A-Za-zα-ω0-9]+(?:,[A-Za-zα-ω0-9]+)*)" + E),
              function (m, pre, base, sub) { return pre + notation.subscripted(base, sub) }],
 
             // x₀: a single-letter symbol with a Unicode subscript digit.

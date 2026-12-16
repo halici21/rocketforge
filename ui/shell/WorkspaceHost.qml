@@ -1,11 +1,13 @@
 import QtQuick
+import "../components"
 import "../theme"
 import "../data"
 
 /*
  * Holds the current module page. One page is instantiated at a time, and each
  * arrival is a short rise and fade - enough to register that the workspace
- * changed, short enough not to be waited on.
+ * changed, short enough not to be waited on. A page whose QML does not compile
+ * gives its compile error instead of an empty workspace.
  */
 Item {
     id: root
@@ -24,6 +26,39 @@ Item {
         height: root.height
         source: Qt.resolvedUrl("../pages/" + Navigation.pageSource(root.currentIndex))
         onLoaded: enter.restart()
+    }
+
+    Loader {
+        anchors.centerIn: parent
+        width: Math.min(root.width - Metrics.spacing.xl * 2, 720)
+        active: loader.status === Loader.Error
+        sourceComponent: Column {
+            spacing: Metrics.spacing.m
+
+            RFEmptyState {
+                objectName: "pageFailure"
+                width: parent.width
+                tag: "Not loaded"
+                title: "This page cannot be shown"
+                body: "Its interface file has an error. The other pages are not affected."
+            }
+
+            // A Loader does not expose the reason; a Component for the same file does.
+            TextEdit {
+                objectName: "pageFailureReason"
+                width: parent.width
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                horizontalAlignment: TextEdit.AlignHCenter
+                text: Qt.createComponent(loader.source).errorString().trim()
+                color: Theme.textSecondary
+                selectionColor: Theme.accentSubtle
+                selectedTextColor: Theme.text
+                font.family: Typography.mono
+                font.pixelSize: Typography.meta
+            }
+        }
     }
 
     Connections {
