@@ -37,10 +37,13 @@ CANONICAL_UNIT = {
     "torque": "N*m",
     "mass_flow": "kg/s",
     "area": "m^2",
+    "heat_flux": "W/m^2",
+    "heat_transfer_coefficient": "W/(m^2*K)",
     "dimensionless": "1",
 }
 
 _LB = 0.45359237                         # kg, the avoirdupois pound
+_BTU = 2326.0 * _LB                      # J, the International Table one
 
 #: unit -> (dimension, factor to the canonical unit). Sources of the exact
 #: values: the international foot (0.3048 m, 1959); the standard atmosphere
@@ -79,13 +82,19 @@ _FACTORS: dict[str, tuple[str, float]] = {
     "g/cm^3": ("density", 1.0e3),
     "lb/ft^3": ("density", _LB / 0.3048 ** 3),
     "W": ("power", 1.0),
-    "Btu/s": ("power", 2326.0 * _LB),
+    "Btu/s": ("power", _BTU),
     "N*m": ("torque", 1.0),
     "lbf*in": ("torque", _LB * 9.80665 * 0.0254),
     "kg/s": ("mass_flow", 1.0),
     "lb/s": ("mass_flow", _LB),
     "m^2": ("area", 1.0),
     "in^2": ("area", 0.0254 ** 2),
+    "W/m^2": ("heat_flux", 1.0),
+    "MW/m^2": ("heat_flux", 1.0e6),
+    "Btu/(s*in^2)": ("heat_flux", _BTU / 0.0254 ** 2),
+    "W/(m^2*K)": ("heat_transfer_coefficient", 1.0),
+    "kW/(m^2*K)": ("heat_transfer_coefficient", 1.0e3),
+    "Btu/(s*in^2*R)": ("heat_transfer_coefficient", _BTU / 0.0254 ** 2 / (5.0 / 9.0)),
     "1": ("dimensionless", 1.0),
 }
 

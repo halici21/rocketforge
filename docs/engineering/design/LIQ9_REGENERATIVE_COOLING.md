@@ -104,6 +104,9 @@ the γ the trade used for c\* and the nozzle. p0/c\* is the ideal LIQ-4 value.
   Its p. 72 leaves the choice of reference temperature open and proposes
   factors of 1.3-1.8 on a different form for the chamber. None of that is
   applied: no factor is chosen here.
+- NASA's thermocouples in a hydrogen-oxygen chamber put it 17 to 126 % high along
+  the wall at 67 bar, and 40 % high at the throat near 21 bar
+  (`VAL2_MEASURED_HEAT_FLUX.md` §7).
 - It does not hold near the entrance of a thin boundary layer. The
   chamber cylinder starts at the injector, so its flux is the weakest number.
 - No radiation, no recombination at the wall, no film or ablative cooling, no
