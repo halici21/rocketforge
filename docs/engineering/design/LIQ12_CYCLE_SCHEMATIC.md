@@ -165,7 +165,9 @@ end gives the direction.
 below its natural size, because 11 px text would not be readable. A smaller panel
 scrolls.
 
-**Motion.** None. The arrowheads give the direction. A moving mark would add no
+**Motion.** Overruled by the owner on 2026-12-16: the drawing now moves, as
+[ENGINE_CONCEPT_ANIMATION.md](ENGINE_CONCEPT_ANIMATION.md) §4 says. The decision as it was
+taken: none. The arrowheads give the direction. A moving mark would add no
 information, would need a speed the record does not have for every stream, and
 would keep the page painting while nobody changes anything.
 
@@ -263,7 +265,7 @@ A sketch component's own tab keeps its frame and says that a sketch holds no val
 | S6 | a stream without a ledger row of its own is drawn only when the model has it as a stream (a pump's feed to the gas generator, the part 1 − y) | a line for the uncooled part too, whose destination the model does not say |
 | S7 | the ledger's text, digit for digit | fewer digits on the drawing: two views of one value that differ |
 | S8 | state as a letter with a legend, plus words for a missing value | colour alone, or the full word on every row |
-| S9 | no motion | dashes that move along each stream |
+| S9 | no motion (overruled by the owner on 2026-12-16, [ENGINE_CONCEPT_ANIMATION.md](ENGINE_CONCEPT_ANIMATION.md) A1) | dashes that move along each stream |
 | S10 | geometry in Python, with tests | JavaScript in the page |
 | S11 | supply and dumped exhaust as a dashed boundary | a tank: the concept has no tank, only SYS-5's required tank pressure |
 | S12 | the concept and the sketch are two tabs | load the record into the editor's nodes: a user could then move a line or rename a pump, and the canvas would show an engine that nobody recorded; the editor's ports also cannot express a record's streams (two streams into one injector inlet, a kick pump) |
