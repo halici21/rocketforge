@@ -33,6 +33,8 @@ ColumnLayout {
     readonly property bool lesson: source !== EngineConcept
     // The Engine Animation page has its own bar and panel for these.
     property bool controls: true
+    property Component footer: null             // stands under the legend
+    property alias playing: ticker.playing
     property alias clock: ticker.value            // a test or a capture sets a frame with it
 
     // Engine Design keeps the picked component as its own selection.
@@ -42,6 +44,11 @@ ColumnLayout {
 
     spacing: Metrics.spacing.s
 
+    function showFooter() {
+        viewport.following = true
+        viewport.contentY = Math.max(0, Math.min(under.y - 4, viewport.contentHeight - viewport.height))
+        viewport.following = false
+    }
     function pick(key) { tour.pick(key === tour.picked ? "" : key) }
     function lit(key) { return tour.litKeys === "" || tour.litKeys.indexOf("|" + key + "|") >= 0 }
     readonly property real dimmed: 0.4
@@ -148,6 +155,7 @@ ColumnLayout {
         Connections {
             target: root.tour
             function onChanged() { viewport.follow() }
+            function onDrawingChanged() { viewport.contentX = 0; viewport.contentY = 0 }
         }
 
         function reveal(item) {
@@ -499,6 +507,14 @@ ColumnLayout {
                     font.family: Typography.sans
                     font.pixelSize: Typography.meta
                 }
+            }
+
+            Loader {
+                id: under
+                Layout.fillWidth: true
+                active: root.footer !== null
+                visible: active
+                sourceComponent: root.footer
             }
 
             Repeater {

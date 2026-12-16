@@ -118,6 +118,12 @@ QtObject {
         { key: "engineconcept", label: "Engine Concept", page: "EngineConceptPage.qml",
           computed: true, solverNote: "Record of the Liquid Engine chain · cycle power balance · Bartz heat flux",
           computedNote: "One ledger: every term Computed, Stated, Unresolved or Not applicable; no pump, turbine, preburner, cooling-channel or nozzle-contour design, no mass model" },
+        // Engine Animation: the cycles and the engine's parts explained by moving
+        // drawings. Not a step of the chain: it reads the recorded concept and
+        // records nothing.
+        { key: "engineanimation", label: "Engine Animation", page: "EngineAnimationPage.qml",
+          computed: true, solverNote: "Teaching view of the Engine Concept record",
+          computedNote: "Moving marks show direction only; values are the record's rows, and the lesson has none" },
         // Propulsion System (SYS gates): what the stage carries and delivers to
         // the engine. Each computes only on its explicit Compute action.
         { key: "propellantinventory", label: "Propellant Inventory", page: "PropellantInventoryPage.qml",
@@ -227,7 +233,8 @@ QtObject {
             key: "liquidengine", label: "Liquid Engine", short: "ENG", icon: "target",
             hasStatus: false,
             groups: [ { label: "", items: keys(["requirement", "propellanttrade", "chambersizing",
-                                                 "chambergeometry", "injector", "engineconcept"]) } ]
+                                                 "chambergeometry", "injector", "engineconcept",
+                                                 "engineanimation"]) } ]
         },
         {
             // The stage around the engine: inventory, tanks, propellant

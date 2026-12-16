@@ -22,6 +22,8 @@ __all__ = ["CycleLesson", "CycleTour", "EngineAnimationController"]
 
 VALUE_ROLES = ("rowId", "shortLabel", "fullLabel", "valueText", "valueUnit", "valueMark",
                "valueState", "valueKnown", "valueWhy")
+COMPARISON_ROLES = ("cycleKey", "cycleTitle", "energyFrom", "gasFrom", "exhaustTo", "pumpCount",
+                    "turbineCount", "burnerCount")
 #: Mark spacings per second at playback 1. A choice for the eye, no physical speed (§4.2).
 MARK_RATE = 1.1
 SPEEDS = (0.5, 1.0, 2.0)
@@ -210,6 +212,10 @@ class CycleTour(QObject):
         stops = () if self._tour is None else self._tour.picks.values()
         return ["Look at a part or stream", *(s.title for s in stops)]
 
+    @Property("QStringList", notify=drawingChanged)
+    def stepTitles(self) -> list[str]:
+        return [] if self._tour is None else [s.title for s in self._tour.steps]
+
     @Property(int, notify=changed)
     def pickedIndex(self) -> int:
         """The picked one's place in ``subjects``; 0 for none."""
@@ -314,6 +320,7 @@ class EngineAnimationController(QObject):
     """Play state, the two tours and the lesson, for QML as ``EngineAnimation``."""
 
     playChanged = Signal()
+    sourceChanged = Signal()
 
     def __init__(self, concept, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -324,6 +331,9 @@ class EngineAnimationController(QObject):
         self._record_tour = CycleTour(self)
         self._lesson_tour = CycleTour(self)
         self._lesson = CycleLesson(self)
+        self._source = ""                               # "", "record" or "lesson"
+        self._comparison = RowListModel(COMPARISON_ROLES, self)
+        self._comparison.set_rows(tours.comparison())
         self.setLesson(schematic.GAS_GENERATOR, "", schematic.FUEL)
         concept.resultChanged.connect(self._follow_record)
         self._follow_record()
@@ -333,6 +343,7 @@ class EngineAnimationController(QObject):
         record = self._concept.result()
         if record is self._record:
             return
+        self.sourceChanged.emit()
         self._record = record
         top = None if record is None else schematic.topology(record)
         self._record_tour.show(top, record, {} if top is None else schematic.layout(top))
@@ -385,6 +396,20 @@ class EngineAnimationController(QObject):
     @Property(QObject, constant=True)
     def lesson(self):
         return self._lesson
+
+    @Property(bool, notify=sourceChanged)
+    def lessonShown(self) -> bool:
+        """All cycles rather than the recorded concept (§3). A choice stays."""
+        return self._source == "lesson" or (not self._source and self._concept.result() is None)
+
+    @Slot(bool)
+    def showLesson(self, lesson: bool) -> None:
+        self._source = "lesson" if lesson else "record"
+        self.sourceChanged.emit()
+
+    @Property(QObject, constant=True)
+    def comparison(self):
+        return self._comparison
 
     @Slot(str, str, str)
     def setLesson(self, cycle: str, coolant: str, drive: str) -> None:

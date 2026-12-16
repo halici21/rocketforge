@@ -153,8 +153,60 @@ def _drive(folder: pathlib.Path) -> dict:
     out["positive_control"] = sum(calls.values())
     calls.clear()
 
+    # 0. Engine Animation without a record: the lesson, and no number in it
+    window.setProperty("themeMode", "light"); size(1366, 768)
+    open_page("engineanimation")
+    lesson, taught = anim.property("lesson"), anim.property("lessonTour")
+    out["opens_on_lesson"] = [anim.property("lessonShown"),
+                              named("schematicHonesty").property("text"),
+                              named("animationHonesty").isVisible(), runs()]
+
+    def lesson_texts():
+        found = [named(n).property("text") for n in ("panelTitle", "panelText")]
+        stack = [named("schematicDrawing"), named("schematicLegend")]
+        while stack:
+            for child in stack.pop().childItems():
+                stack.append(child)
+                text = child.property("text")
+                if isinstance(text, str) and text and child.isVisible():
+                    found.append(text)
+        return found
+    out["lessons"], out["lesson_texts"] = [], []
+    for index, cycle in enumerate(("pressure_fed", "gas_generator", "expander",
+                                   "staged_combustion", "full_flow_staged_combustion")):
+        QMetaObject.invokeMethod(named("lessonCycle"), "selected", Q_ARG(int, index)); settle(0.3)
+        for coolant in (1, 2):
+            QMetaObject.invokeMethod(named("lessonCoolant"), "selected", Q_ARG(int, coolant))
+            settle(0.2)
+            press("tourWhole")
+            for _ in range(taught.property("stepCount")):
+                QMetaObject.invokeMethod(named("tourNext"), "clicked"); settle(0.05)
+                out["lesson_texts"] += lesson_texts()
+            out["lessons"].append([lesson.property("cycle"), cycle, lesson.property("coolant"),
+                                   named("schematicTitle").property("text"),
+                                   taught.property("stepCount"), runs()])
+    out["lesson_values"] = sum(i.objectName().startswith(("schematicValue_", "panelValue_"))
+                               for i in items())
+    out["drive_choice"] = [named("lessonDrive").isVisible()]
+    QMetaObject.invokeMethod(named("lessonCoolant"), "selected", Q_ARG(int, 0)); settle(0.2)
+    press("animationCompare")
+    table = named("compare_expander")
+    out["table_in_view"] = 0 < table.mapToScene(QPointF(0, 0)).y() < 600
+    spot = table.mapToScene(QPointF(60, 8)).toPoint()
+    QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, spot)
+    settle(0.4)
+    out["row_opens"] = [lesson.property("cycle"), lesson.property("coolant")]
+    QMetaObject.invokeMethod(named("lessonCycle"), "selected", Q_ARG(int, 3)); settle(0.3)
+    out["drive_choice"].append(named("lessonDrive").isVisible())
+    QMetaObject.invokeMethod(named("lessonDrive"), "selected", Q_ARG(int, 1)); settle(0.2)
+    out["drive_picked"] = [lesson.property("drive"), named("schematicBox_kick") is not None]
+    QMetaObject.invokeMethod(named("animationSource"), "selected", Q_ARG(int, 0)); settle(0.4)
+    out["no_record"] = [named("animationEmpty").isVisible(), named("schematicDrawing") is None]
+    open_page("home")
+    out["page_left"] = named("schematicDrawing") is None
+
     # 1. the moving drawing on Engine Concept
-    window.setProperty("themeMode", "light"); size(1920, 1080)
+    size(1920, 1080)
     load("staged_fuel")
     open_page("engineconcept")
     QMetaObject.invokeMethod(named("conceptView"), "selected", Q_ARG(int, 1)); settle(0.6)
@@ -227,6 +279,24 @@ def _drive(folder: pathlib.Path) -> dict:
         texts[name] = [concept.property("schematicTitle"), tour.property("stepCount"), runs()]
     out["every_record"] = texts
 
+    # 5b. Engine Animation with a record: the same rows, in the panel too
+    load("staged_fuel")
+    open_page("engineanimation")
+    out["record_page"] = [anim.property("lessonShown"), named("schematicTitle").property("text")]
+    tour.pick("turbine"); settle(0.2)
+    rows = {r["rowId"]: f"{r['valueText']} {r['valueUnit']}".rstrip()
+            for r in concept.property("schematicValues").rows() if r["boxKey"] == "turbine"}
+    out["panel_values"] = [{i.objectName()[11:]: i.property("text") for i in items()
+                            if i.objectName().startswith("panelValue_") and i.isVisible()}, rows]
+    tour.whole(); tour.goTo(0)
+    spot = named("panelStep_3").mapToScene(QPointF(20, 8)).toPoint()
+    QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, spot)
+    settle(0.2)
+    out["panel_step"] = tour.property("step")
+    tour.whole()
+    open_page("engineconcept")
+    QMetaObject.invokeMethod(named("conceptView"), "selected", Q_ARG(int, 1)); settle(0.4)
+
     # 6. hidden: no drawing, so no clock
     load("staged_fuel")
     QMetaObject.invokeMethod(named("conceptView"), "selected", Q_ARG(int, 0)); settle(0.4)
@@ -291,6 +361,33 @@ def drawn_records():
 
 def test_the_instrument_is_live(run):
     assert run["positive_control"] > 0 and run["negative_control"] > 0
+
+
+def test_without_a_record_the_page_teaches(run):
+    shown, honesty, label, moving = run["opens_on_lesson"]
+    assert shown and label and moving and "NOT A RECORDED ENGINE" in honesty
+    assert run["no_record"] == [True, True] and run["page_left"]
+
+
+def test_the_lesson_shows_every_cycle_and_no_number(run):
+    for got, wanted, _coolant, title, steps, moving in run["lessons"]:
+        assert got == wanted and title and steps >= 4 and moving
+    assert len(run["lessons"]) == 10
+    assert run["lesson_values"] == 0 and len(run["lesson_texts"]) > 400
+    assert [t for t in run["lesson_texts"] if re.search(r"\d", t)] == []
+
+
+def test_the_lessons_choices(run):
+    assert run["table_in_view"]
+    assert run["row_opens"] == ["expander", "fuel"]       # an expander always has a coolant
+    assert run["drive_choice"] == [False, True] and run["drive_picked"] == ["oxidiser", True]
+
+
+def test_the_page_with_a_record_shows_its_rows(run):
+    assert run["record_page"] == [False, "Staged combustion"]
+    shown, rows = run["panel_values"]
+    assert shown == rows and len(rows) == 5
+    assert run["panel_step"] == 3
 
 
 def test_the_label_is_always_there(run):
