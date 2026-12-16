@@ -3,7 +3,12 @@
 Two steps, both pure functions of one record::
 
     topology(record)   which components and streams the recorded cycle has
-    layout(topology)   where they stand on the page: boxes, values, lines
+    layout(topology)   where they stand on the page: boxes, values, lines, marks
+
+``lesson(cycle, ...)`` gives the same topology for a cycle that nobody recorded
+(``ENGINE_CONCEPT_ANIMATION.md`` §3). Both go through one function of the
+:class:`Choices`, so the lesson cannot draw a cycle that a record would draw
+otherwise. A lesson holds no value.
 
 **Nothing is computed here.** The cycle, the drive branch and every value are
 read from the record's own rows (``LIQ12_CYCLE_SCHEMATIC.md`` §2 to §5), and the
@@ -13,6 +18,7 @@ left out and named in a note (§3.2). The only arithmetic is pixels.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any, Final
@@ -22,8 +28,9 @@ from rocketforge.engine.requirement import CyclePreference, FeedArchitecture
 
 from .engine_concept_service import display_unit, display_value, state_word
 
-__all__ = ["Component", "Link", "Topology", "ValueRow", "describe", "layout", "open_values",
-           "topology"]
+__all__ = ["Choices", "Component", "Link", "Topology", "ValueRow", "choices_of", "describe",
+           "circle", "layout", "lesson", "open_values", "polyline_length", "stream_row", "symbol", "topology",
+           "value_row", "wheel"]
 
 OX, FUEL = "oxidiser", "fuel"
 BRANCHES: Final = (OX, FUEL)
@@ -72,6 +79,21 @@ class Link:
     target: str
     kind: str               # oxidiser, fuel, gas, shaft, heat
 
+    @property
+    def key(self) -> str:
+        return f"{self.source}>{self.target}:{self.kind}"
+
+
+@dataclass(frozen=True, slots=True)
+class Choices:
+    """What decides a topology. Read from a record's rows, or set by a lesson."""
+
+    feed: str               # a FeedArchitecture value, "" when open
+    cycle: str = ""         # a CyclePreference value, "" when open
+    coolant: str = ""       # the cooled branch, "" for none
+    drive: str = ""         # staged: the branch the preburner is rich in, "" when open
+    direct: bool | None = None  # staged: part of that branch goes past the preburner; None: open
+
 
 @dataclass(frozen=True, slots=True)
 class Topology:
@@ -93,14 +115,16 @@ class Topology:
 
 GAS_GENERATOR = CyclePreference.GAS_GENERATOR.value
 EXPANDER = CyclePreference.EXPANDER.value
+STAGED = CyclePreference.STAGED_COMBUSTION.value
 FULL_FLOW = CyclePreference.FULL_FLOW_STAGED_COMBUSTION.value
 PRESSURE_FED, OPEN = FeedArchitecture.PRESSURE_FED.value, "open"
 _TITLES: Final = {GAS_GENERATOR: "Gas generator", EXPANDER: "Closed expander",
-                  CyclePreference.STAGED_COMBUSTION.value: "Staged combustion",
+                  STAGED: "Staged combustion",
                   FULL_FLOW: "Full-flow staged combustion"}
 
 
-def _value(record: ConceptRecord, row_id: str, short: str) -> ValueRow:
+def value_row(record: ConceptRecord, row_id: str, short: str) -> ValueRow:
+    """One ledger row with the ledger's own text, unit and state."""
     row = record.row(row_id)
     if row is None:
         return ValueRow(row_id, short, row_id, MISSING, "", "", "", False, "",
@@ -112,7 +136,9 @@ def _value(record: ConceptRecord, row_id: str, short: str) -> ValueRow:
 
 
 class _Builder:
-    def __init__(self, record: ConceptRecord) -> None:
+    """Without a record (a lesson) every component has no values, and nothing is open."""
+
+    def __init__(self, record: ConceptRecord | None) -> None:
         self.record = record
         self.components: list[Component] = []
         self.links: list[Link] = []
@@ -120,7 +146,8 @@ class _Builder:
 
     def add(self, key: str, title: str, kind: str, rows: Iterable[tuple[str, str]],
             boundary: bool = False) -> None:
-        values = tuple(_value(self.record, row_id, short) for short, row_id in rows)
+        values = () if self.record is None else tuple(
+            value_row(self.record, row_id, short) for short, row_id in rows)
         self.components.append(Component(key, title, kind, values, boundary))
 
     def link(self, source: str, target: str, kind: str) -> None:
@@ -209,8 +236,8 @@ def _drive_branch(record: ConceptRecord) -> str:
     return ""
 
 
-def _reason(record: ConceptRecord, row_id: str, default: str) -> str:
-    row = record.row(row_id)
+def _reason(record: ConceptRecord | None, row_id: str, default: str) -> str:
+    row = None if record is None else record.row(row_id)
     return row.reason if row is not None and row.reason else default
 
 
@@ -219,12 +246,44 @@ def _text(record: ConceptRecord, row_id: str) -> str:
     return row.text if row is not None and row.known else ""
 
 
+def choices_of(record: ConceptRecord) -> Choices:
+    """The five choices, read from the record's rows and never decided again (S4)."""
+    cycle = _text(record, "requirement.power_cycle")
+    share = record.row("cycle.preburner_share")
+    return Choices(
+        feed=_text(record, "requirement.feed_architecture"), cycle=cycle,
+        coolant=record.inputs.cooling.coolant or "",
+        drive=_drive_branch(record) if cycle == STAGED else "",
+        direct=None if share is None or share.value is None else share.value < 1.0)
+
+
 def topology(record: ConceptRecord) -> Topology:
     """The components and streams of the cycle the record holds (§3)."""
+    return _topology(choices_of(record), record)
+
+
+def lesson(cycle: str, coolant: str = "", drive: str = FUEL) -> Topology:
+    """The same for a cycle that is not recorded: names and connections, no value.
+
+    ``cycle`` is "pressure_fed" or one of the four balanced cycles. An expander
+    without a coolant does not exist, so it needs one.
+    """
+    if cycle != PRESSURE_FED and cycle not in _TITLES:
+        raise ValueError(f"no model draws the cycle {cycle!r}")
+    if coolant not in ("", *BRANCHES) or drive not in BRANCHES:
+        raise ValueError(f"not a branch: {coolant!r}, {drive!r}")
+    if cycle == EXPANDER and not coolant:
+        raise ValueError("an expander needs a coolant")
+    if cycle == PRESSURE_FED:
+        return _topology(Choices(PRESSURE_FED, coolant=coolant), None)
+    staged = cycle == STAGED
+    return _topology(Choices(FeedArchitecture.PUMP_FED.value, cycle, coolant,
+                             drive if staged else "", True if staged else None), None)
+
+
+def _topology(choices: Choices, record: ConceptRecord | None) -> Topology:
     build = _Builder(record)
-    feed = _text(record, "requirement.feed_architecture")
-    cycle = _text(record, "requirement.power_cycle")
-    coolant = record.inputs.cooling.coolant or ""
+    feed, cycle, coolant = choices.feed, choices.cycle, choices.coolant
     drive = ""
     if feed == PRESSURE_FED:
         name, title = PRESSURE_FED, "Pressure-fed"
@@ -235,7 +294,8 @@ def topology(record: ConceptRecord) -> Topology:
             build.feed(f"supply.{b}", b, "injector", cooled=coolant == b)
     elif feed != FeedArchitecture.PUMP_FED.value:
         name, title = OPEN, "Feed architecture open"
-        reason = _reason(record, "requirement.feed_architecture", "feed architecture not recorded")
+        reason = _reason(record, "requirement.feed_architecture",
+                         "feed architecture not recorded")
         build.notes.append(f"Nothing is drawn upstream of the injector: {reason}.")
     elif cycle not in _TITLES:
         name, title = OPEN, "Pump-fed, cycle open"
@@ -246,9 +306,10 @@ def topology(record: ConceptRecord) -> Topology:
                            f"{reason}.")
     else:
         name, title = cycle, _TITLES[cycle]
-        drive = _pump_fed(build, cycle, coolant)
+        drive = _pump_fed(build, choices)
     build.thrust_chamber()
-    _cooling_notes(build, coolant)
+    if record is not None:
+        _cooling_notes(build, coolant)
     return Topology(name, title, tuple(build.components), tuple(build.links),
                     tuple(build.notes), drive, coolant)
 
@@ -265,8 +326,9 @@ def _cooling_notes(build: _Builder, coolant: str) -> None:
                            "ledger has no row for that stream, so it is not drawn.")
 
 
-def _pump_fed(build: _Builder, cycle: str, coolant: str) -> str:
+def _pump_fed(build: _Builder, choices: Choices) -> str:
     """The four cycles with a balance. Returns the drive branch, "" when it is open or none."""
+    cycle, coolant = choices.cycle, choices.coolant
     build.supplies(pressure_fed=False)
     build.pumps(("p out", "injector.required_pressure" if cycle == GAS_GENERATOR   # LIQ-8 P3
                  else "cycle.pump_discharge_pressure"))
@@ -307,19 +369,18 @@ def _pump_fed(build: _Builder, cycle: str, coolant: str) -> str:
         for b in BRANCHES:
             build.feed(f"pump.{b}", b, f"burner.{b}", f"burner.{_OTHER[b]}", cooled=coolant == b)
         return ""
-    return _staged(build, coolant)
+    return _staged(build, choices)
 
 
-def _staged(build: _Builder, coolant: str) -> str:
-    record = build.record
+def _staged(build: _Builder, choices: Choices) -> str:
+    coolant, drive = choices.coolant, choices.drive
     build.turbine()
     build.burner("Preburner", share=True)
     build.link("turbine", "injector", "gas")
-    drive = _drive_branch(record)
     if not drive:
         for b in BRANCHES:
             build.link(f"pump.{b}", "burner", b)
-        reason = _reason(record, f"cycle.kick_pump_flow.{FUEL}", "the rich side is open")
+        reason = _reason(build.record, f"cycle.kick_pump_flow.{FUEL}", "the rich side is open")
         build.notes.append("The kick pump and the pump lines to the injector are not drawn. "
                            f"They depend on the side the preburner is rich on: {reason}.")
         return ""
@@ -333,14 +394,13 @@ def _staged(build: _Builder, coolant: str) -> str:
     build.link("kick", "burner", other)
     build.link(f"pump.{other}", "kick", "shaft")
     build.feed(f"pump.{other}", other, "injector", "kick", cooled=coolant == other)
-    share = record.row("cycle.preburner_share")
-    direct = share is not None and share.value is not None and share.value < 1.0
-    build.feed(f"pump.{drive}", drive, "burner", *(("injector",) if direct else ()),
+    build.feed(f"pump.{drive}", drive, "burner", *(("injector",) if choices.direct else ()),
                cooled=coolant == drive)
-    if share is None or share.value is None:
+    if choices.direct is None:
         build.notes.append(f"A direct {drive} line from the pump to the injector is not drawn: "
                            "the share through the preburner is open ("
-                           + _reason(record, "cycle.preburner_share", "not recorded") + ").")
+                           + _reason(build.record, "cycle.preburner_share", "not recorded")
+                           + ").")
     return drive
 
 
@@ -379,6 +439,14 @@ ROW_GAP, COLUMN_GAP, RADIUS = 26.0, 32.0, 6.0
 W_SOURCE, W_PUMP, W_MIDDLE, W_CHAMBER = 172.0, 172.0, 162.0, 178.0
 LANE, ARROW, MARGIN = 12.0, 7.0, 2.0
 OUTER = 14.0                # the heat line that runs round the outside
+#: A component's picture: small beside the title where the box holds values, large
+#: and in their place where it holds none (a lesson).
+FIGURE_SMALL, FIGURE_LARGE = 16.0, 56.0
+#: One distance between marks for every stream, so that all run at one speed
+#: (ENGINE_CONCEPT_ANIMATION.md §4.2).
+MARK_SPACING = 26.0
+#: Half a shaft symbol and half a mark.
+SYMBOL_ROOM = 13.0
 _THRUST_CHAMBER: Final = ("injector", "chamber", "nozzle")
 
 Point = tuple[float, float]
@@ -408,8 +476,109 @@ class _Box:
         return self.y + self.h
 
 
+def _has_figure(component: Component) -> bool:
+    return component.kind != "supply"
+
+
 def _height(component: Component) -> float:
-    return TITLE_H + ROW_H * len(component.values) + PAD
+    if component.values or not _has_figure(component):
+        return TITLE_H + ROW_H * len(component.values) + PAD
+    return TITLE_H + FIGURE_LARGE + PAD
+
+
+def _figure(component: Component, b: "_Box") -> tuple[float, float, float]:
+    """The picture's corner inside its box, and its size; size 0 for none."""
+    if not _has_figure(component):
+        return 0.0, 0.0, 0.0
+    if component.values:
+        return b.w - FIGURE_SMALL - 6.0, 4.0, FIGURE_SMALL
+    return (b.w - FIGURE_LARGE) / 2.0, TITLE_H, FIGURE_LARGE
+
+
+#: kind -> its symbol in a unit square, as straight or curved runs of SVG commands.
+#: A sign for the kind of part, as the glyphs of Engine Design are: no shape of a
+#: real part is claimed.
+_SYMBOLS: Final = {
+    "turbine": "M .2 .34 L .84 .1 L .84 .9 L .2 .66 Z",
+    "burner": "M .28 .24 L .72 .24 L .72 .62 L .58 .78 L .58 .94 M .28 .24 L .28 .62 L .42 .78 "
+              "L .42 .94 M .38 .06 L .38 .24 M .62 .06 L .62 .24",
+    "jacket": "M .22 .08 L .22 .92 M .4 .08 L .4 .92 M .6 .08 L .6 .92 M .78 .08 L .78 .92 "
+              "M .22 .3 L .4 .3 M .22 .7 L .4 .7 M .6 .3 L .78 .3 M .6 .7 L .78 .7",
+    "injector": "M .12 .3 L .88 .3 L .88 .46 L .12 .46 Z M .28 .46 L .28 .72 M .5 .46 L .5 .72 "
+                "M .72 .46 L .72 .72",
+    "chamber": "M .2 .1 L .8 .1 M .2 .1 L .2 .58 L .4 .84 L .4 .94 M .8 .1 L .8 .58 L .6 .84 "
+               "L .6 .94",
+    "nozzle": "M .28 .06 L .42 .28 L .12 .94 M .72 .06 L .58 .28 L .88 .94",
+    "exhaust": "M .1 .36 L .5 .36 M .1 .64 L .5 .64 M .5 .5 L .9 .5 M .74 .34 L .9 .5 L .74 .66",
+}
+
+
+def _scaled(path: str, size: float) -> str:
+    return " ".join(t if t.isalpha() else f"{float(t) * size:.2f}" for t in path.split())
+
+
+def wheel(radius: float, centre: float, blades: int = 8) -> str:
+    """A wheel's curved blades round ``centre``. It has no blade count to claim."""
+    out = []
+    for i in range(blades):
+        a = 2.0 * math.pi * i / blades
+        ends = [(radius * k, a + turn) for k, turn in ((0.3, 0.0), (0.62, 0.42), (1.0, 0.5))]
+        (x0, y0), (x1, y1), (x2, y2) = [(centre + r * math.cos(t), centre + r * math.sin(t))
+                                        for r, t in ends]
+        out.append(f"M {x0:.2f} {y0:.2f} Q {x1:.2f} {y1:.2f} {x2:.2f} {y2:.2f}")
+    return " ".join(out)
+
+
+def circle(x: float, y: float, radius: float) -> str:
+    return (f"M {x - radius:.2f} {y:.2f} A {radius:.2f} {radius:.2f} 0 1 1 {x + radius:.2f} {y:.2f} "
+            f"A {radius:.2f} {radius:.2f} 0 1 1 {x - radius:.2f} {y:.2f} Z")
+
+
+def symbol(kind: str, size: float) -> tuple[str, str]:
+    """(outline, wheel) of a component's sign, in a square of ``size`` pixels."""
+    blades = 8 if size > 30.0 else 4
+    if kind == "pump":
+        return circle(size / 2, size / 2, size * 0.46), wheel(size * 0.38, size / 2, blades)
+    if kind not in _SYMBOLS:
+        return "", ""
+    turning = wheel(size * 0.2, size / 2, blades) if kind == "turbine" else ""
+    return _scaled(_SYMBOLS[kind], size), turning
+
+
+def polyline_length(points: list[Point]) -> float:
+    return sum(abs(b[0] - a[0]) + abs(b[1] - a[1]) for a, b in zip(points, points[1:]))
+
+
+def _along(points: list[Point], share: float) -> Point:
+    """The point at a share of the length of right-angled segments."""
+    left = polyline_length(points) * share
+    for a, b in zip(points, points[1:]):
+        step = abs(b[0] - a[0]) + abs(b[1] - a[1])
+        if step >= left:
+            f = left / step if step else 0.0
+            return a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])
+        left -= step
+    return points[-1]
+
+
+def _distance(p: Point, points: list[Point]) -> float:
+    """From a point to right-angled segments, the larger of the two offsets."""
+    return min(max(max(min(a[0], b[0]) - p[0], 0.0, p[0] - max(a[0], b[0])),
+                   max(min(a[1], b[1]) - p[1], 0.0, p[1] - max(a[1], b[1])))
+               for a, b in zip(points, points[1:]))
+
+
+def _symbol_place(points: list[Point], others: list[list[Point]]) -> Point:
+    """Where a shaft's symbol stands: its middle, or beside a line that crosses there."""
+    places = [_along(points, share) for share in (0.5, 0.7, 0.3)]
+    room = [min((_distance(p, o) for o in others), default=math.inf) for p in places]
+    clear = [p for p, r in zip(places, room) if r >= SYMBOL_ROOM]
+    return clear[0] if clear else places[room.index(max(room))]
+
+
+def mark_count(kind: str, length: float) -> int:
+    """How many marks run along a line: its length over the one spacing. None on a shaft."""
+    return 0 if kind == "shaft" else max(1, round(length / MARK_SPACING))
 
 
 def _path(points: list[Point]) -> str:
@@ -437,6 +606,16 @@ def _arrow(points: list[Point]) -> tuple[list[Point], str]:
     head = (f"M {bx:.1f} {by:.1f} L {base[0] - uy * half:.1f} {base[1] + ux * half:.1f} "
             f"L {base[0] + uy * half:.1f} {base[1] - ux * half:.1f} Z")
     return [*points[:-1], base], head
+
+
+def stream_row(key: str, kind: str, points: list[Point], middle: Point | None = None,
+               head: bool = True) -> dict[str, Any]:
+    """One line through right-angled points as a row: its paths, its symbol and its marks."""
+    body, arrow = _arrow(points) if head and kind != "shaft" else (points, "")
+    x, y = _along(points, 0.5) if middle is None else middle
+    return {"lineKey": key, "lineKind": kind, "linePath": _path(body), "headPath": arrow,
+            "points": points, "midX": x, "midY": y,
+            "markCount": mark_count(kind, polyline_length(body))}
 
 
 @dataclass(slots=True)
@@ -549,7 +728,7 @@ def _middle_jacket(lay: _Layout, x: float) -> None:
                                        (burner.cx, burner.y if down else burner.bottom)])
     elif lay.top.linked("jacket", "kick"):
         kick = boxes["kick"]
-        lane, port = source.x - COLUMN_GAP / 2.0, kick.cy + 14.0
+        lane, port = source.x - 9.0, kick.cy + 14.0    # beside the shaft symbol
         lay.route("jacket", "kick", [start, (start[0], back), (lane, back), (lane, port),
                                      (kick.right, port)])
 
@@ -685,8 +864,11 @@ def layout(top: Topology) -> dict[str, Any]:
     for c in top.components:
         b = lay.boxes[c.key]
         place = {"boxKey": c.key, "bx": b.x + dx, "by": b.y + dy, "bw": b.w, "bh": b.h}
+        fx, fy, size = _figure(c, b)
+        outline, turning = symbol(c.kind, size) if size else ("", "")
         boxes.append({**place, "boxTitle": c.title, "boxKind": c.kind,
-                      "boxBoundary": c.boundary})
+                      "boxBoundary": c.boundary, "figureX": fx, "figureY": fy,
+                      "figureSize": size, "figurePath": outline, "wheelPath": turning})
         for i, v in enumerate(c.values):
             values.append({**place, "by": b.y + dy + TITLE_H + ROW_H * i, "bh": ROW_H,
                            "rowId": v.row_id, "shortLabel": v.short, "valueText": v.text,
@@ -697,10 +879,9 @@ def layout(top: Topology) -> dict[str, Any]:
                            "detail": _detail(c, v)})
     for link, points in lay.routes:
         moved = [(px + dx, py + dy) for px, py in points]
-        body, head = (moved, "") if link.kind == "shaft" else _arrow(moved)
-        lines.append({"lineKey": f"{link.source}>{link.target}:{link.kind}",
-                      "lineKind": link.kind, "linePath": _path(body), "headPath": head,
-                      "points": moved})
+        others = [[(px + dx, py + dy) for px, py in p] for k, p in lay.routes if k is not link]
+        lines.append(stream_row(link.key, link.kind, moved,
+                                _symbol_place(moved, others) if link.kind == "shaft" else None))
     drawn = {link.kind for link in top.links}
     return {"title": top.title, "boxes": boxes, "values": values, "lines": lines,
             "kinds": [{"kindKey": k, "kindWord": word} for k, word in _LEGEND if k in drawn],

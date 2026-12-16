@@ -94,6 +94,9 @@ from rocketforge.application.analysis.tank_pressurization_controller import (
 from rocketforge.application.analysis.feed_network_controller import (
     FeedNetworkController,
 )
+from rocketforge.application.analysis.engine_animation_controller import (
+    EngineAnimationController,
+)
 from rocketforge.application.analysis.engine_concept_controller import (
     EngineConceptController,
 )
@@ -477,6 +480,12 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
                                              injector, feed_network, parent)
     qmlRegisterSingletonInstance(EngineConceptController, QML_URI, 1, 0,
                                  "EngineConcept", engine_concept)
+
+    # Engine concept animations: the steps, the lesson cycles and the play state.
+    # It reads the recorded concept and never records one.
+    engine_animation = EngineAnimationController(engine_concept, parent)
+    qmlRegisterSingletonInstance(EngineAnimationController, QML_URI, 1, 0,
+                                 "EngineAnimation", engine_animation)
 
     # Vehicle Stability (AER-1/AER-2): Barrowman CP, CG over the burn and the
     # static margin of a stated vehicle. Closed-form algebra; it evaluates on

@@ -301,6 +301,7 @@ CONTROLLER_SINGLETONS = {
     "ObliqueShock", "Fanno", "PrandtlMeyer", "Rayleigh", "Nozzle", "MockData",
     "AnalysisSession", "Viewport3D", "PropulsionEvidence", "EngineRequirement",
     "PropellantTrade", "ChamberSizing", "ChamberGeometry", "Injector", "EngineConcept",
+    "EngineAnimation",
     "PropellantInventory", "PropellantTanks", "PropellantManagement", "TankPressurization", "FeedNetwork",
     "ReferenceEngines", "ReferenceCases", "VehicleStability", "FinDesign", "ControlSurface", "PitchControl",
     "FlightSimulation",

@@ -5,31 +5,72 @@ import QtQuick.Shapes
 import RocketForge 1.0
 import "../../theme"
 import "../../components"
+import "../engineanimation"
 
 /*
- * The cycle of the recorded concept as a drawing (LIQ-12): its components, the
- * streams between them, and ledger rows on each.
+ * A cycle as a moving drawing (LIQ-12, ENGINE_CONCEPT_ANIMATION.md): its
+ * components, the streams between them, and ledger rows on each.
  *
- * Every box, line and value is a row of the EngineConcept controller's
- * schematic models, built when a concept is recorded or loaded. Positions are
- * presentation; the connections follow from the recorded cycle. This file
- * places them and computes nothing. It reads no input field, so it always shows
- * the concept as recorded, and it says when that concept is stale.
+ * Every box, line and value is a row of `source`: the EngineConcept controller
+ * for the recorded concept, or the lesson, which has no value. Positions are
+ * presentation; the connections follow from the cycle. This file places them and
+ * computes nothing. It reads no input field, so it always shows the concept as
+ * recorded, and it says when that concept is stale.
  *
  *   - A state is a letter named in the legend, and a missing value is a word.
  *     Neither depends on colour.
- *   - Streams differ by line pattern and by the names at their ends.
- *   - Nothing moves: the arrowheads give the direction.
+ *   - Streams differ by the shape of their marks, by line pattern and by the
+ *     names at their ends.
+ *   - The marks show direction only, all at one speed, and the label says so.
+ *     Paused, they and the arrowheads still give the direction.
+ *   - A step or a pick dims what it does not concern. Nothing is hidden.
  */
 ColumnLayout {
     id: root
 
-    // Engine Design lets a component be selected; the Engine Concept page does not.
+    property var source: EngineConcept
+    property var tour: EngineAnimation.recordTour
+    readonly property bool lesson: source !== EngineConcept
+    // The Engine Animation page has its own bar and panel for these.
+    property bool controls: true
+    property Component footer: null             // stands under the legend
+    property alias playing: ticker.playing
+    property alias clock: ticker.value            // a test or a capture sets a frame with it
+
+    // Engine Design keeps the picked component as its own selection.
     property bool selectable: false
     property string selectedKey: ""
     signal componentSelected(string key)
 
     spacing: Metrics.spacing.s
+
+    function showFooter() {
+        viewport.following = true
+        viewport.contentY = Math.max(0, Math.min(under.y - 4, viewport.contentHeight - viewport.height))
+        viewport.following = false
+    }
+    function pick(key) { tour.pick(key === tour.picked ? "" : key) }
+    function lit(key) { return tour.litKeys === "" || tour.litKeys.indexOf("|" + key + "|") >= 0 }
+    readonly property real dimmed: 0.4
+
+    onSelectedKeyChanged: if (selectable && selectedKey !== tour.pickedBox) tour.pick(selectedKey)
+    Component.onCompleted: {
+        if (!selectable)
+            return
+        if (selectedKey !== "")
+            tour.pick(selectedKey)
+        else if (tour.pickedBox !== "")
+            componentSelected(tour.pickedBox)
+    }
+    Connections {
+        target: root.selectable ? root.tour : null
+        function onChanged() {
+            if (root.tour.pickedBox !== root.selectedKey)
+                root.componentSelected(root.tour.pickedBox)
+        }
+    }
+
+    MotionClock { id: ticker; objectName: "schematicClock"; shown: root.visible && root.Window.visibility !== Window.Minimized }
 
     component Caption: Text {
         Layout.fillWidth: true
@@ -39,69 +80,65 @@ ColumnLayout {
         wrapMode: Text.WordWrap
     }
 
-    function ink(kind) {
-        switch (kind) {
-        case "oxidiser": return Theme.series[0]
-        case "fuel": return Theme.series[3]
-        case "gas": return Theme.series[5]
-        case "shaft": return Theme.series[2]
-        }
-        return Theme.textSecondary
-    }
-    function weight(kind) { return kind === "gas" ? 3 : kind === "heat" ? 1.5 : 2 }
-    // In units of the line's width; the legend repeats it.
-    function dash(kind) { return kind === "shaft" ? [4, 2] : kind === "heat" ? [1, 2] : [] }
+    StreamStyle { id: look }
 
     Caption {
         objectName: "schematicStale"
-        visible: EngineConcept.resultStale
+        visible: root.source.resultStale
         color: Theme.warning
         text: "Stale: this is the concept as recorded, not the current inputs. Record it again."
     }
 
-    Flickable {
+    MotionBar {
+        visible: root.controls
+        Layout.fillWidth: true
+        tour: root.tour
+        playing: ticker.playing
+    }
+    TourStrip {
+        visible: root.controls
+        Layout.fillWidth: true
+        tour: root.tour
+    }
+    Caption {
+        objectName: "motionHonesty"
+        visible: root.controls
+        text: EngineAnimation.motionLabel
+    }
+
+    DrawingViewport {
         id: viewport
         objectName: "schematicViewport"
         Layout.fillWidth: true
         Layout.fillHeight: true
-        clip: true
-        // Where a bar stands over the drawing, the content ends past the bar.
-        readonly property bool wide: drawing.width * drawing.zoom > width + 1
-        contentWidth: wide ? drawing.width * drawing.zoom + 12 : width
+        tour: root.tour
+        drawing: drawing
+        drawnWidth: drawing.width * drawing.zoom
         contentHeight: content.implicitHeight + (wide ? 12 : 0)
-        boundsBehavior: Flickable.StopAtBounds
-        // A bar that stays on says that the drawing goes on past the edge.
-        ScrollBar.vertical: RFScrollBar {
-            policy: viewport.contentHeight > viewport.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-        }
-        ScrollBar.horizontal: RFScrollBar {
-            objectName: "schematicScrollX"
-            implicitHeight: 10         // the shared bar sets only a width
-            policy: viewport.wide ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-        }
-
-        function reveal(item) {
-            var r = item.mapToItem(contentItem, -12, -12, item.width + 24, item.height + 24)
-            contentX = Math.max(0, Math.min(r.x, Math.max(contentX, r.x + r.width - width)))
-            contentY = Math.max(0, Math.min(r.y, Math.max(contentY, r.y + r.height - height)))
-        }
 
         ColumnLayout {
             id: content
             width: viewport.width - 12
             spacing: Metrics.spacing.s
 
-            Text {
-                objectName: "schematicTitle"
-                text: EngineConcept.schematicTitle
-                color: Theme.text
-                font.family: Typography.sans
-                font.pixelSize: Typography.body
-                font.weight: Typography.semibold
-            }
-            Caption {
-                objectName: "schematicHonesty"
-                text: "SCHEMATIC — CONNECTIONS FROM THE RECORDED CYCLE; POSITIONS AND SIZES CARRY NO MEANING"
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Metrics.spacing.m
+                Text {
+                    objectName: "schematicTitle"
+                    Layout.alignment: Qt.AlignTop
+                    text: root.source.schematicTitle
+                    color: Theme.text
+                    font.family: Typography.sans
+                    font.pixelSize: Typography.body
+                    font.weight: Typography.semibold
+                }
+                Caption {
+                    objectName: "schematicHonesty"
+                text: root.lesson
+                      ? "SCHEMATIC — THE CYCLE AS THE PROGRAM MODELS IT, NOT A RECORDED ENGINE; POSITIONS AND SIZES CARRY NO MEANING"
+                      : "SCHEMATIC — CONNECTIONS FROM THE RECORDED CYCLE; POSITIONS AND SIZES CARRY NO MEANING"
+                }
             }
 
             Item {
@@ -112,34 +149,59 @@ ColumnLayout {
                 Item {
                     id: drawing
                     objectName: "schematicDrawing"
-                    width: EngineConcept.schematicWidth
-                    height: EngineConcept.schematicHeight
+                    width: root.source.schematicWidth
+                    height: root.source.schematicHeight
                     // Never below its natural size: smaller text could not be read.
                     readonly property real zoom: width > 0 && height > 0
                         ? Math.max(1, Math.min(1.5, (viewport.width - 12) / width,
                                                (viewport.height - 130) / height)) : 1
                     transform: Scale { xScale: drawing.zoom; yScale: drawing.zoom }
                     Accessible.role: Accessible.Graphic
-                    Accessible.name: EngineConcept.schematicDescription
+                    Accessible.name: root.source.schematicDescription
+
+                    TapHandler {
+                        onTapped: point => root.pick(root.tour.keyAt(point.position.x, point.position.y))
+                    }
 
                     Repeater {
-                        model: EngineConcept.schematicLines
+                        model: root.source.schematicLines
                         delegate: Shape {
                             id: line
                             required property string lineKey
                             required property string lineKind
                             required property string linePath
                             required property string headPath
+                            required property real midX
+                            required property real midY
+                            required property int markCount
+                            readonly property bool picked: root.tour.picked === lineKey
                             objectName: "schematicLine_" + lineKey
                             anchors.fill: parent
                             preferredRendererType: Shape.CurveRenderer
+                            opacity: root.lit(lineKey) ? 1 : root.dimmed
+                            Behavior on opacity { NumberAnimation { duration: Motion.base; easing.type: Motion.standard } }
+
+                            StreamMarks {
+                                kind: line.lineKind
+                                path: line.linePath
+                                count: line.markCount
+                                clock: ticker.value
+                                ink: look.ink(line.lineKind)
+                            }
+                            ShaftMark {
+                                visible: line.lineKind === "shaft"
+                                x: line.midX - width / 2
+                                y: line.midY - height / 2
+                                turn: ticker.turn
+                                ink: look.ink("shaft")
+                            }
 
                             ShapePath {
-                                strokeColor: root.ink(line.lineKind)
-                                strokeWidth: root.weight(line.lineKind)
-                                strokeStyle: root.dash(line.lineKind).length ? ShapePath.DashLine
+                                strokeColor: look.ink(line.lineKind)
+                                strokeWidth: look.weight(line.lineKind) + (line.picked ? 2 : 0)
+                                strokeStyle: look.dash(line.lineKind).length ? ShapePath.DashLine
                                                                              : ShapePath.SolidLine
-                                dashPattern: root.dash(line.lineKind).length ? root.dash(line.lineKind) : [1, 0]
+                                dashPattern: look.dash(line.lineKind).length ? look.dash(line.lineKind) : [1, 0]
                                 fillColor: "transparent"
                                 capStyle: ShapePath.FlatCap
                                 PathSvg { path: line.linePath }
@@ -147,14 +209,14 @@ ColumnLayout {
                             ShapePath {
                                 strokeColor: "transparent"
                                 strokeWidth: 0
-                                fillColor: root.ink(line.lineKind)
+                                fillColor: look.ink(line.lineKind)
                                 PathSvg { path: line.headPath }
                             }
                         }
                     }
 
                     Repeater {
-                        model: EngineConcept.schematicBoxes
+                        model: root.source.schematicBoxes
                         delegate: Item {
                             id: box
                             required property string boxKey
@@ -164,30 +226,32 @@ ColumnLayout {
                             required property real by
                             required property real bw
                             required property real bh
-                            readonly property bool selected: root.selectable && root.selectedKey === boxKey
+                            required property real figureX
+                            required property real figureY
+                            required property real figureSize
+                            required property string figurePath
+                            required property string wheelPath
+                            readonly property bool selected: root.tour.picked === boxKey
                             objectName: "schematicBox_" + boxKey
                             x: bx
                             y: by
                             width: bw
                             height: bh
+                            opacity: root.lit(boxKey) ? 1 : root.dimmed
+                            Behavior on opacity { NumberAnimation { duration: Motion.base; easing.type: Motion.standard } }
 
                             onSelectedChanged: if (selected) viewport.reveal(box)
                             onActiveFocusChanged: if (activeFocus) viewport.reveal(box)
-                            function pick() { root.componentSelected(selected ? "" : boxKey) }
+                            function pick() { root.pick(boxKey) }
 
-                            activeFocusOnTab: root.selectable
-                            Accessible.ignored: !root.selectable
+                            activeFocusOnTab: true
                             Accessible.role: Accessible.Button
                             Accessible.name: boxTitle + (selected ? ", selected" : "")
                             Accessible.onPressAction: pick()
                             Keys.onReturnPressed: pick()
                             Keys.onSpacePressed: pick()
-                            Keys.onEscapePressed: root.componentSelected("")
-                            TapHandler { enabled: root.selectable; onTapped: box.pick() }
-                            HoverHandler {
-                                enabled: root.selectable
-                                cursorShape: Qt.PointingHandCursor
-                            }
+                            Keys.onEscapePressed: root.tour.pick("")
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
 
                             Rectangle {
                                 anchors.fill: parent
@@ -225,7 +289,7 @@ ColumnLayout {
                             Text {
                                 x: 8
                                 y: 4
-                                width: parent.width - 16
+                                width: parent.width - 16 - (box.figureY < 10 ? box.figureSize : 0)
                                 text: box.boxTitle
                                 elide: Text.ElideRight
                                 color: Theme.text
@@ -233,13 +297,45 @@ ColumnLayout {
                                 font.pixelSize: Typography.meta
                                 font.weight: Typography.semibold
                             }
+                            // A sign for the kind of part. Its wheel turns when the part does.
+                            Item {
+                                visible: box.figureSize > 0
+                                x: box.figureX
+                                y: box.figureY
+                                width: box.figureSize
+                                height: box.figureSize
+                                Shape {
+                                    anchors.fill: parent
+                                    preferredRendererType: Shape.CurveRenderer
+                                    ShapePath {
+                                        strokeColor: Theme.textSecondary
+                                        strokeWidth: box.figureSize > 30 ? 1.8 : 1.2
+                                        fillColor: "transparent"
+                                        PathSvg { path: box.figurePath }
+                                    }
+                                }
+                                Shape {
+                                    visible: box.wheelPath !== ""
+                                    anchors.fill: parent
+                                    rotation: ticker.turn
+                                    preferredRendererType: Shape.CurveRenderer
+                                    ShapePath {
+                                        strokeColor: Theme.text
+                                        strokeWidth: box.figureSize > 30 ? 2 : 1.4
+                                        capStyle: ShapePath.RoundCap
+                                        fillColor: "transparent"
+                                        PathSvg { path: box.wheelPath }
+                                    }
+                                }
+                            }
                         }
                     }
 
                     Repeater {
-                        model: EngineConcept.schematicValues
+                        model: root.source.schematicValues
                         delegate: Item {
                             id: value
+                            required property string boxKey
                             required property string rowId
                             required property string shortLabel
                             required property string valueText
@@ -258,6 +354,8 @@ ColumnLayout {
                             y: by
                             width: bw
                             height: bh
+                            opacity: root.lit(boxKey) ? 1 : root.dimmed
+                            Behavior on opacity { NumberAnimation { duration: Motion.base; easing.type: Motion.standard } }
 
                             HoverHandler { id: hover }
                             RFTooltip {
@@ -312,29 +410,35 @@ ColumnLayout {
                 spacing: Metrics.spacing.m
 
                 Repeater {
-                    model: EngineConcept.schematicKinds
+                    model: root.source.schematicKinds
                     delegate: Row {
-                        id: kind
+                        id: sample
                         required property string kindKey
                         required property string kindWord
                         spacing: Metrics.spacing.xs
                         Shape {
-                            width: 26
+                            width: 34
                             height: 14
                             preferredRendererType: Shape.CurveRenderer
+                            StreamMark {
+                                anchors.centerIn: parent
+                                visible: sample.kindKey !== "shaft"
+                                kind: sample.kindKey
+                                ink: look.ink(sample.kindKey)
+                            }
                             ShapePath {
-                                strokeColor: root.ink(kind.kindKey)
-                                strokeWidth: root.weight(kind.kindKey)
-                                strokeStyle: root.dash(kind.kindKey).length ? ShapePath.DashLine
+                                strokeColor: look.ink(sample.kindKey)
+                                strokeWidth: look.weight(sample.kindKey)
+                                strokeStyle: look.dash(sample.kindKey).length ? ShapePath.DashLine
                                                                             : ShapePath.SolidLine
-                                dashPattern: root.dash(kind.kindKey).length ? root.dash(kind.kindKey) : [1, 0]
+                                dashPattern: look.dash(sample.kindKey).length ? look.dash(sample.kindKey) : [1, 0]
                                 fillColor: "transparent"
                                 capStyle: ShapePath.FlatCap
-                                PathSvg { path: "M 0 7 L 26 7" }
+                                PathSvg { path: "M 0 7 L 34 7" }
                             }
                         }
                         Text {
-                            text: kind.kindWord
+                            text: sample.kindWord
                             color: Theme.textSecondary
                             font.family: Typography.sans
                             font.pixelSize: Typography.meta
@@ -342,13 +446,14 @@ ColumnLayout {
                     }
                 }
                 Text {
-                    visible: EngineConcept.schematicHasBoundary
+                    visible: root.source.schematicHasBoundary
                     text: "Dashed box: boundary of the concept, not a component"
                     color: Theme.textSecondary
                     font.family: Typography.sans
                     font.pixelSize: Typography.meta
                 }
                 Text {
+                    visible: !root.lesson
                     text: "C computed · S stated · U unresolved · N not applicable"
                     color: Theme.textSecondary
                     font.family: Typography.sans
@@ -356,8 +461,16 @@ ColumnLayout {
                 }
             }
 
+            Loader {
+                id: under
+                Layout.fillWidth: true
+                active: root.footer !== null
+                visible: active
+                sourceComponent: root.footer
+            }
+
             Repeater {
-                model: EngineConcept.schematicNotes
+                model: root.source.schematicNotes
                 delegate: Caption {
                     required property string noteText
                     objectName: "schematicNote"
@@ -374,7 +487,7 @@ ColumnLayout {
             }
             Repeater {
                 id: openList
-                model: EngineConcept.schematicOpen
+                model: root.source.schematicOpen
                 delegate: ColumnLayout {
                     id: open
                     required property string openNames

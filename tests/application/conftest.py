@@ -201,7 +201,7 @@ class StubProvider:
                                 conductivity=1.0e-4 * cp / 0.7, cp=cp, prandtl=0.7)
 
 
-@pytest.fixture()
+@pytest.fixture(scope="session")
 def stub_provider_class():
     """The stub class itself, for a test that needs to build several.
 
