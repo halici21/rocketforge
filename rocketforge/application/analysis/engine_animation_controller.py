@@ -14,16 +14,27 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from rocketforge.engine.concept import ConceptRecord
 
 from ..rowmodel import RowListModel
+from . import engine_scene_service as scenes
 from . import engine_schematic_service as schematic
 from . import engine_tour_service as tours
 from .engine_concept_controller import SCHEMATIC_ROLES
 
-__all__ = ["CycleLesson", "CycleTour", "EngineAnimationController"]
+__all__ = ["ComponentScene", "CycleLesson", "DrawingTour", "EngineAnimationController"]
 
 VALUE_ROLES = ("rowId", "shortLabel", "fullLabel", "valueText", "valueUnit", "valueMark",
                "valueState", "valueKnown", "valueWhy")
 COMPARISON_ROLES = ("cycleKey", "cycleTitle", "energyFrom", "gasFrom", "exhaustTo", "pumpCount",
                     "turbineCount", "burnerCount")
+SCENE_ROLES = {
+    "shapes": ("shapeKey", "partKey", "shapePath", "shapeInk", "shapeFill", "shapeWidth",
+               "shapeDashed"),
+    "lines": ("lineKey", "partKey", "lineKind", "linePath", "headPath", "midX", "midY",
+              "markCount", "lineShown"),
+    "wheels": ("partKey", "wx", "wy", "wsize", "outlinePath", "wheelPath"),
+    "texts": ("textKey", "partKey", "tx", "ty", "tw", "th", "textRole", "textAlign", "textLabel",
+              "textValue", "textUnit", "textMark", "textKnown", "rowId"),
+    "boxes": ("boxKey", "boxTitle", "bx", "by", "bw", "bh"),
+}
 #: Mark spacings per second at playback 1. A choice for the eye, no physical speed (§4.2).
 MARK_RATE = 1.1
 SPEEDS = (0.5, 1.0, 2.0)
@@ -34,26 +45,26 @@ WHEEL_LABEL = "A turning wheel means that the part turns. The model has no pump 
 REACH = 9.0
 
 
-class CycleTour(QObject):
+class DrawingTour(QObject):
     """Where the reader is in the steps of one drawing, and what that shows."""
 
     changed = Signal()
     drawingChanged = Signal()
 
-    def __init__(self, parent: QObject | None = None) -> None:
+    def __init__(self, whole: str, parent: QObject | None = None) -> None:
         super().__init__(parent)
+        self._whole = whole                     # the name of the place before the first step
         self._tour: tours.Tour | None = None
         self._plan: dict = {}
         self._step = -1                         # -1: the whole drawing
         self._picked = ""
         self._values = RowListModel(VALUE_ROLES, self)
 
-    def show(self, top: schematic.Topology | None, record: ConceptRecord | None,
-             plan: dict) -> None:
+    def show(self, tour: tours.Tour | None, plan: dict) -> None:
         """Another drawing. The place is kept where the new one has it too."""
         before = self._tour
         self._plan = plan
-        self._tour = None if top is None else tours.cycle_tour(top, record)
+        self._tour = tour
         same = (before is not None and self._tour is not None
                 and [s.title for s in before.steps] == [s.title for s in self._tour.steps])
         if not same:
@@ -120,8 +131,11 @@ class CycleTour(QObject):
                 dx = max(min(ax, bx) - x, 0.0, x - max(ax, bx))
                 dy = max(min(ay, by) - y, 0.0, y - max(ay, by))
                 if max(dx, dy) < near:
-                    near, found = max(dx, dy), line["lineKey"]
-        return found
+                    near, found = max(dx, dy), line.get("partKey", line["lineKey"])
+        if found:
+            return found
+        return next((t["partKey"] for t in self._plan.get("texts", ())
+                     if 0.0 <= x - t["tx"] <= t["tw"] and 0.0 <= y - t["ty"] <= t["th"]), "")
 
     # -- what is shown ----------------------------------------------------------
 
@@ -145,7 +159,7 @@ class CycleTour(QObject):
     @Property(str, notify=changed)
     def place(self) -> str:
         if self._step < 0:
-            return "Whole cycle"
+            return self._whole
         return f"Step {self._step + 1} of {self.stepCount}"
 
     @Property(str, notify=changed)
@@ -175,15 +189,18 @@ class CycleTour(QObject):
         return "" if stop is None or not stop.lit else "|" + "|".join(stop.lit) + "|"
 
     def _area(self) -> tuple[float, float, float, float]:
-        """The rectangle of the lit components, in the drawing's pixels."""
+        """The rectangle of the lit components and their words, in the drawing's pixels."""
         stop = self.stop()
-        boxes = [] if stop is None else [b for b in self._plan.get("boxes", ())
-                                         if b["boxKey"] in stop.lit]
-        if not boxes:
+        if stop is None:
             return 0.0, 0.0, 0.0, 0.0
-        x, y = min(b["bx"] for b in boxes), min(b["by"] for b in boxes)
-        return (x, y, max(b["bx"] + b["bw"] for b in boxes) - x,
-                max(b["by"] + b["bh"] for b in boxes) - y)
+        places = [(b["bx"], b["by"], b["bw"], b["bh"]) for b in self._plan.get("boxes", ())
+                  if b["boxKey"] in stop.lit]
+        places += [(t["tx"], t["ty"], t["tw"], t["th"]) for t in self._plan.get("texts", ())
+                   if t["partKey"] in stop.lit]
+        if not places:
+            return 0.0, 0.0, 0.0, 0.0
+        x, y = min(p[0] for p in places), min(p[1] for p in places)
+        return x, y, max(p[0] + p[2] for p in places) - x, max(p[1] + p[3] for p in places) - y
 
     @Property(float, notify=changed)
     def litX(self) -> float:
@@ -316,20 +333,87 @@ class CycleLesson(QObject):
         return False                                    # nothing was recorded
 
 
+class ComponentScene(QObject):
+    """One component scene (§6) as the rows that a single QML file draws."""
+
+    changed = Signal()
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._models = {name: RowListModel(roles, self) for name, roles in SCENE_ROLES.items()}
+        self._scene: scenes.Scene | None = None
+
+    def show(self, scene: scenes.Scene | None) -> None:
+        self._scene = scene
+        for name, model in self._models.items():
+            model.set_rows([] if scene is None else scene.plan.get(name, []))
+        self.changed.emit()
+
+    @Property(QObject, constant=True)
+    def shapes(self):
+        return self._models["shapes"]
+
+    @Property(QObject, constant=True)
+    def streams(self):
+        return self._models["lines"]
+
+    @Property(QObject, constant=True)
+    def wheels(self):
+        return self._models["wheels"]
+
+    @Property(QObject, constant=True)
+    def texts(self):
+        return self._models["texts"]
+
+    @Property(QObject, constant=True)
+    def areas(self):
+        return self._models["boxes"]
+
+    @Property(str, notify=changed)
+    def title(self) -> str:
+        return "" if self._scene is None else self._scene.title
+
+    @Property(str, notify=changed)
+    def description(self) -> str:
+        return "" if self._scene is None else self._scene.tour.whole.text
+
+    @Property(str, notify=changed)
+    def honesty(self) -> str:
+        return "" if self._scene is None else self._scene.honesty
+
+    @Property(str, notify=changed)
+    def missing(self) -> str:
+        """Why this concept has no such drawing; "" when there is one."""
+        return "" if self._scene is None else self._scene.missing
+
+    @Property(float, notify=changed)
+    def sceneWidth(self) -> float:
+        return 0.0 if self._scene is None else self._scene.plan.get("width", 0.0)
+
+    @Property(float, notify=changed)
+    def sceneHeight(self) -> float:
+        return 0.0 if self._scene is None else self._scene.plan.get("height", 0.0)
+
+
 class EngineAnimationController(QObject):
-    """Play state, the two tours and the lesson, for QML as ``EngineAnimation``."""
+    """Play state, the tours, the lesson and the scene, for QML as ``EngineAnimation``."""
 
     playChanged = Signal()
     sourceChanged = Signal()
+    viewChanged = Signal()
 
     def __init__(self, concept, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._concept = concept
         self._record: ConceptRecord | None = None
+        self._record_top: schematic.Topology | None = None
         self._choice = ""                               # "", "play" or "pause"
         self._speed = 1.0
-        self._record_tour = CycleTour(self)
-        self._lesson_tour = CycleTour(self)
+        self._record_tour = DrawingTour("Whole cycle", self)
+        self._lesson_tour = DrawingTour("Whole cycle", self)
+        self._scene_tour = DrawingTour("Whole scene", self)
+        self._scene = ComponentScene(self)
+        self._view = 0                                  # 0: the cycle, then the scenes
         self._lesson = CycleLesson(self)
         self._source = ""                               # "", "record" or "lesson"
         self._comparison = RowListModel(COMPARISON_ROLES, self)
@@ -343,10 +427,15 @@ class EngineAnimationController(QObject):
         record = self._concept.result()
         if record is self._record:
             return
-        self.sourceChanged.emit()
         self._record = record
-        top = None if record is None else schematic.topology(record)
-        self._record_tour.show(top, record, {} if top is None else schematic.layout(top))
+        self._record_top = None if record is None else schematic.topology(record)
+        if self._record_top is None:
+            self._record_tour.show(None, {})
+        else:
+            self._record_tour.show(tours.cycle_tour(self._record_top, record),
+                                   schematic.layout(self._record_top))
+        self.sourceChanged.emit()
+        self._show_scene()
 
     # -- playing (§4.4) ---------------------------------------------------------
 
@@ -406,6 +495,7 @@ class EngineAnimationController(QObject):
     def showLesson(self, lesson: bool) -> None:
         self._source = "lesson" if lesson else "record"
         self.sourceChanged.emit()
+        self._show_scene()
 
     @Property(QObject, constant=True)
     def comparison(self):
@@ -414,4 +504,42 @@ class EngineAnimationController(QObject):
     @Slot(str, str, str)
     def setLesson(self, cycle: str, coolant: str, drive: str) -> None:
         self._lesson.choose(cycle, coolant, drive)
-        self._lesson_tour.show(self._lesson.top, None, self._lesson.plan())
+        self._lesson_tour.show(tours.cycle_tour(self._lesson.top, None), self._lesson.plan())
+        self._show_scene()
+
+    # -- the component scenes (§6) ------------------------------------------------
+
+    def _show_scene(self) -> None:
+        """Only the view on the page is built, for the source that the page shows."""
+        top, record = ((self._lesson.top, None) if self.lessonShown
+                       else (self._record_top, self._record))
+        if self._view == 0 or top is None:
+            scene = None
+        else:
+            scene = scenes.scene(scenes.SCENES[self._view - 1][0], top, record)
+        self._scene.show(scene)
+        self._scene_tour.show(None if scene is None else scene.tour,
+                              {} if scene is None else scene.plan)
+
+    @Property("QStringList", constant=True)
+    def views(self) -> list[str]:
+        return ["Cycle", *(title for _key, title in scenes.SCENES)]
+
+    @Property(int, notify=viewChanged)
+    def view(self) -> int:
+        return self._view
+
+    @Slot(int)
+    def showView(self, view: int) -> None:
+        if 0 <= view <= len(scenes.SCENES) and view != self._view:
+            self._view = view
+            self.viewChanged.emit()
+            self._show_scene()
+
+    @Property(QObject, constant=True)
+    def scene(self):
+        return self._scene
+
+    @Property(QObject, constant=True)
+    def sceneTour(self):
+        return self._scene_tour

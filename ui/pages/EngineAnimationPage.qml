@@ -12,8 +12,9 @@ import "engineconcept"
  * (docs/engineering/design/ENGINE_CONCEPT_ANIMATION.md).
  *
  * Two sources: the recorded concept with its ledger values, and all cycles,
- * which is a lesson without a record and without a number. Nothing here solves
- * or records, and a drawing exists only while the page shows it.
+ * which is a lesson without a record and without a number. Seven views of each:
+ * the cycle, and a scene for every part that a model stands behind. Nothing here
+ * solves or records, and a drawing exists only while the page shows it.
  */
 Item {
     id: page
@@ -22,7 +23,10 @@ Item {
 
     readonly property bool lesson: EngineAnimation.lessonShown
     readonly property bool empty: !lesson && !EngineConcept.hasResult
-    readonly property var tour: lesson ? EngineAnimation.lessonTour : EngineAnimation.recordTour
+    readonly property bool parts: EngineAnimation.view > 0
+    readonly property bool drawn: !empty && !(parts && EngineAnimation.scene.missing !== "")
+    readonly property var tour: parts ? EngineAnimation.sceneTour
+                                : lesson ? EngineAnimation.lessonTour : EngineAnimation.recordTour
 
     ColumnLayout {
         anchors.fill: parent
@@ -56,6 +60,16 @@ Item {
                 Layout.fillHeight: true
                 contentSpacing: Metrics.spacing.s
 
+                RFSegmentedControl {
+                    objectName: "animationView"
+                    visible: !page.empty
+                    Layout.fillWidth: true
+                    model: EngineAnimation.views
+                    currentIndex: EngineAnimation.view
+                    onSelected: index => EngineAnimation.showView(index)
+                    Accessible.role: Accessible.PageTabList
+                    Accessible.name: "Cycle or part of the engine"
+                }
                 LessonChoices {
                     visible: page.lesson
                     Layout.fillWidth: true
@@ -68,11 +82,15 @@ Item {
                     Layout.fillHeight: true
                     active: !page.empty
                     visible: active
-                    sourceComponent: page.lesson ? lessonCycle : recordedCycle
+                    sourceComponent: page.parts ? partScene : page.lesson ? lessonCycle : recordedCycle
                 }
                 Component {
                     id: recordedCycle
                     CycleSchematic { controls: false }
+                }
+                Component {
+                    id: partScene
+                    SceneView { stale: !page.lesson && EngineConcept.resultStale }
                 }
                 Component {
                     id: lessonCycle
@@ -95,15 +113,15 @@ Item {
                 }
                 Item { Layout.fillHeight: true; visible: page.empty }
 
-                RFDivider { visible: !page.empty; Layout.fillWidth: true }
+                RFDivider { visible: page.drawn; Layout.fillWidth: true }
                 MotionBar {
-                    visible: !page.empty
+                    visible: page.drawn
                     Layout.fillWidth: true
                     tour: page.tour
                     playing: scene.item ? scene.item.playing : false
                 }
                 RowLayout {
-                    visible: !page.empty
+                    visible: page.drawn
                     Layout.fillWidth: true
                     Text {
                         objectName: "animationHonesty"
@@ -114,9 +132,17 @@ Item {
                         font.family: Typography.sans
                         font.pixelSize: Typography.meta
                     }
+                    Text {
+                        objectName: "animationLetters"
+                        visible: page.parts && !page.lesson
+                        text: "C computed · S stated · U unresolved · N not applicable"
+                        color: Theme.textSecondary
+                        font.family: Typography.sans
+                        font.pixelSize: Typography.meta
+                    }
                     RFToolButton {
                         objectName: "animationCompare"
-                        visible: page.lesson
+                        visible: page.lesson && !page.parts
                         text: "Compare the cycles"
                         onClicked: scene.item.showFooter()
                     }

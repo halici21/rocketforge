@@ -80,18 +80,7 @@ ColumnLayout {
         wrapMode: Text.WordWrap
     }
 
-    function ink(kind) {
-        switch (kind) {
-        case "oxidiser": return Theme.series[0]
-        case "fuel": return Theme.series[3]
-        case "gas": return Theme.series[5]
-        case "shaft": return Theme.series[2]
-        }
-        return Theme.textSecondary
-    }
-    function weight(kind) { return kind === "gas" ? 3 : kind === "heat" ? 1.5 : 2 }
-    // In units of the line's width; the legend repeats it.
-    function dash(kind) { return kind === "shaft" ? [4, 2] : kind === "heat" ? [1, 2] : [] }
+    StreamStyle { id: look }
 
     Caption {
         objectName: "schematicStale"
@@ -117,52 +106,15 @@ ColumnLayout {
         text: EngineAnimation.motionLabel
     }
 
-    Flickable {
+    DrawingViewport {
         id: viewport
         objectName: "schematicViewport"
         Layout.fillWidth: true
         Layout.fillHeight: true
-        clip: true
-        // Where a bar stands over the drawing, the content ends past the bar.
-        readonly property bool wide: drawing.width * drawing.zoom > width + 1
-        Behavior on contentX { enabled: viewport.following; NumberAnimation { duration: Motion.data; easing.type: Motion.emphasized } }
-        Behavior on contentY { enabled: viewport.following; NumberAnimation { duration: Motion.data; easing.type: Motion.emphasized } }
-        property bool following: false
-        contentWidth: wide ? drawing.width * drawing.zoom + 12 : width
+        tour: root.tour
+        drawing: drawing
+        drawnWidth: drawing.width * drawing.zoom
         contentHeight: content.implicitHeight + (wide ? 12 : 0)
-        boundsBehavior: Flickable.StopAtBounds
-        // A bar that stays on says that the drawing goes on past the edge.
-        ScrollBar.vertical: RFScrollBar {
-            policy: viewport.contentHeight > viewport.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-        }
-        ScrollBar.horizontal: RFScrollBar {
-            objectName: "schematicScrollX"
-            implicitHeight: 10         // the shared bar sets only a width
-            policy: viewport.wide ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-        }
-
-        // A step may light something past the edge: bring it in, its start first.
-        function follow() {
-            var t = root.tour
-            if (t.litKeys === "" || t.picked !== "")
-                return
-            var r = drawing.mapToItem(contentItem, t.litX - 12, t.litY - 12, t.litWidth + 24, t.litHeight + 24)
-            following = true
-            contentX = Math.max(0, Math.min(r.x, Math.max(contentX, r.x + r.width - width)))
-            contentY = Math.max(0, Math.min(r.y, Math.max(contentY, r.y + r.height - height)))
-            following = false
-        }
-        Connections {
-            target: root.tour
-            function onChanged() { viewport.follow() }
-            function onDrawingChanged() { viewport.contentX = 0; viewport.contentY = 0 }
-        }
-
-        function reveal(item) {
-            var r = item.mapToItem(contentItem, -12, -12, item.width + 24, item.height + 24)
-            contentX = Math.max(0, Math.min(r.x, Math.max(contentX, r.x + r.width - width)))
-            contentY = Math.max(0, Math.min(r.y, Math.max(contentY, r.y + r.height - height)))
-        }
 
         ColumnLayout {
             id: content
@@ -234,22 +186,22 @@ ColumnLayout {
                                 path: line.linePath
                                 count: line.markCount
                                 clock: ticker.value
-                                ink: root.ink(line.lineKind)
+                                ink: look.ink(line.lineKind)
                             }
                             ShaftMark {
                                 visible: line.lineKind === "shaft"
                                 x: line.midX - width / 2
                                 y: line.midY - height / 2
                                 turn: ticker.turn
-                                ink: root.ink("shaft")
+                                ink: look.ink("shaft")
                             }
 
                             ShapePath {
-                                strokeColor: root.ink(line.lineKind)
-                                strokeWidth: root.weight(line.lineKind) + (line.picked ? 2 : 0)
-                                strokeStyle: root.dash(line.lineKind).length ? ShapePath.DashLine
+                                strokeColor: look.ink(line.lineKind)
+                                strokeWidth: look.weight(line.lineKind) + (line.picked ? 2 : 0)
+                                strokeStyle: look.dash(line.lineKind).length ? ShapePath.DashLine
                                                                              : ShapePath.SolidLine
-                                dashPattern: root.dash(line.lineKind).length ? root.dash(line.lineKind) : [1, 0]
+                                dashPattern: look.dash(line.lineKind).length ? look.dash(line.lineKind) : [1, 0]
                                 fillColor: "transparent"
                                 capStyle: ShapePath.FlatCap
                                 PathSvg { path: line.linePath }
@@ -257,7 +209,7 @@ ColumnLayout {
                             ShapePath {
                                 strokeColor: "transparent"
                                 strokeWidth: 0
-                                fillColor: root.ink(line.lineKind)
+                                fillColor: look.ink(line.lineKind)
                                 PathSvg { path: line.headPath }
                             }
                         }
@@ -472,14 +424,14 @@ ColumnLayout {
                                 anchors.centerIn: parent
                                 visible: sample.kindKey !== "shaft"
                                 kind: sample.kindKey
-                                ink: root.ink(sample.kindKey)
+                                ink: look.ink(sample.kindKey)
                             }
                             ShapePath {
-                                strokeColor: root.ink(sample.kindKey)
-                                strokeWidth: root.weight(sample.kindKey)
-                                strokeStyle: root.dash(sample.kindKey).length ? ShapePath.DashLine
+                                strokeColor: look.ink(sample.kindKey)
+                                strokeWidth: look.weight(sample.kindKey)
+                                strokeStyle: look.dash(sample.kindKey).length ? ShapePath.DashLine
                                                                             : ShapePath.SolidLine
-                                dashPattern: root.dash(sample.kindKey).length ? root.dash(sample.kindKey) : [1, 0]
+                                dashPattern: look.dash(sample.kindKey).length ? look.dash(sample.kindKey) : [1, 0]
                                 fillColor: "transparent"
                                 capStyle: ShapePath.FlatCap
                                 PathSvg { path: "M 0 7 L 34 7" }

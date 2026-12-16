@@ -205,6 +205,33 @@ def _drive(folder: pathlib.Path) -> dict:
     open_page("home")
     out["page_left"] = named("schematicDrawing") is None
 
+    # 0b. the part scenes of every lesson: no number, no row
+    open_page("engineanimation")
+    QMetaObject.invokeMethod(named("animationSource"), "selected", Q_ARG(int, 1)); settle(0.2)
+
+    def scene_texts():
+        return [i for i in items() if i.objectName().startswith(("sceneText_", "sceneValue_"))]
+
+    def show_view(index):
+        QMetaObject.invokeMethod(named("animationView"), "selected", Q_ARG(int, index)); settle(0.3)
+
+    out["lesson_scenes"] = []
+    for cycle in ("pressure_fed", "gas_generator", "expander", "staged_combustion",
+                  "full_flow_staged_combustion"):
+        anim.setLesson(cycle, "fuel", "fuel")
+        for index in range(1, 7):
+            show_view(index)
+            drawn = named("sceneViewport").isVisible()
+            out["lesson_scenes"].append([
+                cycle, index, drawn, named("sceneMissing").isVisible(),
+                named("sceneHonesty").property("text"),
+                [i.property("textLabel") for i in scene_texts() if not i.property("fits")],
+                [i.property("textLabel") for i in scene_texts()
+                 if re.search(r"\d", i.property("textLabel")) or i.property("textValue")],
+                named("motionPlay").isVisible()])
+    show_view(0)
+    QMetaObject.invokeMethod(named("animationSource"), "selected", Q_ARG(int, 0)); settle(0.2)
+
     # 1. the moving drawing on Engine Concept
     size(1920, 1080)
     load("staged_fuel")
@@ -294,6 +321,70 @@ def _drive(folder: pathlib.Path) -> dict:
     settle(0.2)
     out["panel_step"] = tour.property("step")
     tour.whole()
+
+    # 5c. the part scenes with a record: steps light, words fit, the clock runs, a press picks
+    scene_tour = anim.property("sceneTour")
+
+    scenes_seen = []
+    for name in ("staged_fuel", "full_flow_fuel", "expander_fuel", "bell"):
+        load(name)
+        for theme, width, height in (("light", 1366, 768), ("dark", 1920, 1080)):
+            window.setProperty("themeMode", theme); size(width, height)
+            for index in range(1, 7):
+                show_view(index)
+                if not named("sceneViewport").isVisible():
+                    continue
+                steps = []
+                for step in range(scene_tour.property("stepCount")):
+                    scene_tour.goTo(step); settle(0.3)
+                    keys = {i.property("partKey") for i in items()
+                            if i.objectName().startswith("scene") and i.property("partKey")
+                            and i.opacity() > 0.95}
+                    steps.append(sorted(keys) == sorted(
+                        k for k in scene_tour.property("litKeys").split("|") if k))
+                scene_tour.whole(); settle(0.2)
+                blades = [i for i in items() if i.objectName().startswith("sceneBlades_")]
+                before = [b.rotation() for b in blades]
+                settle(0.15)
+                scenes_seen.append([
+                    name, index, width, all(steps), len(steps),
+                    [i.property("textLabel") for i in scene_texts() if not i.property("fits")],
+                    sum(1 for i in scene_texts() if i.property("rowId")),
+                    all(b.rotation() != a for a, b in zip(before, blades)), len(blades),
+                    named("sceneHonesty").isVisible() and named("animationHonesty").isVisible()])
+    out["scenes"] = scenes_seen
+    window.setProperty("themeMode", "light"); size(1366, 768)
+    load("staged_fuel"); show_view(1)
+
+    def press_at(item_name):
+        node = named(item_name)
+        spot = node.mapToScene(QPointF(node.width() / 2, node.height() / 2)).toPoint()
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, spot)
+        settle(0.3)
+    press_at("sceneArea_turbine")
+    out["scene_pick"] = [scene_tour.property("picked"),
+                         named("panelValue_cycle.turbine_power").property("text"),
+                         [f"{i.property('textValue')} {i.property('textUnit')}" for i in scene_texts()
+                          if i.property("rowId") == "cycle.turbine_power"]]
+    press_at("sceneArea_turbine")
+    out["scene_pick"].append(scene_tour.property("picked"))
+    scene_tour.goTo(3); settle(0.6)                       # the bars stand under the fold
+    bars = named("sceneArea_balance")
+    top = bars.mapToItem(named("sceneViewport"), QPointF(0, 0)).y()
+    out["bars_in_view"] = 0 <= top and top + bars.height() <= named("sceneViewport").height() + 4
+    anim.setPlaying(False); settle(0.1)
+    blade = named("sceneBlades_turbine")
+    angle = blade.rotation(); settle(0.3)
+    out["scene_paused"] = blade.rotation() == angle
+    anim.setPlaying(True)
+    load("pressure_fed_none"); settle(0.2)
+    out["scene_missing"] = [named("sceneMissing").isVisible(), named("sceneViewport").isVisible(),
+                            named("panelText").property("text"), named("motionPlay").isVisible()]
+    load("staged_fuel")
+    open_page("home")
+    out["scene_left"] = named("sceneDrawing") is None
+    open_page("engineanimation"); show_view(0)
+    out["back_to_cycle"] = [named("schematicDrawing") is not None, named("sceneDrawing") is None]
     open_page("engineconcept")
     QMetaObject.invokeMethod(named("conceptView"), "selected", Q_ARG(int, 1)); settle(0.4)
 
@@ -355,6 +446,8 @@ def drawn_records():
             inputs(power=closed.TWO, cooling=cooling))
         out[f"expander_{name}"] = drawn.recorded(
             feed.PUMP_FED, cycle.EXPANDER, inputs(power=closed.PUMPS, cooling=cooling))
+    import test_engine_envelope as boxed
+    out["bell"] = boxed.recorded(boxed.concept_tests.chain(with_feed=False))
     patch.undo()
     return out
 
@@ -388,6 +481,35 @@ def test_the_page_with_a_record_shows_its_rows(run):
     shown, rows = run["panel_values"]
     assert shown == rows and len(rows) == 5
     assert run["panel_step"] == 3
+
+
+def test_the_lessons_part_scenes(run):
+    """Six scenes of five cycles; a pressure-fed engine lacks two, and no text holds a number."""
+    assert len(run["lesson_scenes"]) == 30
+    for cycle, index, drawn, missing, honesty, cut, numbers, controls in run["lesson_scenes"]:
+        assert drawn != missing and controls == drawn
+        assert missing == (cycle == "pressure_fed" and index in (1, 2)), (cycle, index)
+        assert cut == [] and numbers == [], (cycle, index)
+        assert not drawn or honesty.startswith(("SCHEMATIC", "ILLUSTRATIVE OUTLINE"))
+
+
+def test_the_part_scenes_of_a_record(run):
+    assert len(run["scenes"]) == 2 * (3 * 6 + 3)          # the bell record has no feed
+    for name, index, width, lit, steps, cut, rows, turning, wheels, label in run["scenes"]:
+        place = (name, index, width)
+        assert lit and steps >= 2 and label, place
+        assert rows >= (3 if index == 6 and name != "bell" else 8), place   # no envelope stated
+        assert cut == [], place
+        assert turning and bool(wheels) == (index in (1, 2)), place
+
+
+def test_a_part_scene_is_picked_paused_and_left(run):
+    picked, panel, sheet, again = run["scene_pick"]
+    assert picked == "turbine" and [panel] == sheet and again == ""
+    assert run["bars_in_view"] and run["scene_paused"]
+    missing, drawn, words, controls = run["scene_missing"]
+    assert missing and not drawn and not controls and "no pump" in words
+    assert run["scene_left"] and run["back_to_cycle"] == [True, True]
 
 
 def test_the_label_is_always_there(run):

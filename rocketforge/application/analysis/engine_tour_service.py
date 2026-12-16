@@ -34,7 +34,8 @@ from .engine_schematic_service import (
     ValueRow,
 )
 
-__all__ = ["CYCLES", "Stop", "Tour", "comparison", "cycle_tour", "stream_rows", "stream_title"]
+__all__ = ["CYCLES", "Stop", "Tour", "comparison", "component_text", "cycle_tour", "stream_rows",
+           "stream_title"]
 
 #: The cycles with a model, in the order of the lesson: (cycle, title).
 CYCLES: Final = ((PRESSURE_FED, "Pressure-fed"), (GAS_GENERATOR, "Gas generator"),
@@ -286,7 +287,11 @@ _STEPS: Final = {GAS_GENERATOR: _gas_generator, EXPANDER: _expander, STAGED: _st
 # one component, one stream
 # =============================================================================
 
-def _component_text(top: Topology, kind: str, key: str) -> str:
+def component_text(top: Topology, key: str) -> str:
+    """What one component does. It names only what the model has."""
+    component = top.component(key)
+    assert component is not None, key
+    kind = component.kind
     branch = key.partition(".")[2]
     if kind == "supply":
         return ("The boundary of the concept on this side. It stands for the tank and its lines, "
@@ -476,7 +481,7 @@ def cycle_tour(top: Topology, record: ConceptRecord | None) -> Tour:
     for c in top.components:
         touching = [k for k in top.links if c.key in (k.source, k.target)]
         near = [e for k in touching for e in (k.source, k.target)]
-        picks[c.key] = Stop(c.title, _component_text(top, c.kind, c.key),
+        picks[c.key] = Stop(c.title, component_text(top, c.key),
                             lit=tuple(dict.fromkeys([c.key, *near, *(k.key for k in touching)])),
                             values=c.values)
     for k in top.links:

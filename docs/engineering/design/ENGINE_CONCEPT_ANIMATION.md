@@ -119,13 +119,14 @@ A turning wheel has the same label: the model has no pump speed.
 
 ### 4.3 What is scaled by a value
 
-Three lengths, each from ledger rows, each computed in Python and each said in
-words beside it:
+Four lengths, each from ledger rows, each computed in Python and each said in
+words beside it or in the step that shows it:
 
 | Length | Rows |
 | --- | --- |
 | power bars | turbine power × mechanical efficiency; the pump powers on that shaft |
 | heat arrows at the cylinder and at the throat | the two recorded heat fluxes |
+| O/F bars of a burner and of the chamber | the two recorded mixture ratios; in each pair the fuel bar is one unit |
 | the section of chamber, nozzle and envelope | recorded diameters and lengths, one scale on both axes |
 
 ### 4.4 When it moves
@@ -159,7 +160,8 @@ others. Streams can also be picked from a list, so a pointer is not needed.
 ## 6. The component scenes
 
 One renderer draws every scene from rows that Python computes: outlines, streams,
-wheels, labels with leader lines, bars. So geometry is tested without a window.
+wheels, words, tables and bars. So geometry is tested without a window. The letters of
+the dimension lines (Dc, Dt, Ln and others) stand in words under the drawing.
 
 | Scene | Model | With a record | Without one |
 | --- | --- | --- | --- |
@@ -173,11 +175,16 @@ wheels, labels with leader lines, bars. So geometry is tested without a window.
 **No scene for a part the engine lacks.** A pressure-fed engine has no turbopump and
 no drive gas; the scene says so and says why.
 
-**The order on the shaft** is not in the model. The label says so.
+**The wheels face the reader.** In the turbopump scene every wheel is turned to face
+you, with its stream drawn upwards through a pump (low pressure to high) and downwards
+through a turbine. The order on the shaft is not in the model. The label says both.
 
 **Coolant.** LIQ-9 balances the coolant's enthalpy and does not say which way it runs
 along the wall. The scene shows the cooled wall with heat crossing it, and the
-coolant as a separate strip from inlet to outlet. No mark runs along the wall.
+coolant as a separate strip from inlet to outlet. No mark runs along the wall. The
+scene needs a stated coolant; the expander's drive gas is that coolant, so its scene
+needs it too. The cooling scene does not need the cycle: a staged engine whose drive is
+open still has its cooled wall.
 
 **Chamber gas.** The marks run straight, inside the throat radius, at one speed. This
 is the convention of the 3D viewport: they claim no velocity field. Propellant marks
@@ -187,6 +194,8 @@ end and gas marks begin at a fixed place that the label calls illustrative.
 stated) the section ends at the throat and the scene gives the ledger's reason. A
 bell has a length and no contour (LIQ-11 §3.1), so its wall is a dashed straight line
 and the label says so. A cone is drawn solid: the straight wall is its model.
+
+**Thrust** is an arrow against the gas. It shows the direction only, and its text says so.
 
 **The outline without a record** is fixed, cannot be reached by a record's values,
 and is labelled illustrative.

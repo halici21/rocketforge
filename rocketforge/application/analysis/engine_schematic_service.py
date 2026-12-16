@@ -29,7 +29,7 @@ from rocketforge.engine.requirement import CyclePreference, FeedArchitecture
 from .engine_concept_service import display_unit, display_value, state_word
 
 __all__ = ["Choices", "Component", "Link", "Topology", "ValueRow", "choices_of", "describe",
-           "circle", "layout", "lesson", "open_values", "polyline_length", "symbol", "topology",
+           "circle", "layout", "lesson", "open_values", "polyline_length", "stream_row", "symbol", "topology",
            "value_row", "wheel"]
 
 OX, FUEL = "oxidiser", "fuel"
@@ -608,6 +608,16 @@ def _arrow(points: list[Point]) -> tuple[list[Point], str]:
     return [*points[:-1], base], head
 
 
+def stream_row(key: str, kind: str, points: list[Point], middle: Point | None = None,
+               head: bool = True) -> dict[str, Any]:
+    """One line through right-angled points as a row: its paths, its symbol and its marks."""
+    body, arrow = _arrow(points) if head and kind != "shaft" else (points, "")
+    x, y = _along(points, 0.5) if middle is None else middle
+    return {"lineKey": key, "lineKind": kind, "linePath": _path(body), "headPath": arrow,
+            "points": points, "midX": x, "midY": y,
+            "markCount": mark_count(kind, polyline_length(body))}
+
+
 @dataclass(slots=True)
 class _Layout:
     top: Topology
@@ -869,12 +879,9 @@ def layout(top: Topology) -> dict[str, Any]:
                            "detail": _detail(c, v)})
     for link, points in lay.routes:
         moved = [(px + dx, py + dy) for px, py in points]
-        body, head = (moved, "") if link.kind == "shaft" else _arrow(moved)
         others = [[(px + dx, py + dy) for px, py in p] for k, p in lay.routes if k is not link]
-        middle = _symbol_place(moved, others) if link.kind == "shaft" else _along(moved, 0.5)
-        lines.append({"lineKey": link.key, "lineKind": link.kind, "linePath": _path(body),
-                      "headPath": head, "points": moved, "midX": middle[0], "midY": middle[1],
-                      "markCount": mark_count(link.kind, polyline_length(body))})
+        lines.append(stream_row(link.key, link.kind, moved,
+                                _symbol_place(moved, others) if link.kind == "shaft" else None))
     drawn = {link.kind for link in top.links}
     return {"title": top.title, "boxes": boxes, "values": values, "lines": lines,
             "kinds": [{"kindKey": k, "kindWord": word} for k, word in _LEGEND if k in drawn],
