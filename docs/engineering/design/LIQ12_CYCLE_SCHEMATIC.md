@@ -323,6 +323,7 @@ record's drawing. `CycleSchematic.qml` gained a selection, off on the concept pa
 | Deliberate faults | 15 put in one at a time, 15 caught |
 | Screenshots | 72 captures: 6 records and the sketch states, 1920 × 1080 and 1366 × 768, dark and light; no QML warning, no cut value; a sample was looked at |
 | A chain solved with NASA CEA | gas generator, O₂/CH₄: (4,059.8 + 4,347.9) kW ÷ 0.98 = 8,579.3 kW, the turbine power on the drawing |
+| Full suite at `bcf03f4` (PySide6 6.12, NASA CEA, CoolProp) | 10865 passed, 24 skipped, 0 failed, 24 min 25 s; 20 of the skips need untracked developer-machine evidence, 4 describe another environment |
 
 **A fault the first test missed.** A selection kept after the new record lost the
 component was not caught, because the inspector was empty in both cases. The test
