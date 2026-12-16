@@ -336,12 +336,16 @@ def _drive(folder: pathlib.Path) -> dict:
                     continue
                 steps = []
                 for step in range(scene_tour.property("stepCount")):
-                    scene_tour.goTo(step); settle(0.3)
-                    keys = {i.property("partKey") for i in items()
-                            if i.objectName().startswith("scene") and i.property("partKey")
-                            and i.opacity() > 0.95}
-                    steps.append(sorted(keys) == sorted(
-                        k for k in scene_tour.property("litKeys").split("|") if k))
+                    scene_tour.goTo(step)
+                    want = {k for k in scene_tour.property("litKeys").split("|") if k}
+                    for _ in range(20):                   # the fade ends late on a busy machine
+                        settle(0.1)
+                        keys = {i.property("partKey") for i in items()
+                                if i.objectName().startswith("scene") and i.property("partKey")
+                                and i.opacity() > 0.95}
+                        if keys == want:
+                            break
+                    steps.append(keys == want)
                 scene_tour.whole(); settle(0.2)
                 blades = [i for i in items() if i.objectName().startswith("sceneBlades_")]
                 before = [b.rotation() for b in blades]
@@ -350,6 +354,9 @@ def _drive(folder: pathlib.Path) -> dict:
                     name, index, width, all(steps), len(steps),
                     [i.property("textLabel") for i in scene_texts() if not i.property("fits")],
                     sum(1 for i in scene_texts() if i.property("rowId")),
+                    [i.property("rowId") for i in scene_texts() if i.property("rowId")
+                     and f"{i.property('textValue')} {i.property('textUnit')}".rstrip()
+                     not in [c.property("text") for c in i.childItems() if c.isVisible()]],
                     all(b.rotation() != a for a, b in zip(before, blades)), len(blades),
                     named("sceneHonesty").isVisible() and named("animationHonesty").isVisible()])
     out["scenes"] = scenes_seen
@@ -521,11 +528,11 @@ def test_the_lessons_part_scenes(run):
 
 def test_the_part_scenes_of_a_record(run):
     assert len(run["scenes"]) == 2 * (3 * 6 + 3)          # the bell record has no feed
-    for name, index, width, lit, steps, cut, rows, turning, wheels, label in run["scenes"]:
+    for name, index, width, lit, steps, cut, rows, unshown, turning, wheels, label in run["scenes"]:
         place = (name, index, width)
         assert lit and steps >= 2 and label, place
         assert rows >= (3 if index == 6 and name != "bell" else 8), place   # no envelope stated
-        assert cut == [], place
+        assert cut == [] and unshown == [], place        # what the reader sees is the row
         assert turning and bool(wheels) == (index in (1, 2)), place
 
 
