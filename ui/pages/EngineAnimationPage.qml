@@ -24,6 +24,10 @@ Item {
     readonly property bool lesson: EngineAnimation.lessonShown
     readonly property bool empty: !lesson && !EngineConcept.hasResult
     readonly property bool parts: EngineAnimation.view > 0
+    // The balance concerns the cycle, the turbopump and the drive gas (views 0 to 2).
+    readonly property bool balance: !lesson && EngineAnimation.view <= 2
+    readonly property bool previewable: balance && EngineAnimation.preview.why === "" && !EngineAnimation.preview.running
+    readonly property bool previewing: balance && EngineAnimation.preview.running
     readonly property bool drawn: !empty && !(parts && EngineAnimation.scene.missing !== "")
     readonly property var tour: parts ? EngineAnimation.sceneTour
                                 : lesson ? EngineAnimation.lessonTour : EngineAnimation.recordTour
@@ -118,6 +122,8 @@ Item {
                     visible: page.drawn
                     Layout.fillWidth: true
                     tour: page.tour
+                    stepping: !page.previewing        // the panel of their words is away
+                    picking: stepping
                     playing: scene.item ? scene.item.playing : false
                 }
                 RowLayout {
@@ -141,6 +147,13 @@ Item {
                         font.pixelSize: Typography.meta
                     }
                     RFToolButton {
+                        objectName: "animationPreview"
+                        visible: page.previewable
+                        text: "Start preview"
+                        tooltip: "What if: other efficiencies or another turbine pressure ratio, on the recorded balance"
+                        onClicked: EngineAnimation.preview.start()
+                    }
+                    RFToolButton {
                         objectName: "animationCompare"
                         visible: page.lesson && !page.parts
                         text: "Compare the cycles"
@@ -153,8 +166,15 @@ Item {
                 visible: !page.empty
                 Layout.preferredWidth: Metrics.railWidth
                 Layout.fillHeight: true
+                PreviewPanel {
+                    objectName: "previewPanel"
+                    visible: page.previewing
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                }
                 TourPanel {
                     objectName: "tourPanel"
+                    visible: !page.previewing
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     tour: page.tour

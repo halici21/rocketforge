@@ -377,7 +377,33 @@ def _drive(folder: pathlib.Path) -> dict:
     angle = blade.rotation(); settle(0.3)
     out["scene_paused"] = blade.rotation() == angle
     anim.setPlaying(True)
+    # 5d. the preview: nothing is called before Start, and leaving or another record ends it
+    load("gas_generator_fuel"); show_view(1)
+    out["calls_before_preview"] = dict(calls)
+    sheet = [r for r in anim.property("scene").property("texts").rows()]
+    press("animationPreview")
+    out["preview_start"] = [named("previewTitle").isVisible(), named("tourPanel").isVisible(),
+                            named("previewValue_cycle.turbine_flow").property("text"),
+                            named("previewRecorded_cycle.turbine_flow").property("text")]
+    slider = named("previewSlider_cycle.turbine_efficiency")
+    slider.forceActiveFocus(); settle(0.1)
+    for _ in range(5):
+        QTest.keyClick(window, Qt.Key.Key_Left); settle(0.05)
+    out["preview_moved"] = [slider.property("value"),
+                            named("previewSliderText_cycle.turbine_efficiency").property("text"),
+                            named("previewValue_cycle.turbine_flow").property("text"),
+                            named("previewChange_cycle.turbine_flow").property("text"),
+                            sheet == [r for r in anim.property("scene").property("texts").rows()]]
+    press("previewReset")
+    out["preview_reset"] = [slider.property("value"),
+                            named("previewValue_cycle.turbine_flow").property("text")]
+    out["preview_calls"] = {k: v for k, v in calls.items() if v}
+    show_view(5)
+    out["preview_away"] = [named("previewPanel").isVisible(), named("tourPanel").isVisible()]
+    show_view(1)
     load("pressure_fed_none"); settle(0.2)
+    out["preview_ended"] = [named("previewPanel").isVisible(), named("animationPreview").isVisible()]
+    calls.clear()
     out["scene_missing"] = [named("sceneMissing").isVisible(), named("sceneViewport").isVisible(),
                             named("panelText").property("text"), named("motionPlay").isVisible()]
     load("staged_fuel")
@@ -510,6 +536,19 @@ def test_a_part_scene_is_picked_paused_and_left(run):
     missing, drawn, words, controls = run["scene_missing"]
     assert missing and not drawn and not controls and "no pump" in words
     assert run["scene_left"] and run["back_to_cycle"] == [True, True]
+
+
+def test_the_preview_is_explicit_and_leaves_the_record(run):
+    assert run["calls_before_preview"] == {}
+    shown, tour_panel, value, recorded = run["preview_start"]
+    assert shown and not tour_panel and value == recorded != ""
+    at, text, moved, change, same_drawing = run["preview_moved"]
+    assert at < 0.72 and text == f"{at:g}" and moved != recorded and change.startswith("+")
+    assert same_drawing
+    assert run["preview_reset"] == [pytest.approx(0.72), recorded]
+    service = "rocketforge.application.analysis.engine_preview_service.evaluate_preview"
+    assert list(run["preview_calls"]) == [service] and run["preview_calls"][service] == 7
+    assert run["preview_away"] == [False, True] and run["preview_ended"] == [False, False]
 
 
 def test_the_label_is_always_there(run):

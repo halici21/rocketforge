@@ -2,9 +2,9 @@
 
 It holds whether the animations play and how fast, the step the reader is at on
 each drawing, and the cycle chosen for the lesson. It reads the recorded concept
-from :class:`EngineConceptController` and never writes one, and it never calls a
-solver: stepping, picking, playing and changing the lesson only choose which
-prepared rows are shown.
+from :class:`EngineConceptController` and never writes one, and stepping,
+picking, playing and changing the lesson or the view call no solver: they choose
+which prepared rows are shown. Only a started preview calls a model (§8).
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from rocketforge.engine.concept import ConceptRecord
 
 from ..rowmodel import RowListModel
+from . import engine_preview_service as previews
 from . import engine_scene_service as scenes
 from . import engine_schematic_service as schematic
 from . import engine_tour_service as tours
@@ -25,6 +26,9 @@ VALUE_ROLES = ("rowId", "shortLabel", "fullLabel", "valueText", "valueUnit", "va
                "valueState", "valueKnown", "valueWhy")
 COMPARISON_ROLES = ("cycleKey", "cycleTitle", "energyFrom", "gasFrom", "exhaustTo", "pumpCount",
                     "turbineCount", "burnerCount")
+SLIDER_ROLES = ("sliderKey", "sliderTitle", "sliderLow", "sliderHigh", "sliderValue",
+                "sliderRecorded", "sliderText", "recordedText")
+PREVIEW_ROLES = ("rowId", "rowTitle", "recordedText", "previewText", "changeText")
 SCENE_ROLES = {
     "shapes": ("shapeKey", "partKey", "shapePath", "shapeInk", "shapeFill", "shapeWidth",
                "shapeDashed"),
@@ -395,6 +399,106 @@ class ComponentScene(QObject):
         return 0.0 if self._scene is None else self._scene.plan.get("height", 0.0)
 
 
+class BalancePreview(QObject):
+    """The what-if preview of a recorded gas generator (§8). It writes nothing.
+
+    The model is called only between ``start`` and ``end``, once per change.
+    """
+
+    changed = Signal()
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._record: ConceptRecord | None = None
+        self._why = previews.available(None)
+        self._running = False
+        self._changes: dict[str, float] = {}
+        self._refusal = ""
+        self._sliders = RowListModel(SLIDER_ROLES, self)
+        self._rows = RowListModel(PREVIEW_ROLES, self)
+
+    def follow(self, record: ConceptRecord | None) -> None:
+        """Another record ends the preview."""
+        self._record, self._why = record, previews.available(record)
+        self.end()
+
+    def _publish(self) -> None:
+        if self._running and self._record is not None:
+            record = self._record
+            result = previews.evaluate_preview(record, self._changes)
+            self._refusal = result.refusal
+            self._sliders.set_rows([
+                {"sliderKey": s.key, "sliderTitle": s.title, "sliderLow": s.low,
+                 "sliderHigh": s.high, "sliderRecorded": s.recorded,
+                 "sliderValue": self._changes.get(s.key, s.recorded),
+                 "sliderText": previews.shown(record.row(s.key),
+                                              self._changes.get(s.key, s.recorded)),
+                 "recordedText": previews.shown(record.row(s.key), s.recorded)}
+                for s in previews.sliders(record)])
+            self._rows.set_rows([
+                {"rowId": r.row_id, "rowTitle": r.title, "recordedText": r.recorded,
+                 "previewText": r.preview, "changeText": r.change} for r in result.rows])
+        else:
+            self._refusal = ""
+            self._sliders.set_rows([])
+            self._rows.set_rows([])
+        self.changed.emit()
+
+    @Slot()
+    def start(self) -> None:
+        if not self._why and not self._running:
+            self._running = True
+            self._publish()
+
+    @Slot()
+    def end(self) -> None:
+        self._running, self._changes = False, {}
+        self._publish()
+
+    @Slot()
+    def reset(self) -> None:
+        self._changes = {}
+        self._publish()
+
+    @Slot(str, float)
+    def change(self, key: str, value: float) -> None:
+        """One slider, held inside its range."""
+        if not self._running or self._record is None:
+            return
+        slider = next((s for s in previews.sliders(self._record) if s.key == key), None)
+        if slider is None:
+            return
+        value = min(max(value, slider.low), slider.high)
+        if value != self._changes.get(key, slider.recorded):
+            self._changes[key] = value
+            self._publish()
+
+    @Property(bool, notify=changed)
+    def running(self) -> bool:
+        return self._running
+
+    @Property(bool, notify=changed)
+    def moved(self) -> bool:
+        return bool(self._changes)
+
+    @Property(str, notify=changed)
+    def why(self) -> str:
+        """Why this record has no preview; "" when it has one."""
+        return self._why
+
+    @Property(str, notify=changed)
+    def refusal(self) -> str:
+        return self._refusal
+
+    @Property(QObject, constant=True)
+    def sliders(self):
+        return self._sliders
+
+    @Property(QObject, constant=True)
+    def rows(self):
+        return self._rows
+
+
 class EngineAnimationController(QObject):
     """Play state, the tours, the lesson and the scene, for QML as ``EngineAnimation``."""
 
@@ -413,6 +517,7 @@ class EngineAnimationController(QObject):
         self._lesson_tour = DrawingTour("Whole cycle", self)
         self._scene_tour = DrawingTour("Whole scene", self)
         self._scene = ComponentScene(self)
+        self._preview = BalancePreview(self)
         self._view = 0                                  # 0: the cycle, then the scenes
         self._lesson = CycleLesson(self)
         self._source = ""                               # "", "record" or "lesson"
@@ -434,6 +539,7 @@ class EngineAnimationController(QObject):
         else:
             self._record_tour.show(tours.cycle_tour(self._record_top, record),
                                    schematic.layout(self._record_top))
+        self._preview.follow(record)
         self.sourceChanged.emit()
         self._show_scene()
 
@@ -539,6 +645,10 @@ class EngineAnimationController(QObject):
     @Property(QObject, constant=True)
     def scene(self):
         return self._scene
+
+    @Property(QObject, constant=True)
+    def preview(self):
+        return self._preview
 
     @Property(QObject, constant=True)
     def sceneTour(self):
