@@ -42,6 +42,7 @@ __all__ = [
     "vehicle_to_dict",
     "vehicle_from_dict",
     "vehicle_fingerprint",
+    "EXAMPLE_AUTOPILOT",
     "EXAMPLE_VEHICLES",
     "EXAMPLE_CONTROL",
     "EXAMPLE_FLIGHT_CONDITIONS",
@@ -261,6 +262,18 @@ EXAMPLE_PITCH = {
     "large": {"effector": "tvc", "time": 20.0, "pid": (2.0, 1.0, 0.5),
               "lqr_max": (math.radians(1.0), None, math.radians(5.0), math.radians(6.0)),
               "step": math.radians(2.0), "gust": 10.0},
+}
+
+#: Illustrative autopilot inputs for the AER-8 Controlled Flight page, by
+#: example key (SI, angles in radians): hold the rail's attitude, turn at
+#: ``turn_rate`` from ``turn_start`` to ``final`` and hold that. The largest
+#: schedule factor is a choice; the anti-windup gain is Ki/Kp of EXAMPLE_PITCH,
+#: the reciprocal of the PID's integral time.
+EXAMPLE_AUTOPILOT = {
+    "small": {"turn_start": 0.5, "turn_rate": math.radians(10.0), "final": math.radians(90.0),
+              "schedule_limit": 5.0, "tracking_gain": 0.5},
+    "large": {"turn_start": 8.0, "turn_rate": math.radians(1.0), "final": math.radians(88.0),
+              "schedule_limit": 3.0, "tracking_gain": 0.5},
 }
 
 #: Illustrative launch conditions for the AER-6a Flight Simulation page, by

@@ -285,12 +285,15 @@ class _Aero:
             self.cd = tuple(r.cd0 for r in rows)
             self.limit = rows[-1].mach
 
-    def at(self, mach: float, reynolds: float, thrusting: bool):
+    def normal(self, mach: float) -> tuple[float, float, float]:
+        """``sum C_Na,i X_i^k`` for k = 0, 1, 2."""
         if mach > self.limit:
             raise _OutOfDomain("aerodynamics")
-        s0 = _interp(self.grid, self.s0, mach)
-        s1 = _interp(self.grid, self.s1, mach)
-        s2 = _interp(self.grid, self.s2, mach)
+        return (_interp(self.grid, self.s0, mach), _interp(self.grid, self.s1, mach),
+                _interp(self.grid, self.s2, mach))
+
+    def at(self, mach: float, reynolds: float, thrusting: bool):
+        s0, s1, s2 = self.normal(mach)
         if self.cd is None:
             breakdown = self.drag.coefficient(mach, reynolds, thrusting)
             if breakdown is None:
@@ -364,6 +367,10 @@ class _Model:
 
     def tidy(self, y) -> None:
         pass
+
+    def stop(self, s: FlightSample) -> str | None:
+        """A reason to end the flight at this sample (AER-8 K8); AER-6 has none."""
+        return None
 
     def sample(self, t: float, y: list[float], aux, on_rail: bool) -> FlightSample:
         (speed, mach, q, alpha, gamma, wind, thrust, axial, normal, cd0, m, x_cg, x_cp,
@@ -646,8 +653,8 @@ def _integrate(vehicle: Vehicle, inputs: FlightInputs, model, drag) -> Solution[
             event("burnout", "Burnout", current)
         if on_rail and t >= burn and model.rail_speed(y) <= 0.0:
             return _no_liftoff()
-        if t >= TIME_LIMIT:
-            stop_reason = "time"
+        stop_reason = "time" if t >= TIME_LIMIT else model.stop(current)
+        if stop_reason is not None:
             break
         freq = aux[-1]
         h = MAX_STEP if freq <= 0.0 else min(MAX_STEP, FREQUENCY_STEP / freq)
@@ -766,6 +773,12 @@ def _diagnose(vehicle, inputs, flight: Flight) -> tuple[Status, tuple[Diagnostic
                              f"flight reaches it at t = {last.time:.3g} s, {last.altitude:.4g} m "
                              "above the site. Nothing beyond it is extrapolated."),
             "atmosphere": "The atmosphere model gives no speed of sound at this altitude.",
+            "control": ("The control power of all-moving fins is a subsonic relation and ends "
+                        f"at M 1; the flight reaches it at t = {last.time:.3g} s, "
+                        f"{last.altitude:.4g} m above the site."),
+            "control_lost": (f"|α| has grown to {math.degrees(abs(last.alpha)):.3g}° at t = "
+                             f"{last.time:.3g} s with the air still carrying load: nothing holds "
+                             "the vehicle any more."),
             "ground": "The vehicle descends below the site altitude before an apogee.",
             "time": "The flight was still climbing at the time limit.",
         }.get(flight.stop_reason, "The flight stopped.")

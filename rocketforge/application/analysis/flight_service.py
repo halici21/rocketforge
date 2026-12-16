@@ -47,6 +47,7 @@ __all__ = [
     "frames",
     "ground_track",
     "NominalCase",
+    "StatedCase",
     "roughness_presets",
     "summary_rows",
     "trajectory",
@@ -76,6 +77,16 @@ class NominalCase:
     flight: Flight
     question: tuple
     seconds: float                     # its compute time, for the run-time estimate
+
+
+@dataclass(frozen=True, slots=True)
+class StatedCase:
+    """What Controlled Flight (AER-8) flies: the launch as stated, flown here or not."""
+
+    vehicle: Vehicle
+    inputs: FlightInputs
+    six_dof: bool
+    question: tuple
 
 
 def compute(vehicle: Vehicle, inputs: FlightInputs, question: tuple,

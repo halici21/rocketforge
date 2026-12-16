@@ -75,6 +75,7 @@ its own design document. Every phase ships with its teaching layer (§6).
 | **AER-5** | Pitch-plane dynamics and controllers | linearised short-period model; open-loop stability; PID, gain-scheduled PID and LQR in the same frame; step, gust and actuator-limit responses |
 | **AER-6** | Flight simulation | in-house integrator; 3-DOF pitch-plane trajectory first, then 6-DOF; wind; apogee, maximum speed and q, rail exit speed; later Monte Carlo |
 | **AER-7** | Vehicle sizing (added 2026-12-16) | the smallest one-stage rocket for a stated payload and apogee: propellant, body, tail fins, thrust; a trade of one statement; hand-over to AER-1 (`AER7_VEHICLE_SIZING.md`) |
+| **AER-8** | Controlled flight (added 2026-12-16) | the AER-5 controllers fly the AER-6a equations with fins or a thrust vector: fixed gains, a scheduled PID and an LQR gain table beside the airframe alone; attitude error, load, actuator use and authority along the flight (`AER8_CONTROLLED_FLIGHT.md`) |
 
 AER-1 and AER-2 come first on purpose: every later question (fin size,
 control power, controller gains) is asked about a vehicle whose CP, CG and

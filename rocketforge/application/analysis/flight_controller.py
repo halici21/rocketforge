@@ -385,6 +385,18 @@ class FlightController(QObject):
         return service.NominalCase(self._vehicle_flown, r.inputs, f.six_dof, f, r.question,
                                    self._seconds)
 
+    def stated_case(self):
+        """The launch as stated, for Controlled Flight; None while an input is missing.
+
+        It needs no computed flight: an airframe that cannot fly alone may fly controlled.
+        """
+        vehicle = self._vehicle()
+        if vehicle is None or vehicle.motor is None:
+            return None
+        inputs = self._inputs()
+        return None if inputs is None else service.StatedCase(
+            vehicle, inputs, self._model == "6dof", self._question())
+
     def _flight(self):
         return None if self._result is None else self._result.solution.value
 

@@ -24,7 +24,7 @@ Controllers, every gain stated:
 * **PID** on attitude: ``u = Kp e + Ki integral(e) - Kd omega``, ``e = theta_c - theta``,
   no anti-windup;
 * **gain-scheduled PID** (poles over the burn only): the gains scaled by
-  ``|M_d(t_design)| / |M_d(t)|``;
+  ``mu(t_design) / mu(t)`` with ``mu = |M_d| / I`` (AER-8 K5);
 * **LQR** on ``[theta - theta_c, alpha, omega, delta]`` (the actuator lag is in
   the design), weights by Bryson's rule from stated acceptable maxima, solved
   from the Hamiltonian's stable eigenvectors (NumPy; no SciPy).
@@ -62,6 +62,7 @@ __all__ = [
     "analyse_pitch",
     "bryson_weights",
     "closed_loop_matrix",
+    "linear_model",
     "lqr_gain",
     "mode_of",
     "pitch_model",
@@ -129,6 +130,11 @@ class PitchModel:
     def path_time_constant(self) -> float:
         """``m V / Z_a``: how fast the flight path follows the attitude."""
         return self.mass * self.speed / self.z_alpha
+
+    @property
+    def effectiveness(self) -> float:
+        """``|M_delta| / I``: the pitch acceleration one radian of control gives, 1/s^2."""
+        return abs(self.m_delta) / self.inertia
 
     def matrices(self) -> tuple[np.ndarray, np.ndarray]:
         return np.array(self.a, dtype=float), np.array(self.b, dtype=float)
@@ -198,24 +204,35 @@ def pitch_model(vehicle, control: ControlAnalysis, effector: str, t: float,
     inertia = props.pitch_inertia if complete else props.pitch_inertia_known
     q, v = control.state.dynamic_pressure, control.state.speed
     q_s = q * control.reference_area
-    z_a = q_s * control.vehicle_cn_alpha + f.thrust
-    m_a = q_s * control.vehicle_cn_alpha * (f.x_cg - control.vehicle_x_cp)
     if effector == "fins":
         x_d = control.power.x_delta
         z_d = q_s * control.power.cn_delta
     else:
         x_d = control.thrust_vector.gimbal_x
         z_d = f.thrust
-    m_d = z_d * (f.x_cg - x_d)
     d_aero = q_s / v * sum(c.cn_alpha * (c.x_cp - f.x_cg) ** 2 for c in aero.components)
-    d_cp = q_s / v * control.vehicle_cn_alpha * (control.vehicle_x_cp - f.x_cg) ** 2
+    return linear_model(f.time, effector, v, q, control.reference_area, control.vehicle_cn_alpha,
+                        control.vehicle_x_cp, d_aero, f.thrust, z_d, x_d, f.mass, f.x_cg, inertia,
+                        complete, jet_damping)
+
+
+def linear_model(time: float, effector: str, v: float, q: float, area: float, cn_alpha: float,
+                 x_cp: float, d_aero: float, thrust: float, z_d: float, x_d: float, mass: float,
+                 x_cg: float, inertia: float, complete: bool,
+                 jet_damping: float | None) -> PitchModel:
+    """P1-P4 at one flight condition: stated (AER-5) or an instant of a flight (AER-8)."""
+    q_s = q * area
+    z_a = q_s * cn_alpha + thrust
+    m_a = q_s * cn_alpha * (x_cg - x_cp)
+    m_d = z_d * (x_cg - x_d)
+    d_cp = q_s / v * cn_alpha * (x_cp - x_cg) ** 2
     damping = d_aero + (jet_damping or 0.0)
-    mv = f.mass * v
+    mv = mass * v
     a = ((0.0, 0.0, 1.0),
          (0.0, -z_a / mv, 1.0),
          (0.0, m_a / inertia, -damping / inertia))
     b = (0.0, -z_d / mv, m_d / inertia)
-    return PitchModel(f.time, effector, v, q, f.mass, inertia, complete, f.x_cg, f.thrust,
+    return PitchModel(time, effector, v, q, mass, inertia, complete, x_cg, thrust,
                       z_a, z_d, m_a, m_d, x_d, d_aero, d_cp, jet_damping, a, b)
 
 
@@ -506,7 +523,7 @@ def analyse_pitch(vehicle, control: ControlAnalysis, actuator: Actuator, effecto
                 f"{duration:.3g} s.", "responses"))
 
     poles = []
-    m_ref = abs(model.m_delta)
+    mu_design = model.effectiveness
     for f in control.frames:
         m = pitch_model(vehicle, control, effector, f.time, jet_damping, aero)
         ol = mode_of(np.linalg.eigvals(m.matrices()[0]))
@@ -517,7 +534,7 @@ def analyse_pitch(vehicle, control: ControlAnalysis, actuator: Actuator, effecto
             f.time, ol,
             mode_of(np.linalg.eigvals(closed_loop_matrix(m, lag, pid=pid))),
             mode_of(np.linalg.eigvals(closed_loop_matrix(m, lag, pid=pid,
-                                                         scale=m_ref / abs(m.m_delta)))),
+                                                         scale=mu_design / m.effectiveness))),
             mode_of(np.linalg.eigvals(closed_loop_matrix(m, lag, k=k))),
             m.m_delta))
     if any(p.pid is not None and p.pid[1] < 0.0 for p in poles):
