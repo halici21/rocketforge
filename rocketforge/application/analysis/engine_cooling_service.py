@@ -43,7 +43,8 @@ from .engine_power_service import Ledger, ConceptWarning
 if TYPE_CHECKING:
     from .engine_concept_service import ConceptBasis
 
-__all__ = ["COOLING_FIELD_DISPLAY", "COOLING_NOTE_ROWS", "cooling_rows", "cooling_warnings"]
+__all__ = ["COOLING_FIELD_DISPLAY", "COOLING_NOTE_ROWS", "cooling_rows", "cooling_warnings",
+           "hot_gas"]
 
 S, C, U, NA = RowState.STATED, RowState.COMPUTED, RowState.UNRESOLVED, RowState.NOT_APPLICABLE
 BAR = 1.0e5
@@ -82,8 +83,8 @@ def _bar(value: float) -> str:
     return f"{value / BAR:.6g} bar"
 
 
-def _transport(basis: "ConceptBasis") -> tuple[Any, str]:
-    """The chamber gas's transport set at the LIQ-4 operating point, or why there is none."""
+def hot_gas(basis: "ConceptBasis") -> tuple[HotGas | None, str]:
+    """The chamber gas of §3.2 at the LIQ-4 operating point, or why there is none."""
     from .thermochemistry_provider import availability, chamber_provider
     from .thermochemistry_service import ChamberCase, build_request
 
@@ -105,7 +106,9 @@ def _transport(basis: "ConceptBasis") -> tuple[Any, str]:
     if expected is None or abs(found.temperature / expected - 1.0) > CHAMBER_TEMPERATURE_TOLERANCE:
         return None, (f"hot-gas properties: their solve gives {found.temperature:,.1f} K, not the "
                       "chamber temperature of LIQ-3")
-    return found, ""
+    return HotGas(point.chamber_pressure, expected, basis.sizing.value("characteristic_velocity"),
+                  basis.candidate.metrics[f"gamma_{point.gamma_basis}"], found.viscosity, found.cp,
+                  found.prandtl), ""
 
 
 def _outlet_pressure(basis: "ConceptBasis", cooling: CoolingInputs) -> tuple[float | None, str]:
@@ -182,34 +185,29 @@ def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs) -> tuple[list, d
     # the hot gas (§3.2) and the throat (§3.1)
     missing = [f"{name} not stated" for name, value in (
         ("gas-side wall temperature", wall), ("throat curvature", curvature)) if value is None]
-    found, why = (None, "; ".join(missing)) if missing else _transport(basis)
+    gas, why = (None, "; ".join(missing)) if missing else hot_gas(basis)
     model = ""
-    if found is not None:
+    if gas is not None:
         from .propellant_trade_service import provenance as trade_provenance
 
         model = trade_provenance().get("chamber", "") or "the equilibrium provider"
         provenance["LIQ-9 hot gas"] = f"{model}; frozen cp and Prandtl number"
     for key, value, note in (
-            ("gas_viscosity", None if found is None else found.viscosity,
+            ("gas_viscosity", None if gas is None else gas.viscosity,
              f"{model}, at the chamber equilibrium"),
-            ("gas_cp", None if found is None else found.cp, "frozen composition"),
-            ("gas_prandtl", None if found is None else found.prandtl, "frozen composition")):
+            ("gas_cp", None if gas is None else gas.cp, "frozen composition"),
+            ("gas_prandtl", None if gas is None else gas.prandtl, "frozen composition")):
         ledger.computed(key, value, why, note=note)
-    gas = throat = load = None
+    throat = load = None
     recovery = coefficient = flux = chamber_flux = None
     flux_why = chamber_why = why
     shape: dict[str, Any] = {}
-    if found is not None:
+    if gas is not None:
         assert wall is not None and curvature is not None
-        point, metrics = sizing.definition.point, basis.candidate.metrics
         diameter = sizing.value("throat_diameter")
         shape = {"contraction_ratio": geometry.value("contraction_ratio"),
                  "converging_half_angle": geometry.value("converging_half_angle"),
                  "cylinder_length": geometry.value("cylinder_length")}
-        gas = HotGas(point.chamber_pressure, metrics["chamber_temperature"],
-                     sizing.value("characteristic_velocity"),
-                     metrics[f"gamma_{point.gamma_basis}"], found.viscosity, found.cp,
-                     found.prandtl)
         throat = Throat(diameter, curvature * diameter / 2.0)
         recovery = adiabatic_wall_temperature(1.0, gas)
         coefficient = heat_transfer_coefficient(1.0, gas, throat, wall)

@@ -33,8 +33,14 @@ CANONICAL_UNIT = {
     "specific_energy": "J/kg",
     "specific_entropy": "J/(kg*K)",
     "density": "kg/m^3",
+    "power": "W",
+    "torque": "N*m",
+    "mass_flow": "kg/s",
+    "area": "m^2",
     "dimensionless": "1",
 }
+
+_LB = 0.45359237                         # kg, the avoirdupois pound
 
 #: unit -> (dimension, factor to the canonical unit). Sources of the exact
 #: values: the international foot (0.3048 m, 1959); the standard atmosphere
@@ -42,7 +48,9 @@ CANONICAL_UNIT = {
 #: thermochemical calorie (4.184 J), which is the one NASA CEA uses; the
 #: rankine (5/9 K, both scales absolute, so no offset); and the pound-force
 #: (one pound-mass times standard gravity, 9.80665 m/s^2), which makes a
-#: specific impulse printed in lbf*s/lbm worth exactly 9.80665 m/s per unit.
+#: specific impulse printed in lbf*s/lbm worth exactly 9.80665 m/s per unit. The
+#: British thermal unit is the International Table one, 2326 J/kg per Btu/lb
+#: exactly; the thermochemical one is 0.07 % smaller.
 _FACTORS: dict[str, tuple[str, float]] = {
     "K": ("temperature", 1.0),
     "R": ("temperature", 5.0 / 9.0),     # degrees Rankine, absolute
@@ -55,6 +63,7 @@ _FACTORS: dict[str, tuple[str, float]] = {
     "psia": ("pressure", 0.45359237 * 9.80665 / 0.0254 ** 2),
     "m/s": ("velocity", 1.0),
     "ft/s": ("velocity", 0.3048),
+    "in/s": ("velocity", 0.0254),
     "N*s/kg": ("velocity", 1.0),         # specific impulse as a report prints it
     "kg/kmol": ("molar_mass", 1.0),
     "g/mol": ("molar_mass", 1.0),
@@ -62,11 +71,21 @@ _FACTORS: dict[str, tuple[str, float]] = {
     "J/kg": ("specific_energy", 1.0),
     "kJ/kg": ("specific_energy", 1.0e3),
     "cal/g": ("specific_energy", 4184.0),
+    "Btu/lb": ("specific_energy", 2326.0),
     "J/(kg*K)": ("specific_entropy", 1.0),
     "kJ/(kg*K)": ("specific_entropy", 1.0e3),
     "cal/(g*K)": ("specific_entropy", 4184.0),
     "kg/m^3": ("density", 1.0),
     "g/cm^3": ("density", 1.0e3),
+    "lb/ft^3": ("density", _LB / 0.3048 ** 3),
+    "W": ("power", 1.0),
+    "Btu/s": ("power", 2326.0 * _LB),
+    "N*m": ("torque", 1.0),
+    "lbf*in": ("torque", _LB * 9.80665 * 0.0254),
+    "kg/s": ("mass_flow", 1.0),
+    "lb/s": ("mass_flow", _LB),
+    "m^2": ("area", 1.0),
+    "in^2": ("area", 0.0254 ** 2),
     "1": ("dimensionless", 1.0),
 }
 

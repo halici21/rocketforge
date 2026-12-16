@@ -1,0 +1,179 @@
+# VAL-1 — the concept chain beside NASA's model of the RL10A-3-3A: compared, never judged
+
+Status: IMPLEMENTED (2026-12-16). The owner approved the roadmap this phase opens on 2026-12-16. The rules in §2-§6 were
+written before the code. Some of the values had been looked at earlier that day, with scratch scripts, to write the
+roadmap; §7 is the first run of the code described here, and nothing in §2-§6 was chosen to improve it.
+
+LIQ-8 to LIQ-11 were verified against hand calculations, textbook examples and second methods. None of them had been
+set beside an engine. This phase does that for one engine, and changes no model.
+
+What this does not do: it passes or fails nothing, pins no computed value in a test, tunes no coefficient, and adds no
+engine evidence or catalogue entry.
+
+## 1. The source
+
+M. Binder, T. Tomsik and J. P. Veres, *RL10A-3-3A Rocket Engine Modeling Project*, NASA TM-107318, January 1997,
+[NTRS 19970010379](https://ntrs.nasa.gov/citations/19970010379). Printed page *n* is PDF page *n* + 6.
+
+The RL10A-3-3A is a hydrogen-oxygen closed expander: the program's `EXPANDER` cycle. Table 6.1.1 (p. 37) is the steady
+output of NASA's system model at full thrust, for every station from the tanks to the chamber. It is a model, not a
+measurement. Its makers compared it with ten ground tests and found all 90 values within 10 %, most within 4 % (p. 25). Engines of this type differ from one another by about 10 % in jacket heat (p. 123), and 10 to 20 % is the
+accepted accuracy of a heat-transfer prediction (pp. 13, 123).
+
+Figure 4.2.3 (p. 57) and Figure D8 (p. 133) plot the jacket heat inferred from engine tests at five mixture ratios.
+That is test data, and a separate case.
+
+### 1.1 What the print gets wrong, and how each reading was settled
+
+| Print | Reading | Settled by |
+|---|---|---|
+| Table 2.5.1: "Throat Diameter 2.47 in", "Chamber Diameter 5.13 in" | Both are radii | The throat area is 19.19 in² (p. 16), which is π 2.47²; Figure E1 plots the radii |
+| Table 2.5.1: c* "7824 in/sec" | ft/s | Table 6.1.1 prints 93885 in/sec, which is 7824 ft/s |
+| Table 6.1.1, oxidiser density "lb/cu.in" | lb/ft³ | 69.07 is liquid oxygen in lb/ft³; the fuel column says lb/ft³ |
+| p. 16: static pressure factor (1 + M_inj)/(1 + γ M_n²) | Not used here | The momentum balance gives (1 + γ M_inj²); LIQ-13 reads a second source |
+
+Section 2 of the report tabulates another operating point (O/F 5.26, 482.0 psia, 7994 Btu/s). Only Table 6.1.1's point
+(O/F 5.055 in the chamber, 475.5 psia) is used here, with the geometry, which does not change.
+
+## 2. Classification
+
+`SourceKind.INDEPENDENT_CODE`, imported, for Table 6.1.1: differences, no verdict, by the precedent of DB-4C. The code
+is "NASA Lewis RL10A-3-3A system model, on ROCETS"; its version is not stated. Its hydrogen properties are tables that
+agree with GASP (p. 122); its combustion properties come from CET93 (p. 135).
+
+`SourceKind.EXPERIMENT`, imported, for the five heat readings, with a graph-reading allowance of ±40 Btu/s (two
+figures, read apart, gave the same five values within 12 Btu/s). The chamber pressure of each test is not printed.
+
+## 3. What is recorded
+
+`rocketforge/comparison/rl10a33a_1997.py` holds the printed data: all stations, both pumps, the turbine, the jacket,
+Table E1's contour nodes (p. 139), and the two cases. It reaches no solver.
+
+The compared quantities, all of Table 6.1.1 unless a page is given:
+
+| Key | Printed | What it tests |
+|---|---|---|
+| `pump_torque:fuel_stage_1`, `:fuel_stage_2`, `:oxidiser` | 645.5, 700.7, 529.1 lbf·in | LIQ-8 pump work |
+| `turbine_specific_work`, `turbine_exit_temperature` | 92.02 Btu/lb, 360.9 R | LIQ-10 real-gas expansion |
+| `turbine_torque` | 1577.8 lbf·in | the same, at the printed flow and speed |
+| `turbine_inlet_pressure`, `pump_discharge_pressure:fuel` | 813.8, 1067.3 psia | LIQ-10 pressure loop |
+| `jacket_exit_temperature` | 384.2 R | LIQ-9 coolant enthalpy balance |
+| `jacket_heat` | 7714.2 Btu/s | LIQ-9 Bartz heat load |
+| `chamber_temperature`, `characteristic_velocity` | 5816 R, 93885 in/s | LIQ-3 equilibrium chamber |
+| `vacuum_specific_impulse` | 445.6 s | LIQ-4 ideal nozzle |
+| `fuel_flow`, `oxidiser_flow`, `throat_area` | 6.082, 30.75 lb/s; 19.19 in² (p. 16) | LIQ-4 sizing |
+| `turbine_flow` | 6.056 lb/s | LIQ-10 power balance |
+
+Three of them are not like for like, and the case says so:
+
+- The report multiplies CET93's temperature by the c* efficiency, T_c = η_c* (T_c)_ideal (p. 16). 5816 R may carry that
+  factor. Table 6.1.1 does not say.
+- 445.6 s is thrust over flow with every loss. RocketForge's is ideal.
+- 19.19 in² is the physical throat. The report passes its flow through a discharge coefficient of 0.975 (p. 16).
+
+## 4. Three steps, never mixed
+
+**A. Each relation on the report's own inputs.** Every input of a relation is the printed value, so an upstream error
+cannot reach it. It calls the functions the program calls: `PumpBranch`, `fluid_expansion`, `coolant_outlet`,
+`wall_heat`, `solve_loop`. The hydrogen is whatever fluid the program uses for LH2.
+
+**B. The jacket heat over the printed contour.** The same local heat flux, summed over Table E1's fourteen nodes plus
+the throat and the exit as conical frustums. LIQ-9 sums over a cylinder and two straight cones. The step separates the
+error of the wall shape from the error of the correlation.
+
+**C. The recorded concept.** LIQ-2 to LIQ-10 run as the page runs them, on one set of stated inputs, and the rows are
+read from the record. Upstream differences do propagate. This is what a designer would see.
+
+Then the five test points: LIQ-9's heat at each mixture ratio, all at Table 6.1.1's chamber pressure.
+
+## 5. The stated inputs of step C
+
+All from Table 6.1.1 unless noted. The program asks for a burn time that no compared row uses; it is stated as 1 s.
+
+| Input | Value | Why this one |
+|---|---|---|
+| Thrust, ambient | 16412 lbf, vacuum | Printed. The table's ambient is 0.01 psia |
+| Chamber pressure | 475.5 psia | At the injector face. The program has one chamber pressure |
+| O/F | 5.055 | In the chamber |
+| Area ratio | 61.0 | Table 2.5.1 |
+| Contraction ratio | 4.27 | Table E1, the node nearest the injector |
+| Converging half-angle | 20.3° | The straight line from the throat to Table E1's node at -6.068 in |
+| L* | from the same contour | A 12.00 in chamber: the last node |
+| Diverging half-angle | 21.0° | The straight line from the throat to the node at 41.84 in |
+| Throat r_c/R_t | 1.36 | The circle through the throat and the node at -2.018 in. The node at -0.500 in gives 0.41. Bartz's factor is (D/r_c)^0.1, so the two readings differ by 13 % in heat |
+| Gas-side wall | 1500.8 R | The only wall temperature printed in the table, its maximum |
+| Pump efficiencies | 0.577 fuel, 0.6408 oxidiser | The fuel pump's two stages joined by their printed heads |
+| Pump density | 4.337, 69.07 lb/ft³ | At the pump inlet. LIQ-6 holds one density per branch |
+| Mechanical efficiency | 0.987 | Printed torques: pumps over turbine, at their own speeds |
+| Turbine efficiency | 0.7353 | Printed |
+| Injector drop | 105.1 psi fuel, 63.8 psi oxidiser | Fuel: turbine exit to chamber, so that LIQ-10's turbine exhausts to the printed 580.6 psia |
+| Jacket loss | 212.8 psi | Jacket and venturi, so that LIQ-10's turbine inlet is the printed 813.8 psia |
+| Other losses | 40.7 psi fuel, 81.8 psi oxidiser | Pump discharge to jacket inlet; pump discharge to plenum |
+
+The pressures of step C are therefore inputs. Its pump discharges agree with the report by construction and are not
+compared there. Step A's loop computes them.
+
+## 6. Rules
+
+1. No verdict, whatever the size of a difference.
+2. No test holds a computed difference or a computed value.
+3. No coefficient in any model changes because of this page. A change of model needs its own reason and source.
+4. A step that cannot run (no CEA, no fluid model) says so and gives nothing.
+5. Every later LIQ phase reruns this comparison and states its before and after.
+
+## 7. First run: readings, not results to hold
+
+`run_rl10_comparison()` in `rocketforge/application/analysis/rl10_comparison.py`, on `50c50b8` plus this phase, with
+NASA CEA 3.3.4 and CoolProp 8.1.0. Differences are RocketForge over the report, minus one.
+
+| Quantity | A: relations | C: record |
+|---|---|---|
+| Pump torques, three | -0.02 % each | |
+| Fuel pump discharge pressure, from the loop | +0.9 % | |
+| Turbine inlet pressure, from the loop | +1.3 % | |
+| Turbine specific work | +0.3 % | +6.3 % |
+| Turbine exit temperature | -1.2 % (-2.4 K) | +4.8 % |
+| Turbine flow | | -8.6 % |
+| Jacket exit temperature | **+13.0 % (+27.7 K)** | +6.0 % (+12.8 K) |
+| Jacket heat | -4.1 %; contour (step B) -10.1 % | -8.6 % |
+| Chamber temperature | | +0.2 % |
+| Characteristic velocity, ideal | | **-2.7 %** |
+| Vacuum specific impulse, ideal against delivered | | +1.5 % |
+| Propellant flows | | -1.5 % |
+| Throat area | | -5.9 % |
+
+Heat against the engine tests, O/F 4.72 to 5.71: -6.8, -6.6, -8.1, -9.4, -9.6 %.
+
+### 7.1 What the readings say
+
+1. **The cycle arithmetic is right.** Pumps, turbine and loop repeat the report's machine when given its inputs. The
+   efficiencies and pressure losses are the report's, so this says nothing about predicting them.
+2. **Normal hydrogen is the wrong fluid for LH2.** The jacket exit is 27.7 K too hot on the report's own heat. The
+   report's tables agree with GASP, and liquid hydrogen from a tank is parahydrogen. LIQ-13 corrects the fluid.
+3. **Two errors cancel in the record.** Its heat is 8.6 % low and its hydrogen is the wrong one, so its jacket exit is
+   only 6.0 % high. A correct fluid alone will make that row look worse, and that is the honest outcome.
+4. **The c\* difference has two parts.** CEA's own ideal c* for these liquids is 2358.9 m/s, 1.1 % below the report,
+   because the report's hydrogen enters the chamber at 359 R and not as a liquid. The other 1.6 % is LIQ-4's single
+   gamma at the chamber (2321.2 m/s). The throat area and the flows carry both, and the discharge coefficient.
+5. **The ideal Isp is not close to the truth, only to the number.** 452.5 s (LIQ-4) lies between CEA's frozen 444.0 s
+   and equilibrium 461.7 s for the same propellants, and 445.6 s was delivered.
+6. **LIQ-9's heat is in the report's range, and hangs on the stated wall temperature.** 1500.8 R gives 0.96 of the
+   printed heat, 1000 R gives 1.15 and 500 R gives 1.38. With the wall temperatures of Figure D5 read off the graph
+   (about ±50 R) and the printed contour, the same local flux sums to 1.03 of it, and peaks at 21 Btu/(s in²) where
+   Figure D4 shows 19 to 21. One wall temperature for the whole wall is the weak point, not the correlation.
+7. **The trend with mixture ratio is weaker than the tests'.** The heat rises 3.1 % over the test range, and the tests
+   rise 6.3 %. The report met the same thing and went over to an enthalpy-driven flux (p. 123).
+
+This corrects the roadmap of the same day, which gave LIQ-9's heat as 1.07 to 1.51 of the report's and put most of the
+spread on an assumed cone angle. Table E1 fixes the angle; the rest is the wall temperature.
+
+Not explained: Table 2.4.1 prints an effective hot-gas surface of 7200 in². The smooth wall of Table E1 is about
+4200 in² out to the exit plane. Tubes exposed over 112° (p. 123) would add 18 %. The report does not define the area.
+
+## 8. Tests
+
+`tests/comparison/test_rl10a33a_1997.py` pins the print and checks it against itself: each pump row is one machine, the
+jacket heat is its stations' enthalpy rise, the turbine torque is its work, the impulse is thrust over flow.
+`tests/application/test_rl10_comparison.py` checks the runner by hand with an ideal fluid and runs the real one for
+structure only. 25 faults were planted, one at a time; 24 were caught, and the missed one (the jacket's outlet
+pressure) got its own check and is caught now.
