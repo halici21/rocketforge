@@ -49,6 +49,7 @@ from rocketforge.application.analysis.vehicle_stability_controller import (
     VehicleStabilityController,
 )
 from rocketforge.application.analysis.fin_design_controller import FinDesignController
+from rocketforge.application.analysis.vehicle_sizing_controller import VehicleSizingController
 from rocketforge.application.analysis.control_surface_controller import (
     ControlSurfaceController,
 )
@@ -480,6 +481,12 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     vehicle_stability = VehicleStabilityController(parent)
     qmlRegisterSingletonInstance(VehicleStabilityController, QML_URI, 1, 0,
                                  "VehicleStability", vehicle_stability)
+
+    # Vehicle Sizing (AER-7): a rocket from its payload and apogee. It sizes
+    # only on its Size action and hands the rocket to Vehicle Stability.
+    vehicle_sizing = VehicleSizingController(vehicle_stability, parent)
+    qmlRegisterSingletonInstance(VehicleSizingController, QML_URI, 1, 0, "VehicleSizing",
+                                 vehicle_sizing)
 
     # Fin Sizing & Flutter (AER-3). It reads the vehicle Vehicle Stability
     # holds and computes only from its Compute action.

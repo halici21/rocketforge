@@ -1,11 +1,12 @@
-"""The vehicle around the engine (AER-1..AER-6a): geometry, mass, stability, fins,
-control surfaces, pitch control, drag and flight.
+"""The vehicle around the engine (AER-1..AER-7): geometry, mass, stability, fins,
+control surfaces, pitch control, drag, flight and sizing.
 
 Pure, Qt-free, SI. Positions are measured aft from the nose tip.
 """
 
 from __future__ import annotations
 
+from .ascent import Ascent, AscentSample, AscentStart, fly_point_mass
 from .control import (
     CG_CLEARANCE_CALIBERS,
     MAX_SURFACE_DEFLECTION,
@@ -94,6 +95,16 @@ from .mass import (
     thrust_at,
     total_impulse,
 )
+from .sizing import (
+    BodyInputs,
+    FinInputs,
+    MissionInputs,
+    PropulsionInputs,
+    SizingInputs,
+    VehicleSizing,
+    size_vehicle,
+    trade_variable,
+)
 from .stability import (
     ComponentAero,
     FinSetDetail,
@@ -103,6 +114,18 @@ from .stability import (
 )
 
 __all__ = [
+    "Ascent",
+    "AscentSample",
+    "AscentStart",
+    "BodyInputs",
+    "FinInputs",
+    "MissionInputs",
+    "PropulsionInputs",
+    "SizingInputs",
+    "VehicleSizing",
+    "fly_point_mass",
+    "size_vehicle",
+    "trade_variable",
     "AERO_ESTIMATE",
     "AERO_SOURCES",
     "AERO_TABLE",

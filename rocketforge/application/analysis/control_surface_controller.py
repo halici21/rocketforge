@@ -84,7 +84,14 @@ class ControlSurfaceController(QObject):
         vehicle = self._source.vehicle()
         if example is not None and example != self._seeded_for and vehicle is not None:
             self._seeded_for = example
-            c = EXAMPLE_CONTROL[example]
+            c = EXAMPLE_CONTROL.get(example)
+            if c is None:
+                # A sized rocket (AER-7) states no control surface: the fields start empty.
+                self._fin_index = len(vehicle.fin_sets) - 1 if vehicle.fin_sets else None
+                self._values = dict.fromkeys(FIELDS)
+                self.inputsChanged.emit()
+                self.resultChanged.emit()
+                return
             mach, altitude, alpha = c["condition"]
             self._fin_index = c["fin_index"]
             self._values = {

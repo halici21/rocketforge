@@ -510,7 +510,7 @@ Item {
                                 RFButton {
                                     objectName: "vehicleConceptClear"
                                     visible: VehicleStability.conceptLoaded
-                                    text: "Use the example's motor"
+                                    text: "Use the vehicle's own motor"
                                     variant: "quiet"
                                     onClicked: VehicleStability.useExampleMotor()
                                 }

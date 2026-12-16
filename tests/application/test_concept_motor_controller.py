@@ -47,7 +47,7 @@ def test_a_loaded_concept_waits_for_a_basis(pages):
     assert v.evaluations == before + 1
     assert v.conceptLoaded and not v.conceptInUse and v.thrustBasisIndex == 0
     assert v.vehicle().motor == example_motor
-    assert v.motorSourceText.startswith("Example motor")
+    assert v.motorSourceText.startswith("Own motor")
     assert "Choose a thrust basis" in v.conceptMessage
     assert v.motorModel.count() == 10                 # the carried rows only
 

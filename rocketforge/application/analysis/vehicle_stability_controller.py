@@ -28,6 +28,9 @@ from . import vehicle_stability_service as service
 
 __all__ = ["VehicleStabilityController"]
 
+#: The key of the rocket handed over by Vehicle Sizing, beside the examples' keys.
+SIZED = "sized"
+
 
 def _number(text: str) -> tuple[bool, float | None]:
     text = str(text).strip()
@@ -49,6 +52,8 @@ class VehicleStabilityController(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         QObject.__init__(self, parent)
         self._example: str | None = None
+        self._sized = None                # (vehicle, flight seed) from Vehicle Sizing (AER-7)
+        self._sized_count = 0
         self._edits = service.Edits()
         self._mach = 0.0
         self._vehicle = None
@@ -78,16 +83,33 @@ class VehicleStabilityController(QObject):
 
     # -- actions -----------------------------------------------------------
 
+    def _base(self):
+        """The vehicle before edits: the one Vehicle Sizing handed over, or an example."""
+        return (self._sized[0] if self._example == SIZED
+                else service.EXAMPLE_VEHICLES[self._example]())
+
+    def loadSizedVehicle(self, vehicle, flight_seed: dict) -> None:
+        """Take the rocket Vehicle Sizing made (AER-7). Its edits start empty."""
+        self._sized = (vehicle, dict(flight_seed))
+        self._sized_count += 1
+        self._example = SIZED
+        self._edits = service.Edits()
+        self._evaluate()
+
+    def sized_flight_seed(self) -> dict | None:
+        """What the sizing stated about the launch, while its rocket is in use."""
+        return self._sized[1] if self._example == SIZED else None
+
     def _evaluate(self) -> None:
         if self._example is None:
             self._motor_rows.set_rows(service.motor_rows(self._concept, None))
             self.resultChanged.emit()
             return
         self._concept_motor, self._concept_message = service.build_concept_motor(
-            self._example, self._concept, self._basis)
+            self._base(), self._concept, self._basis)
         cm = self._concept_motor
         self._vehicle, self._solution = service.evaluate(
-            self._example, self._edits, self._mach, None if cm is None else cm.motor)
+            self._base(), self._edits, self._mach, None if cm is None else cm.motor)
         self.evaluations += 1
         refused = self._solution.status is Status.NO_SOLUTION
         self._message = self._solution.diagnostics[0].message if refused else ""
@@ -127,7 +149,7 @@ class VehicleStabilityController(QObject):
 
     @Slot(str)
     def loadExample(self, key: str) -> None:
-        if key not in dict(service.EXAMPLES):
+        if key not in dict(service.EXAMPLES) and not (key == SIZED and self._sized):
             return
         self._example = key
         self._edits = service.Edits()
@@ -247,7 +269,7 @@ class VehicleStabilityController(QObject):
         if self._concept_motor is not None:
             return self._concept_motor.motor.label
         motor = None if self._vehicle is None else self._vehicle.motor
-        return "No motor" if motor is None else f"Example motor · {motor.label}"
+        return "No motor" if motor is None else f"Own motor · {motor.label}"
 
     @Property(str, notify=resultChanged)
     def conceptMessage(self) -> str:
@@ -270,9 +292,10 @@ class VehicleStabilityController(QObject):
             return None
         return self._solution.value
 
-    @Property("QVariantList", constant=True)
+    @Property("QVariantList", notify=resultChanged)
     def examples(self):
-        return [{"key": k, "label": label} for k, label in service.EXAMPLES]
+        sized = () if self._sized is None else ((SIZED, "Sized rocket"),)
+        return [{"key": k, "label": label} for k, label in tuple(service.EXAMPLES) + sized]
 
     @Property("QVariantList", constant=True)
     def noseShapes(self):
@@ -446,7 +469,9 @@ class VehicleStabilityController(QObject):
         return self._mach
 
     def example(self) -> str | None:
-        return self._example
+        """Which vehicle is in use. Each rocket handed over by Vehicle Sizing is a new one,
+        so the pages that read it ask for its conditions again."""
+        return f"{SIZED}-{self._sized_count}" if self._example == SIZED else self._example
 
     def concept_motor(self):
         """The engine-concept motor in use (AER-6d), or None."""

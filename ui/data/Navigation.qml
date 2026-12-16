@@ -174,7 +174,12 @@ QtObject {
         // stated input spreads. Runs on Run, one flight per event-loop turn.
         { key: "flightdispersion", label: "Flight Dispersion", page: "FlightDispersionPage.qml",
           computed: true, solverNote: "RocketForge Monte Carlo · SplitMix64 + Box–Muller draws over the Flight Simulation model",
-          computedNote: "Independent normal input spreads; statistics over the runs that reach apogee" }
+          computedNote: "Independent normal input spreads; statistics over the runs that reach apogee" },
+        // Vehicle Sizing (AER-7): the smallest one-stage rocket for a stated
+        // payload and apogee. Computes on Size; the trade runs on request.
+        { key: "vehiclesizing", label: "Vehicle Sizing", page: "VehicleSizingPage.qml",
+          computed: true, solverNote: "RocketForge point-mass ascent with drag · NASA TM X-52390 closed form beside it",
+          computedNote: "One stage; the structural coefficient is stated, never estimated; no strength or heating" }
     ]
 
     // ---- Analysis Experience R2: progressive-disclosure families --------
@@ -237,7 +242,7 @@ QtObject {
             // in later AER phases, control (VEHICLE_AERO_CONTROL_SCOPE.md).
             key: "vehicle", label: "Vehicle", short: "VEH", icon: "rocket",
             hasStatus: false,
-            groups: [ { label: "", items: keys(["vehiclestability", "findesign", "controlsurface", "pitchcontrol",
+            groups: [ { label: "", items: keys(["vehiclesizing", "vehiclestability", "findesign", "controlsurface", "pitchcontrol",
                                                        "flightsimulation", "flightdispersion"]) } ]
         },
         {
