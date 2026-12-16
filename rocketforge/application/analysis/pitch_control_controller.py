@@ -89,7 +89,11 @@ class PitchControlController(QObject):
 
     def _on_vehicle_changed(self) -> None:
         example = self._source.example()
-        if example is not None and example != self._seeded_for and example in EXAMPLE_PITCH:
+        if example is not None and example != self._seeded_for and example not in EXAMPLE_PITCH:
+            # A sized rocket (AER-7) states no controller: the fields start empty.
+            self._seeded_for = example
+            self._values = dict.fromkeys(self._values)
+        elif example is not None and example != self._seeded_for:
             self._seeded_for = example
             p = EXAMPLE_PITCH[example]
             theta_max, alpha_max, rate_max, delta_max = p["lqr_max"]

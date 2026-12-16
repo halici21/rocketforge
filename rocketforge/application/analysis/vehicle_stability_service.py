@@ -117,10 +117,9 @@ def apply_edits(base: Vehicle, edits: Edits) -> Vehicle:
                                mass_items=tuple(items), motor=motor)
 
 
-def evaluate(example: str, edits: Edits, mach: float,
+def evaluate(base: Vehicle, edits: Edits, mach: float,
              motor: Motor | None = None) -> tuple[Vehicle, Solution[VehicleAnalysis]]:
-    """The example with the edits; ``motor`` replaces the example's motor (AER-6d M4)."""
-    base = EXAMPLE_VEHICLES[example]()
+    """The base vehicle with the edits; ``motor`` replaces its motor (AER-6d M4)."""
     if motor is not None:
         base = dataclasses.replace(base, motor=motor)
     vehicle = apply_edits(base, edits)
@@ -134,18 +133,18 @@ THRUST_BASES = (("", "Not chosen"), (ThrustBasis.IDEAL.value, "Ideal design poin
                 (ThrustBasis.CORRECTED.value, "With the stated corrections"))
 
 
-def build_concept_motor(example: str, concept: ConceptCarried | None,
+def build_concept_motor(base: Vehicle, concept: ConceptCarried | None,
                         basis: ThrustBasis | None) -> tuple[ConceptMotor | None, str]:
-    """The concept motor for this example, or None with the reason it is not in use."""
+    """The concept motor for this vehicle, or None with the reason it is not in use."""
     if concept is None:
         return None, ""
     if basis is None:
-        return None, "Choose a thrust basis to fly the concept; until then the example's " \
-                     "motor is in use."
+        return None, "Choose a thrust basis to fly the concept; until then the vehicle's " \
+                     "own motor is in use."
     try:
-        return concept_motor(concept, basis, EXAMPLE_VEHICLES[example]().motor), ""
+        return concept_motor(concept, basis, base.motor), ""
     except ConceptMotorError as error:
-        return None, f"{error.code}: {error} The example's motor is in use."
+        return None, f"{error.code}: {error} The vehicle's own motor is in use."
 
 
 def _aft_diameter(vehicle: Vehicle) -> float:

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import math
 from enum import StrEnum
+from functools import lru_cache
 
 __all__ = [
     "NoseShape",
@@ -68,6 +69,7 @@ def nose_radius(shape: NoseShape, length: float, base_radius: float, x: float,
     raise ValueError(f"unknown nose shape {shape!r}")
 
 
+@lru_cache(maxsize=64)       # sizing a span asks for the same nose many times
 def nose_volume(shape: NoseShape, length: float, base_radius: float,
                 parameter: float = 0.0, intervals: int = SIMPSON_INTERVALS) -> float:
     """Volume of the nose, ``integral of pi r(x)^2 dx`` by composite Simpson."""

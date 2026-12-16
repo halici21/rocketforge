@@ -123,7 +123,16 @@ class FlightController(QObject):
 
     def _on_vehicle_changed(self) -> None:
         example = self._source.example()
-        if example is not None and example != self._seeded_for and example in EXAMPLE_FLIGHT:
+        if example is not None and example != self._seeded_for and example not in EXAMPLE_FLIGHT:
+            # A sized rocket (AER-7) brings what its sizing stated; the wind stays to be stated.
+            self._seeded_for = example
+            seed = dict(self._source.sized_flight_seed() or {})
+            self._aero = AERO_ESTIMATE
+            self._profile = seed.pop("fin_profile", None) or self._profile
+            self._values = dict.fromkeys(self._values)
+            self._values.update(seed, launch_azimuth_deg=0.0, fin_cant_deg=0.0)
+            self._table_text = ""
+        elif example is not None and example != self._seeded_for:
             self._seeded_for = example
             e = EXAMPLE_FLIGHT[example]
             self._aero = e["aero_source"]

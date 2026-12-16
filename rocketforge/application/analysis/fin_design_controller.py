@@ -73,8 +73,10 @@ class FinDesignController(QObject):
         example = self._source.example()
         if example is not None and example != self._seeded_for:
             self._seeded_for = example
-            mach, altitude, alpha = EXAMPLE_FLIGHT_CONDITIONS[example]
-            self._mach, self._altitude, self._alpha_deg = mach, altitude, math.degrees(alpha)
+            # A sized rocket (AER-7) states no flight condition: the fields start empty.
+            mach, altitude, alpha = EXAMPLE_FLIGHT_CONDITIONS.get(example, (None, None, None))
+            self._mach, self._altitude = mach, altitude
+            self._alpha_deg = None if alpha is None else math.degrees(alpha)
             vehicle = self._source.vehicle()
             self._fin_index = len(vehicle.fin_sets) - 1 if vehicle and vehicle.fin_sets else None
         self.inputsChanged.emit()

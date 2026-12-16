@@ -19,12 +19,17 @@ from typing import Any
 
 from rocketforge.engineering.vehicle import (
     AeroTableRow,
+    BodyInputs,
     BodyTube,
+    FinInputs,
     FinSet,
     FlightInputs,
     MassItem,
+    MissionInputs,
     Motor,
     NoseCone,
+    PropulsionInputs,
+    SizingInputs,
     Transition,
     Vehicle,
 )
@@ -42,6 +47,7 @@ __all__ = [
     "EXAMPLE_FLIGHT_CONDITIONS",
     "EXAMPLE_PITCH",
     "EXAMPLE_FLIGHT",
+    "EXAMPLE_SIZING",
     "example_flight_inputs",
     "small_example",
     "large_example",
@@ -293,3 +299,43 @@ def example_flight_inputs(key: str) -> FlightInputs:
         wind_speed=e["wind_speed"], turbulence_intensity=e["turbulence_intensity"],
         seed=e["seed"], roughness=e["roughness"], fin_profile=FinProfile(e["fin_profile"]),
         table=tuple(AeroTableRow(*row) for row in e["table"]))
+
+
+# -- AER-7: illustrative statements for the Vehicle Sizing page ----------------
+#
+# RocketForge's own round numbers, chosen to show the two regimes. The
+# structural coefficients, exhaust velocities and drag table describe no real
+# vehicle, motor or measurement; a designer states their own.
+
+
+def small_sizing() -> SizingInputs:
+    """A 54 mm rocket that lifts 0.5 kg to 1 km and stays subsonic."""
+    return SizingInputs(
+        MissionInputs(payload_mass=0.5, payload_length=0.25, target_apogee=1000.0,
+                      site_altitude=0.0, rail_length=1.5, rail_elevation=math.radians(88.0)),
+        PropulsionInputs(exhaust_velocity=1900.0, propellant_density=1700.0, fill_fraction=0.15,
+                         thrust_to_weight=8.0, structural_coefficient=0.80),
+        BodyInputs(NoseShape.TANGENT_OGIVE, nose_fineness=4.0, structure_cg=0.60,
+                   diameter=0.054),
+        FinInputs(count=4, root_chord=2.0, tip_chord=1.0, sweep=1.0, thickness=0.05,
+                  density=1850.0, margin=1.5),
+        "estimate", roughness=20e-6, fin_profile=FinProfile.ROUNDED)
+
+
+def large_sizing() -> SizingInputs:
+    """A liquid sounding rocket that lifts 100 kg to 100 km."""
+    return SizingInputs(
+        MissionInputs(payload_mass=100.0, payload_length=1.0, target_apogee=100000.0,
+                      site_altitude=0.0, rail_length=20.0, rail_elevation=math.radians(87.0)),
+        PropulsionInputs(exhaust_velocity=2350.0, propellant_density=1000.0, fill_fraction=0.75,
+                         thrust_to_weight=3.0, structural_coefficient=0.30,
+                         vacuum_exhaust_velocity=2750.0),
+        BodyInputs(NoseShape.TANGENT_OGIVE, nose_fineness=4.0, structure_cg=0.55, fineness=18.0),
+        FinInputs(count=4, root_chord=2.0, tip_chord=0.8, sweep=1.2, thickness=0.03,
+                  density=2700.0, margin=1.5),
+        "table", drag_table=((0.0, 0.42), (0.6, 0.42), (0.8, 0.48), (0.9, 0.55), (1.0, 0.75),
+                             (1.1, 0.80), (1.2, 0.76), (1.5, 0.65), (2.0, 0.54), (3.0, 0.42),
+                             (5.0, 0.30)))
+
+
+EXAMPLE_SIZING = {"small": small_sizing, "large": large_sizing}

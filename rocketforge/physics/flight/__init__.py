@@ -8,13 +8,15 @@ with its relation or the reason it is not defined.
 
 Later trajectory and aerodynamics code consumes this state; it computes no
 trajectory, force, coefficient or loss itself. ``turbulence`` adds the
-AER-6a pink-noise wind (OpenRocket documentation §4.1.2).
+AER-6a pink-noise wind (OpenRocket documentation §4.1.2); ``ascent`` the
+closed-form drag-free vertical ascent that AER-7 compares with.
 
 Pure, Qt-free, SI.
 """
 
 from __future__ import annotations
 
+from .ascent import burnout_height, burnout_speed, coast_height, vertical_apogee
 from .environment import (
     FLIGHT_ENVIRONMENT_SCHEMA,
     FLIGHT_ENVIRONMENT_VERSION,
@@ -41,6 +43,10 @@ from .gravity import (
 )
 
 __all__ = [
+    "burnout_height",
+    "burnout_speed",
+    "coast_height",
+    "vertical_apogee",
     "KASDIN_ALPHA",
     "KASDIN_POLES",
     "GaussianStream",

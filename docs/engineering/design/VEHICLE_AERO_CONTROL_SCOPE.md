@@ -74,6 +74,7 @@ its own design document. Every phase ships with its teaching layer (§6).
 | **AER-4** | Control surfaces and actuators | control power of canards, tail fins and TVC; trim; hinge moments and actuator torque, rate and bandwidth; canard–tail interaction |
 | **AER-5** | Pitch-plane dynamics and controllers | linearised short-period model; open-loop stability; PID, gain-scheduled PID and LQR in the same frame; step, gust and actuator-limit responses |
 | **AER-6** | Flight simulation | in-house integrator; 3-DOF pitch-plane trajectory first, then 6-DOF; wind; apogee, maximum speed and q, rail exit speed; later Monte Carlo |
+| **AER-7** | Vehicle sizing (added 2026-12-16) | the smallest one-stage rocket for a stated payload and apogee: propellant, body, tail fins, thrust; a trade of one statement; hand-over to AER-1 (`AER7_VEHICLE_SIZING.md`) |
 
 AER-1 and AER-2 come first on purpose: every later question (fin size,
 control power, controller gains) is asked about a vehicle whose CP, CG and

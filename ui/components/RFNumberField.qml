@@ -39,7 +39,11 @@ Item {
         var current = parseFloat(input.text)
         if (isNaN(current))
             current = 0
-        input.text = (current + direction * root.step).toFixed(root.stepDecimals)
+        // insert(), not an assignment: assigning `text` would end the page's
+        // binding to the backend, and the field would then keep the stepped
+        // value when another example or a reset changes it.
+        input.clear()
+        input.insert(0, (current + direction * root.step).toFixed(root.stepDecimals))
         root.edited()
     }
 
