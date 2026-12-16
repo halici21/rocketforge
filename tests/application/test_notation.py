@@ -67,6 +67,13 @@ def test_a_descriptive_subscript_is_upright(notation, plain, expected):
 @pytest.mark.parametrize("plain,expected", [
     ("Frozen specific heat  c_p,fr", "Frozen specific heat  <i>c</i><sub><i>p</i>,fr</sub>"),
     ("c_v", "<i>c</i><sub><i>v</i></sub>"),
+    # A Greek index is a quantity: italic, and part of the subscript.
+    ("Control force slope  Z_δ (fins)",
+     "Control force slope  <i>Z</i><sub><i>δ</i></sub> (fins)"),
+    ("M_α α + M_δ δ", "<i>M</i><sub><i>α</i></sub> <i>α</i> + <i>M</i><sub><i>δ</i></sub> <i>δ</i>"),
+    ("q A C_Nδ(M)", "q A <i>C</i><sub>N<i>δ</i></sub>(M)"),
+    ("C_Nα,i", "<i>C</i><sub>N<i>α</i>,i</sub>"),
+    ("mV/Z_α", "mV/<i>Z</i><sub><i>α</i></sub>"),
     ("Frozen exponent cp/cv",
      "Frozen exponent <i>c</i><sub><i>p</i></sub>/<i>c</i><sub><i>v</i></sub>"),
 ])

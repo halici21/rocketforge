@@ -435,7 +435,7 @@ class FlightController(QObject):
     @Property(str, notify=resultChanged)
     def statusTone(self) -> str:
         return {"Not computed": "neutral", "Computed": "success",
-                "Refused": "danger"}.get(self.statusLabel, "warning")
+                "Refused": "error"}.get(self.statusLabel, "warning")
 
     @Property(str, notify=resultChanged)
     def message(self) -> str:
