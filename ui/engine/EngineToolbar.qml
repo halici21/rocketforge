@@ -4,15 +4,13 @@ import "../components"
 import "model"
 
 /*
- * A short bar over the canvas: the pointer tool, the view the canvas is
- * showing, and the view controls. Deliberately not a CAD toolbar - the canvas
+ * A short bar over the canvas: the pointer tool and the view controls. Deliberately not a CAD toolbar - the canvas
  * is the tool, and everything here is either a mode or a way of framing it.
  */
 Item {
     id: root
 
     property Item canvas: null
-    property int viewIndex: 0
 
     implicitHeight: 38
 
@@ -73,27 +71,6 @@ Item {
             if (root.canvas)
                 root.canvas.tool = index === 1 ? "connect" : "select"
         }
-    }
-
-    // ---- centre: canvas view --------------------------------------------
-
-    RFSegmentedControl {
-        id: viewSelector
-        // Grouped with the pointer tool rather than centred: a centred control
-        // needs twice the clearance, and the canvas keeps the width when the
-        // workspace gets narrow. Below that width the selector is dropped -
-        // two of its three views are not available yet anyway.
-        visible: root.width > toolSelector.width + width + rightControls.width + 60
-        anchors.left: toolSelector.right
-        anchors.leftMargin: Metrics.spacing.l
-        anchors.verticalCenter: parent.verticalCenter
-        width: 210
-        height: Metrics.controlHeightSmall + 2
-        model: ["Design", "Results", "Flow"]
-        currentIndex: root.viewIndex
-        disabledIndices: [1, 2]
-        disabledNote: "Available after solver implementation"
-        onSelected: function (index) { root.viewIndex = index }
     }
 
     // ---- right: view controls -------------------------------------------
@@ -190,10 +167,10 @@ Item {
          * distinction the user has already made by selecting. */
         ToolChip {
             anchors.verticalCenter: parent.verticalCenter
-            label: root.canvas && root.canvas.hasSelection ? "Fit selection" : "Fit engine"
+            label: root.canvas && root.canvas.hasSelection ? "Fit selection" : "Fit sketch"
             tooltip: root.canvas && root.canvas.hasSelection
                      ? "Frame the selected components  (F)"
-                     : "Frame the whole architecture  (Ctrl+0)"
+                     : "Frame the whole sketch  (Ctrl+0)"
             onToggled: if (root.canvas) root.canvas.fitSelection()
         }
     }

@@ -3,19 +3,17 @@ import QtQuick
 import QtQml.Models
 
 /*
- * EngineModel - the editor-level graph of the engine architecture.
- *
- * This is layer one of the eventual three:
- *
- *     UI graph model  ->  engineering configuration  ->  solver
+ * EngineModel - the editor-level graph of the sketch.
  *
  * It stores what the user has drawn: which components exist, where they sit,
  * and which ports are joined. It deliberately contains no engineering
- * behaviour - no properties are propagated along a connection, nothing is
- * balanced, nothing is solved. Component metadata (ports, geometry, default
- * placeholder rows) comes from ComponentRegistry; per-node placeholder text
- * lives in each node's `meta` role so a future configuration layer can replace
- * it without touching the graph.
+ * behaviour and no value: nothing is propagated along a connection, nothing is
+ * balanced, nothing is solved. Component metadata (ports, geometry) comes from
+ * ComponentRegistry.
+ *
+ * The sketch is apart from the recorded engine concept (LIQ-12 section 7.2):
+ * that one is shown read-only on its own tab, from the EngineConcept record,
+ * and never enters this graph.
  *
  * Two revision counters exist because QML cannot track reads inside a
  * ListModel: bindings that depend on positions read `geometryRevision`, and
@@ -25,10 +23,8 @@ QtObject {
     id: model
 
     // ---- project ---------------------------------------------------------
-    property string engineName: "Engine-01"
-    property string architecture: "Gas generator"
-    property string propellants: "LOX / CH₄"
-    property string environment: "Vacuum"
+    property string engineName: "Sketch"
+    property string architecture: ""           // the cycle named in New sketch, if any
 
     // ---- graph -----------------------------------------------------------
     readonly property ListModel nodes: ListModel { dynamicRoles: true }
@@ -69,31 +65,19 @@ QtObject {
         return n ? n.name : ""
     }
 
-    function addNode(type, x, y, options) {
+    function addNode(type, x, y, name) {
         var def = ComponentRegistry.definition(type)
         if (!def)
             return ""
 
         var id = "n" + (_nextId++)
-        var meta = {
-            subtitle: def.subtitle,
-            readout: JSON.parse(JSON.stringify(def.readout || []))
-        }
-        if (options) {
-            if (options.subtitle !== undefined)
-                meta.subtitle = options.subtitle
-            if (options.readout !== undefined)
-                meta.readout = options.readout
-        }
-
         nodes.append({
             nodeId: id,
             type: type,
-            name: options && options.name ? options.name : uniqueName(def.defaultName),
+            name: name ? name : uniqueName(def.defaultName),
             x: Math.round(x),
             y: Math.round(y),
-            enabled: true,
-            meta: meta
+            enabled: true
         })
         graphRevision++
         return id
@@ -159,11 +143,7 @@ QtObject {
             return ""
         // Connections are deliberately not copied: a duplicated component is
         // a new part of the architecture, not a parallel branch.
-        return addNode(source.type, source.x + 32, source.y + 32, {
-            name: uniqueName(source.name),
-            subtitle: source.meta.subtitle,
-            readout: JSON.parse(JSON.stringify(source.meta.readout))
-        })
+        return addNode(source.type, source.x + 32, source.y + 32, uniqueName(source.name))
     }
 
     // =====================================================================
@@ -174,7 +154,7 @@ QtObject {
         var n = node(id)
         if (!n)
             return Qt.rect(0, 0, 0, 0)
-        var size = ComponentRegistry.nodeSize(n.type, detailLevel)
+        var size = ComponentRegistry.nodeSize(detailLevel)
         return Qt.rect(n.x, n.y, size.width, size.height)
     }
 
@@ -200,7 +180,7 @@ QtObject {
             var n = nodes.get(i)
             if (ids && ids.indexOf(n.nodeId) < 0)
                 continue
-            var size = ComponentRegistry.nodeSize(n.type, detailLevel)
+            var size = ComponentRegistry.nodeSize(detailLevel)
             minX = Math.min(minX, n.x)
             minY = Math.min(minY, n.y)
             maxX = Math.max(maxX, n.x + size.width)
@@ -269,8 +249,7 @@ QtObject {
     }
 
     /* Editor-level typing only: outlets join inlets of the same port type.
-     * This says nothing about whether the resulting architecture would work -
-     * that judgement needs physics this build does not have. */
+     * This says nothing about whether the resulting architecture would work. */
     function canConnect(fromNode, fromPort, toNode, toPort) {
         var a = node(fromNode)
         var b = node(toNode)
@@ -407,7 +386,7 @@ QtObject {
 
     /* Structural checks only: ports that the editor knows are required, names
      * that collide, components left out of the architecture. Nothing here
-     * inspects pressures, flows or temperatures - that is solver work. */
+     * inspects pressures, flows or temperatures: a sketch has none. */
     readonly property var problems: {
         graphRevision                        // dependency: recompute on graph change
         var list = []
@@ -562,32 +541,23 @@ QtObject {
 
     function newProject(name, architectureName) {
         clearAll()
-        engineName = name && name.length > 0 ? name : "Engine-01"
+        engineName = name && name.length > 0 ? name : "Sketch"
         architecture = architectureName
     }
 
+    /* An example of the editor: names and lines, no cycle name and no value. */
     function loadDemo() {
         clearAll()
-        var spec = MockEngineData.demoEngine
-        var idByKey = {}
-        var i
-
-        for (i = 0; i < spec.nodes.length; ++i) {
-            var n = spec.nodes[i]
-            idByKey[n.key] = addNode(n.type, n.x, n.y, {
-                name: n.name,
-                subtitle: n.subtitle,
-                readout: n.readout
-            })
-        }
-        for (i = 0; i < spec.connections.length; ++i) {
-            var c = spec.connections[i]
-            addConnection(idByKey[c.from], c.fromPort, idByKey[c.to], c.toPort)
-        }
-        engineName = spec.engineName
-        architecture = spec.architecture
-        propellants = spec.propellants
-        environment = spec.environment
+        var parts = [["tank", "Fuel Tank", 20, 40], ["pump", "Fuel Pump", 232, 40],
+                     ["tank", "Oxidiser Tank", 20, 296], ["pump", "Oxidiser Pump", 232, 296],
+                     ["injector", "Main Injector", 452, 164], ["chamber", "Main Chamber", 664, 164],
+                     ["nozzle", "Main Nozzle", 876, 164]]
+        var lines = [[0, "out", 1, "in"], [1, "out", 4, "fuel"], [2, "out", 3, "in"],
+                     [3, "out", 4, "ox"], [4, "out", 5, "in"], [5, "out", 6, "in"]]
+        var ids = parts.map(function (p) { return addNode(p[0], p[2], p[3], p[1]) })
+        lines.forEach(function (l) { addConnection(ids[l[0]], l[1], ids[l[2]], l[3]) })
+        engineName = "Example sketch"
+        architecture = ""
         clearSelection()
     }
 }

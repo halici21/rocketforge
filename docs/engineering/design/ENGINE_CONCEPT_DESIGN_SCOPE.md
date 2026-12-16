@@ -77,6 +77,7 @@ its own design document.
 | **LIQ-9** | Regenerative cooling, first order | LIQ-4, LIQ-5, CEA transport properties | throat and chamber heat flux by one stated correlation, total heat load, coolant temperature rise, a check against a stated coolant limit |
 | **LIQ-10** | Expander and staged-combustion balance | LIQ-8, LIQ-9 | expander turbine drive from the LIQ-9 heat load; preburner flow and pressure for staged combustion |
 | **LIQ-11** | Mass and envelope | LIQ-7…LIQ-10 | engine length and diameter from the sized geometry; mass as stated or by a chosen source (decision D6) |
+| **LIQ-12** | Cycle schematic and the Engine Design canvas (asked on 2026-12-16; the questions D8 set aside) | LIQ-7…LIQ-11 | the recorded cycle drawn with its ledger rows; the canvas reading the record instead of sample values |
 
 LIQ-7 comes first on purpose. It needs no new physics. It shows a complete
 concept at once, with the missing terms marked Unresolved, and every later
@@ -396,6 +397,10 @@ Settled with it:
 Reason: linking the canvas is meaningful only when its components have
 real models behind them, which starts with LIQ-8. Until then a concept
 result must not appear beside sample numbers that look like results.
+
+**Reopened and settled in LIQ-12 (2026-12-16).** The concept is shown in Engine
+Design on a tab of its own, and `MockEngineData.qml` is removed. See
+[LIQ12_CYCLE_SCHEMATIC.md](LIQ12_CYCLE_SCHEMATIC.md) §7.
 
 ### D9 — Where the concept lives (decided 2026-12-13)
 

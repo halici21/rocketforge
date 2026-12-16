@@ -2,26 +2,14 @@ pragma Singleton
 import QtQuick
 
 /*
- * MockData - the hand-authored constants a few views still draw.
+ * MockData - the reference text of the Equation Library: the relations the
+ * compressible-flow modules implement.
  *
- * Nothing here is computed and nothing here is physically authoritative:
- * the Engine Design nozzle schematic draws a hand-drawn outline, and the
- * Equation Library lists the relations the compressible-flow modules
- * implement as text. Every computed page reads its numbers from a controller,
- * never from here.
+ * Nothing here is a value or a shape. Every page that shows a number reads it
+ * from a controller. The name is from the time when this file also held the
+ * interface's placeholder numbers; the last of them left with LIQ-12.
  */
 QtObject {
-    // Wall contour as (axial fraction, radius fraction) pairs, mirrored about
-    // the centreline when drawn. A hand-drawn shape, not a designed contour.
-    readonly property var nozzleContour: [
-        [0.000, 1.000], [0.150, 1.000], [0.190, 0.980], [0.240, 0.900],
-        [0.290, 0.760], [0.340, 0.580], [0.390, 0.420], [0.425, 0.330],
-        [0.450, 0.300], [0.478, 0.325], [0.520, 0.395], [0.570, 0.470],
-        [0.620, 0.535], [0.680, 0.598], [0.740, 0.650], [0.800, 0.694],
-        [0.860, 0.730], [0.920, 0.757], [1.000, 0.780]
-    ]
-    readonly property real throatX: 0.450
-
     // ========================== reference pages ===========================
 
     readonly property var equationEntries: [

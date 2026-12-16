@@ -8,7 +8,7 @@ import "../model"
  * considers it wired up, and whether it is switched into the engine at all.
  *
  * Both lines are editor state. Neither says anything about whether the
- * component would work - that judgement needs physics this build does not have.
+ * component would work.
  */
 InspectorSection {
     id: root

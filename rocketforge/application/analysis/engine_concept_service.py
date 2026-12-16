@@ -82,6 +82,7 @@ __all__ = [
     "closed_cycle_warnings",
     "database_context",
     "cooling_warnings",
+    "display_unit",
     "display_value",
     "effective_inputs",
     "envelope_warnings",
@@ -92,6 +93,7 @@ __all__ = [
     "record_concept",
     "resolve_basis",
     "stale_reasons",
+    "state_word",
     "status",
     "upstream_rows",
 ]
@@ -669,6 +671,14 @@ _WORDS = {"pressure_fed": "Pressure-fed", "pump_fed": "Pump-fed",
 
 def _display(row: ConceptRow) -> tuple[str, float, str]:
     return _KEY_DISPLAY.get(row.key) or _UNIT_DISPLAY.get(row.unit, (row.unit, 1.0, ".6g"))
+
+
+def display_unit(row: ConceptRow) -> str:
+    return _display(row)[0]
+
+
+def state_word(row: ConceptRow) -> str:
+    return _STATE_WORDS[row.state.value]
 
 
 def display_value(row: ConceptRow) -> str:

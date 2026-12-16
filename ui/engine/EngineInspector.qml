@@ -15,12 +15,13 @@ import "inspector"
  * the injector is selected in both - so the workspace tells the inspector which
  * document is open and the panel decides accordingly:
  *
- *     engine layout,     nothing selected  ->  the engine
- *     engine layout,     one component     ->  component + way into its workspace
- *     engine layout,     one connection    ->  the connection
- *     engine layout,     several           ->  the selection
- *     component workspace, its own part    ->  engine context around it
- *     component workspace, another part    ->  that component, workspace offered
+ *     engine concept                       ->  the record, or its picked component
+ *     sketch,            nothing selected  ->  the sketch
+ *     sketch,            one component     ->  component + way into its tab
+ *     sketch,            one connection    ->  the connection
+ *     sketch,            several           ->  the selection
+ *     component tab,     its own part      ->  the sketch around it
+ *     component tab,     another part      ->  that component, its tab offered
  *
  * The last two lines are the point. Inside the injector workspace the panel
  * describes the engine around the injector; but if the user reaches over to the
@@ -35,16 +36,20 @@ Item {
     id: root
 
     // Where the user currently is. Written by the workspace shell.
-    property string contextKind: "layout"      // layout | component
+    property string contextKind: "concept"     // concept | layout | component
     property string contextNodeId: ""
+    property string conceptKey: ""             // the component picked on the concept
 
     signal componentWorkspaceRequested(string nodeId)
     signal engineLayoutRequested(string nodeId)
     signal collapseRequested()
     signal newEngineRequested()
     signal demoRequested()
+    signal conceptPageRequested()
 
     readonly property string inspectorMode: {
+        if (contextKind === "concept")
+            return "concept"
         EngineModel.selectedNodes            // dependency: re-evaluate on selection
         if (EngineModel.selectionKind === "connection")
             return "connection"
@@ -118,7 +123,8 @@ Item {
             width: parent.width - Metrics.spacing.l - Metrics.spacing.s
                    - collapseButton.width
 
-            sourceComponent: root.inspectorMode === "connection" ? connectionView
+            sourceComponent: root.inspectorMode === "concept" ? conceptView
+                           : root.inspectorMode === "connection" ? connectionView
                            : root.inspectorMode === "multi" ? multiView
                            : root.inspectorMode === "componentContext" ? componentContextView
                            : root.inspectorMode === "node" ? nodeView
@@ -139,6 +145,11 @@ Item {
     }
 
     // ---- states ----------------------------------------------------------
+
+    Component {
+        id: conceptView
+        ConceptInspector { inspector: root; boxKey: root.conceptKey }
+    }
 
     Component {
         id: engineView

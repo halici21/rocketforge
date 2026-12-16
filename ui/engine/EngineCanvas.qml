@@ -144,7 +144,7 @@ Item {
     }
 
     function dropComponent(type, viewPoint) {
-        var size = ComponentRegistry.nodeSize(type, EngineModel.detailLevel)
+        var size = ComponentRegistry.nodeSize(EngineModel.detailLevel)
         var p = viewToWorld(viewPoint)
         var id = EngineModel.addNode(type, snap(p.x - size.width / 2), snap(p.y - size.height / 2))
         if (id)
@@ -374,7 +374,7 @@ Item {
         var ids = []
         for (var i = 0; i < EngineModel.nodes.count; ++i) {
             var n = EngineModel.nodes.get(i)
-            var size = ComponentRegistry.nodeSize(n.type, EngineModel.detailLevel)
+            var size = ComponentRegistry.nodeSize(EngineModel.detailLevel)
             if (n.x < bottomRight.x && n.x + size.width > topLeft.x
                     && n.y < bottomRight.y && n.y + size.height > topLeft.y)
                 ids.push(n.nodeId)
@@ -448,7 +448,6 @@ Item {
                 nodeId: model.nodeId
                 type: model.type
                 name: model.name
-                meta: model.meta
                 nodeEnabled: model.enabled
                 x: model.x
                 y: model.y
@@ -517,8 +516,7 @@ Item {
         visible: dropArea.containsDrag && dropArea.componentType !== ""
 
         readonly property var size: dropArea.componentType
-                                    ? ComponentRegistry.nodeSize(dropArea.componentType,
-                                                                 EngineModel.detailLevel)
+                                    ? ComponentRegistry.nodeSize(EngineModel.detailLevel)
                                     : { width: 0, height: 0 }
         readonly property var origin: {
             var p = board.viewToWorld(Qt.point(dropArea.drag.x, dropArea.drag.y))
@@ -538,6 +536,19 @@ Item {
         }
     }
 
+    // What this surface is, for as long as it is on screen.
+    Text {
+        objectName: "sketchHonesty"
+        x: Metrics.spacing.m
+        y: Metrics.spacing.s
+        width: parent.width - Metrics.spacing.m * 2
+        wrapMode: Text.WordWrap
+        text: "SKETCH — COMPONENTS AND LINES AS DRAWN; NOTHING HERE IS SIZED OR SOLVED"
+        color: Theme.textSecondary
+        font.family: Typography.sans
+        font.pixelSize: Typography.meta
+    }
+
     // =====================================================================
     // empty state
     // =====================================================================
@@ -550,7 +561,7 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Build your engine architecture"
+            text: "Sketch an engine architecture"
             color: Theme.textSecondary
             font.family: Typography.sans
             font.pixelSize: Typography.groupLabel + 2
@@ -559,7 +570,7 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Drag components from the palette, or load the demo engine."
+            text: "Drag components from the palette, or load the example. A sketch holds no values."
             color: Theme.textMuted
             font.family: Typography.sans
             font.pixelSize: Typography.bodySmall
@@ -569,7 +580,7 @@ Item {
 
         RFButton {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Load demo engine"
+            text: "Load example sketch"
             variant: "default"
             compact: true
             onClicked: {

@@ -35,7 +35,7 @@ InspectorSection {
             rows.push({
                 label: ports[i].label,
                 required: ports[i].required === true,
-                peer: peer ? EngineModel.nodeName(peer) : "—",
+                peer: peer ? EngineModel.nodeName(peer) : "Not connected",
                 connId: conn ? conn.connId : ""
             })
         }

@@ -23,13 +23,21 @@ Then:
    keeps what was typed, and records only on Record;
 8. **length and envelope** (LIQ-11) -- the section shows the field of the chosen
    shape only, and typing records nothing;
-9. **negative control** -- another real solve registers calls again.
+9. **the cycle schematic** (LIQ-12) -- the second view of the same record: the
+   switch, the theme and the size record and solve nothing, its texts are the
+   ledger's, and it keeps the recorded values while an input is edited;
+10. **Engine Design** (LIQ-12 part 2) -- without a record its first tab is empty
+    and leads to this page; with one it draws the same rows, a component is picked
+    by mouse, list and keyboard, nothing is recorded or solved, and the sketch tab
+    holds no value;
+11. **negative control** -- another real solve registers calls again.
 """
 from __future__ import annotations
 
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -49,7 +57,6 @@ def _drive() -> dict:
     import importlib
     import inspect
     import pkgutil
-    import re
 
     import rocketforge
 
@@ -96,10 +103,12 @@ def _drive() -> dict:
             if inspect.isfunction(value) and id(value) in wrappers:
                 setattr(module, attr, wrappers[id(value)])
 
-    from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QtMsgType, QUrl
+    from PySide6.QtCore import (
+        Q_ARG, QCoreApplication, QEvent, QMetaObject, QPointF, Qt, QtMsgType, QUrl)
     from PySide6.QtCore import qInstallMessageHandler
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtQml import QQmlComponent
+    from PySide6.QtTest import QTest
 
     import main as app_main
 
@@ -211,12 +220,25 @@ def _drive() -> dict:
     QMetaObject.invokeMethod(named("conceptContextToggle"), "clicked"); settle(0.3)
     out["context_before_record"] = concept.property("contextNote")
     QMetaObject.invokeMethod(named("conceptContextToggle"), "clicked"); settle(0.3)
+
+    # Engine Design without a record: empty, and its button leads back here
+    window.setProperty("appMode", "engine"); settle(0.5)
+    out["design_empty"] = [named("designEmpty").isVisible(), named("schematicDrawing") is None,
+                           sum(i.objectName().startswith(("designRow_", "designItem_"))
+                               for i in items())]
+    out["design_empty_text"] = named("designEmpty").property("body")
+    window.setProperty("currentPageIndex", nav.indexOfKey("injector")); settle(0.3)
+    QMetaObject.invokeMethod(named("designOpenConcept"), "clicked"); settle(0.5)
+    out["design_led_to"] = [window.property("appMode"),
+                            window.property("currentPageIndex") == index]
+
     out["browse_records"], out["browse_calls"] = recorded(), total()
     out["browse_catalog_reads"] = catalog_reads()
 
     # 3. Record concept, through the real button
     QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
     out["record_records"], out["record_calls"] = recorded(), total()
+    open_feed_record = concept.property("recordJson")
     out["record_count"] = concept.property("recordCount")
     out["status_after"] = named("conceptStatus").property("text")
     out["ledger_rows"] = concept.property("ledgerModel").count()
@@ -350,7 +372,139 @@ def _drive() -> dict:
     out["envelope_warning"] = [i.property("text") for i in items()
                                if i.objectName() == "conceptWarning"]
 
-    # 9. negative control
+    # 9. the cycle schematic (LIQ-12): the same record, drawn
+    calls.clear()
+    solved, before = len(provider.calls), recorded()
+
+    def drawn():
+        return {i.objectName()[15:]: (i.property("valueText"), i.property("valueUnit"),
+                                      i.property("valueMark"))
+                for i in items() if i.objectName().startswith("schematicValue_")}
+    out["schematic_closed"] = [named("schematicDrawing") is None,
+                               named("conceptLedger").property("visible")]
+    QMetaObject.invokeMethod(named("conceptView"), "selected", Q_ARG(int, 1)); settle(0.6)
+    out["schematic_open"] = [named("schematicDrawing") is not None,
+                             not named("conceptLedger").property("visible")]
+    out["schematic_title"] = named("schematicTitle").property("text")
+    out["schematic_boxes"] = sorted(i.objectName()[13:] for i in items()
+                                    if i.objectName().startswith("schematicBox_"))
+    out["schematic_lines"] = sum(i.objectName().startswith("schematicLine_") for i in items())
+    ledger = {x["rowKey"]: x for x in concept.property("ledgerModel").rows()}
+    first = drawn()
+    out["schematic_values"] = len(first)
+    out["schematic_differs"] = []
+    for key, (text, unit, _mark) in first.items():
+        base, _, branch = key.rpartition(".")
+        row, column = ((ledger[base], {"oxidiser": "oxValue", "fuel": "fuelValue"}[branch])
+                       if branch in ("oxidiser", "fuel") else (ledger[key], "rowValue"))
+        if (text, unit) not in ((row[column], row["rowUnit"]), ("Unresolved", "")):
+            out["schematic_differs"].append([key, text, unit])
+    out["schematic_unresolved"] = [sum(v[2] == "U" for v in first.values()),
+                                   sum(v[0] == "Unresolved" for v in first.values())]
+    cut, outside = [], []
+    for theme, w, h in (("light", 1366, 768), ("dark", 1920, 1080), ("dark", 1366, 768)):
+        window.setProperty("themeMode", theme)
+        window.setProperty("width", w); window.setProperty("height", h); settle(0.5)
+        cut += [i.objectName() for i in items()
+                if i.objectName().startswith("schematicValue_") and not i.property("fits")]
+        view = named("schematicViewport")
+        outside.append(view.property("contentWidth") - view.property("width"))
+    out["schematic_cut"], out["schematic_outside"] = cut, outside
+    out["schematic_name"] = concept.property("schematicDescription")
+    out["schematic_fresh"] = named("schematicStale").property("visible")
+    type_into("conceptCooling_wall_temperature", "700")
+    out["schematic_stale"] = named("schematicStale").property("visible")
+    out["schematic_kept"] = drawn() == first
+    out["schematic_calls"] = [total(), len(provider.calls) - solved, recorded() - before]
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
+    out["schematic_after_record"] = [drawn() != first, named("schematicStale").property("visible")]
+
+    # 10. Engine Design reads the same record
+    QMetaObject.invokeMethod(named("conceptView"), "selected", Q_ARG(int, 0)); settle(0.3)
+    calls.clear()
+    solved, before = len(provider.calls), recorded()
+    on_page = {r["rowId"]: (r["valueText"], r["valueUnit"], r["valueMark"])
+               for r in concept.property("schematicValues").rows()}
+    box_rows: dict = {}
+    for r in concept.property("schematicValues").rows():
+        box_rows.setdefault(r["boxKey"], []).append(
+            [r["rowId"], f"{r['valueText']} {r['valueUnit']}".rstrip()])
+    window.setProperty("width", 1366); window.setProperty("height", 768)
+    window.setProperty("appMode", "engine"); settle(0.8)
+    space = next(i for i in items() if i.metaObject().className().startswith("EngineWorkspace"))
+    out["design_drawn"] = [drawn() == on_page, named("designEmpty").isVisible(),
+                           named("schematicStale").isVisible(), named("schematicTitle").isVisible()]
+    out["design_status"] = named("designStatus").property("text")
+    out["design_list"] = [i.objectName()[11:] for i in items()
+                          if i.objectName().startswith("designItem_")]
+
+    def click(item):
+        spot = item.mapToScene(QPointF(item.width() / 2, 10)).toPoint()
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton,
+                         Qt.KeyboardModifier.NoModifier, spot); settle(0.4)
+
+    def picked():
+        """What the inspector shows: the title, then each row's value."""
+        title = [i.property("text") for i in items()
+                 if i.objectName() == "designPicked" and i.isVisible()]
+        shown = sorted((i.mapToScene(QPointF(0, 0)).y(), i.objectName()[12:], i.property("text"))
+                       for i in items()
+                       if i.objectName().startswith("designValue_") and i.isVisible())
+        return [title, [[key, text] for _y, key, text in shown]]
+
+    def in_view(name):
+        view, box = named("schematicViewport"), named(name)
+        spot, size = box.mapToItem(view, QPointF(0, 0)), (box.width(), box.height())
+        return (spot.x() >= 0 and spot.y() >= 0          # and clear of the 10 px scroll bars
+                and spot.x() + size[0] <= view.width() - 10
+                and spot.y() + size[1] <= view.height() - 10)
+    click(named("schematicBox_turbine"))
+    out["design_by_mouse"] = [picked(), [["Turbine"], box_rows["turbine"]]]
+    out["design_nozzle_hidden"] = not in_view("schematicBox_nozzle")
+    out["design_bar"] = named("schematicScrollX").height()
+    click(named("designItem_nozzle"))
+    out["design_by_list"] = [picked(), [["Nozzle"], box_rows["nozzle"]]]
+    out["design_nozzle_shown"] = in_view("schematicBox_nozzle")
+    named("schematicBox_jacket").forceActiveFocus(); settle(0.2)
+    QTest.keyClick(window, Qt.Key.Key_Return); settle(0.4)
+    out["design_by_keyboard"] = [picked(), [["Cooling jacket"], box_rows["jacket"]]]
+    for theme in ("light", "dark"):
+        window.setProperty("themeMode", theme); settle(0.3)
+    concept.setCooling("wall_temperature", "650"); settle(0.4)
+    out["design_stale"] = [named("schematicStale").isVisible(), drawn() == on_page,
+                           named("schematicDrawing") is not None]
+
+    def command(name):
+        QMetaObject.invokeMethod(space, "runCommand", Q_ARG("QVariant", name)); settle(0.5)
+
+    def texts():
+        found, stack = [], [space]
+        while stack:
+            node = stack.pop()
+            for child in node.childItems():
+                if child.isVisible():
+                    stack.append(child)
+                    text = child.property("text")
+                    if isinstance(text, str) and text.strip():
+                        found.append(text.strip())
+        return found
+    command("engine.demo")
+    out["design_tab_closed"] = named("schematicDrawing") is None   # not kept behind the sketch
+    out["sketch_honesty"] = named("sketchHonesty").isVisible()
+    out["sketch_texts"] = texts()
+    for part in range(1, 8):
+        QMetaObject.invokeMethod(space, "openComponentWorkspace", Q_ARG("QVariant", f"n{part}"))
+        settle(0.3)
+        out["sketch_texts"] += texts()
+    out["design_calls"] = [total(), len(provider.calls) - solved, recorded() - before]
+    command("open.concept")
+    out["design_kept_pick"] = picked()[0]
+    assert concept.loadRecordJson(open_feed_record); settle(0.5)
+    out["design_other_record"] = [space.property("conceptKey"), [i.objectName()[11:] for i in items()
+                                                if i.objectName().startswith("designItem_")]]
+    window.setProperty("appMode", "analysis"); settle(0.3)
+
+    # 11. negative control
     calls.clear()
     iso.setMachAndSolve(3.0); settle()
     out["negative_control_calls"] = total()
@@ -462,6 +616,80 @@ def test_the_envelope_section_shows_one_shape_and_records_only_on_record(run):
     assert run["envelope_length"] > 0.35
     assert run["envelope_length_text"] == format(run["envelope_length"] * 1e3, ",.1f")
     assert sum("two cones" in t for t in run["envelope_warning"]) == 1
+
+
+def test_the_schematic_draws_the_record_and_records_nothing(run):
+    """LIQ-12."""
+    assert run["schematic_closed"] == [True, True] and run["schematic_open"] == [True, True]
+    assert run["schematic_title"] == "Staged combustion"
+    assert run["schematic_boxes"] == sorted([
+        "supply.oxidiser", "supply.fuel", "pump.oxidiser", "pump.fuel", "kick", "burner",
+        "turbine", "jacket", "injector", "chamber", "nozzle"])
+    assert run["schematic_lines"] == 14              # 10 streams, 3 shafts, 1 heat line
+    assert run["schematic_values"] > 35 and run["schematic_differs"] == []
+    assert run["schematic_unresolved"][0] == run["schematic_unresolved"][1]
+    assert run["schematic_cut"] == [] and max(run["schematic_outside"]) <= 0
+    assert run["schematic_name"].startswith("Cycle schematic, Staged combustion.")
+    assert run["schematic_calls"] == [0, 0, 0]
+
+
+def test_the_schematic_is_of_the_record_not_of_the_inputs(run):
+    """The stale-against-solved fixture: an edited input changes nothing that is drawn."""
+    assert not run["schematic_fresh"] and run["schematic_stale"] and run["schematic_kept"]
+    assert run["schematic_after_record"] == [True, False]
+
+
+def test_engine_design_without_a_record_names_the_page_to_open(run):
+    """LIQ-12 §7.4."""
+    assert run["design_empty"] == [True, True, 0]
+    assert "Open the Engine Concept page in the Liquid Engine group" in run["design_empty_text"]
+    assert run["design_led_to"] == ["analysis", True]
+
+
+def test_engine_design_shows_the_record_and_records_nothing(run):
+    assert run["design_drawn"] == [True, False, False, True]
+    assert run["design_status"].startswith("Recorded with")
+    assert sorted(run["design_list"]) == run["schematic_boxes"]
+    for way in ("mouse", "list", "keyboard"):
+        shown, expected = run[f"design_by_{way}"]
+        assert shown == expected, way
+    assert run["design_stale"] == [True, True, True]
+    assert run["design_calls"] == [0, 0, 0]
+    assert run["design_tab_closed"] and run["design_kept_pick"] == ["Cooling jacket"]
+
+
+def test_a_picked_component_is_brought_into_view(run):
+    """At 1366 px the drawing is wider than the tab: a bar says so, a pick scrolls to it."""
+    assert run["design_nozzle_hidden"] and run["design_bar"] >= 8
+    assert run["design_nozzle_shown"]
+
+
+def test_a_component_the_new_record_lacks_is_not_kept(run):
+    assert run["design_other_record"] == ["", ["injector", "chamber", "nozzle"]]
+
+
+def test_the_sketch_holds_no_value(run):
+    """No em dash waiting for a number, and no digit but a count or the zoom (§8.11)."""
+    assert run["sketch_honesty"] and "Main Chamber" in run["sketch_texts"]
+    assert "Not connected" in run["sketch_texts"]
+    counted = re.compile(r"\d+( components?)?|\d+%")
+    for text in run["sketch_texts"]:
+        assert text not in ("—", "-"), run["sketch_texts"]
+        assert not re.search(r"\d", text) or counted.fullmatch(text), text
+        for word in ("pintle", "regen", "fuel rich", "ox rich", "centrifugal", "LOX", "Vacuum",
+                     "gas generator"):
+            assert word.lower() not in text.lower(), text
+
+
+def test_no_mock_value_is_left_in_engine_design():
+    ui = PROJECT_ROOT / "ui"
+    assert not list(ui.rglob("MockEngineData.qml"))
+    for path in [*(ui / "engine").rglob("*.qml"), ui / "engine" / "model" / "qmldir"]:
+        text = path.read_text(encoding="utf-8")
+        for name in ("MockEngineData", "MockData", "readout:", "subtitle:", 'value: "—"'):
+            assert name not in text, (path.name, name)
+    data = (ui / "data" / "MockData.qml").read_text(encoding="utf-8")
+    assert re.findall(r"property \w+ (\w+)", data) == ["equationEntries"]
 
 
 def test_no_qml_warning(run):

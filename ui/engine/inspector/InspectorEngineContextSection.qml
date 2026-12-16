@@ -4,9 +4,8 @@ import "../../components"
 import "../model"
 
 /*
- * The project a component belongs to. Shown inside a component workspace,
- * where the surrounding engine has gone off screen and the user is one tab
- * removed from the thing that gives the numbers their meaning.
+ * The sketch a component belongs to. Shown inside a component's own tab, where
+ * the sketch has gone off screen.
  */
 InspectorSection {
     id: root
@@ -19,11 +18,10 @@ InspectorSection {
     }
     readonly property var definition: node ? ComponentRegistry.definition(node.type) : null
 
-    title: "Project"
+    title: "Sketch"
 
-    InspectorRow { label: "Engine"; value: EngineModel.engineName }
-    InspectorRow { label: "Cycle"; value: EngineModel.architecture }
-    InspectorRow { label: "Propellants"; value: EngineModel.propellants }
+    InspectorRow { label: "Name"; value: EngineModel.engineName }
+    InspectorRow { label: "Cycle"; value: EngineModel.architecture || "Not named" }
     InspectorRow {
         label: "Subsystem"
         value: root.definition ? ComponentRegistry.subsystemLabel(root.definition.category) : "—"

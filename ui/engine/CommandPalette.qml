@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import "../theme"
 import "../components"
-import "model"
 
 /*
  * Ctrl+K: type a few letters, run a command. A workstation with two modes and
@@ -16,9 +15,32 @@ Popup {
 
     property int highlighted: 0
 
+    readonly property var commands: [
+        { id: "open.concept",     label: "Show engine concept",       group: "Engine" },
+        { id: "open.layout",      label: "Show sketch",               group: "Engine" },
+        { id: "engine.new",       label: "New sketch…",               group: "Sketch" },
+        { id: "engine.demo",      label: "Load example sketch",       group: "Sketch" },
+        { id: "engine.fit",       label: "Fit sketch to view",        group: "Sketch" },
+        { id: "engine.fitselection", label: "Fit selection to view",  group: "Sketch" },
+        { id: "engine.problems",  label: "Show sketch problems",      group: "Sketch" },
+        { id: "view.focus",       label: "Focus workspace",           group: "View" },
+        { id: "view.project",     label: "Toggle project panel",      group: "View" },
+        { id: "view.inspector",   label: "Toggle inspector",          group: "View" },
+        { id: "add.tank",         label: "Add component: Tank",       group: "Components" },
+        { id: "add.pump",         label: "Add component: Pump",       group: "Components" },
+        { id: "add.injector",     label: "Add component: Injector",   group: "Components" },
+        { id: "add.chamber",      label: "Add component: Chamber",    group: "Components" },
+        { id: "add.nozzle",       label: "Add component: Nozzle",     group: "Components" },
+        { id: "mode.analysis",    label: "Switch to Analysis mode",   group: "Analysis" },
+        { id: "page.engineconcept", label: "Open Engine Concept page", group: "Analysis" },
+        { id: "page.isentropic",  label: "Open Isentropic Flow",      group: "Analysis" },
+        { id: "page.nozzlelab",   label: "Open Nozzle Lab",           group: "Analysis" },
+        { id: "page.equations",   label: "Open Equation Library",     group: "Analysis" }
+    ]
+
     readonly property string query: filter.text.trim().toLowerCase()
     readonly property var matches: {
-        var all = MockEngineData.commands
+        var all = root.commands
         if (query === "")
             return all
         return all.filter(function (c) {

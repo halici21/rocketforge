@@ -20,8 +20,8 @@ thermodynamic database.
 
 No engineering equation lives here or in QML. Every analysis page shows
 computed results or, for the Equation Library, reference relations as text;
-``ui/data/MockData.qml`` holds only that text and the Engine Design nozzle
-outline.
+``ui/data/MockData.qml`` holds only that text. Engine Design shows the recorded
+engine concept, and a sketch that has no values.
 """
 
 from __future__ import annotations

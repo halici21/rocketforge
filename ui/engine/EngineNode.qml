@@ -8,19 +8,16 @@ import "visuals"
  * EngineNode - one physical component on the canvas.
  *
  * There is a single node implementation rather than one file per component
- * type: everything that differs between a tank and a turbine (glyph, ports,
- * placeholder rows, size) is registry data. Adding a component type is a
+ * type: everything that differs between a tank and a turbine (glyph, ports)
+ * is registry data. Adding a component type is a
  * registry entry, not a new QML file, which is what lets the palette grow to
  * the twenty or thirty parts a real engine model needs.
  *
- * A node shows only enough to identify the component and its state. Numbers
- * that matter belong in the inspector and in the component workspace, so the
- * canvas stays readable at forty components.
+ * A node shows only enough to identify the component and how it is connected.
+ * It has no value, because a sketch has none.
  *
- * Two densities. In `normal` the component name is the loudest thing on the
- * node and the placeholder rows sit under it; in `compact` the node falls back
- * to the identity strip alone. Only the name and the glyph are held at full
- * strength in both - everything else is what gives way first.
+ * Two densities. `normal` shows the name over the component type; `compact`
+ * shows the name alone.
  */
 Item {
     id: node
@@ -29,11 +26,10 @@ Item {
     property string nodeId: ""
     property string type: ""
     property string name: ""
-    property var meta: null
     property bool nodeEnabled: true
 
     readonly property var definition: ComponentRegistry.definition(type)
-    readonly property var geometry: ComponentRegistry.nodeSize(type, EngineModel.detailLevel)
+    readonly property var geometry: ComponentRegistry.nodeSize(EngineModel.detailLevel)
     readonly property bool compact: EngineModel.detailLevel === "compact"
 
     readonly property bool selected: {
@@ -44,7 +40,6 @@ Item {
         EngineModel.graphRevision
         return EngineModel.nodeStatus(nodeId)
     }
-    readonly property var readout: meta && meta.readout ? meta.readout : []
 
     width: geometry.width
     height: geometry.height
@@ -75,7 +70,7 @@ Item {
     Item {
         id: header
         width: parent.width
-        height: ComponentRegistry.headerHeightFor(EngineModel.detailLevel)
+        height: parent.height
 
         ComponentGlyph {
             id: glyph
@@ -109,8 +104,8 @@ Item {
 
             Text {
                 width: parent.width
-                visible: !node.compact && node.meta && node.meta.subtitle
-                text: node.meta ? node.meta.subtitle : ""
+                visible: !node.compact
+                text: node.definition ? node.definition.displayName : ""
                 elide: Text.ElideRight
                 color: Theme.textMuted
                 font.family: Typography.sans
@@ -152,65 +147,6 @@ Item {
                 visible: statusHover.hovered
                 x: -width + parent.width
                 y: parent.height + 4
-            }
-        }
-    }
-
-    // ---- placeholder readout --------------------------------------------
-
-    Rectangle {
-        id: headerRule
-        visible: !node.compact && node.readout.length > 0
-        y: header.height
-        width: parent.width
-        height: Metrics.hairline
-        color: node.selected ? Theme.accent : Theme.divider
-        opacity: node.selected ? 0.35 : 1
-    }
-
-    Column {
-        visible: !node.compact
-        y: header.height + ComponentRegistry.bodyPadding
-        x: Metrics.spacing.m
-        width: parent.width - Metrics.spacing.m * 2
-        spacing: 0
-
-        Repeater {
-            model: node.readout
-
-            delegate: Item {
-                required property var modelData
-                width: parent.width
-                height: ComponentRegistry.rowHeight
-
-                Text {
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: modelData.label
-                    color: Theme.textMuted
-                    font.family: Typography.sans
-                    font.pixelSize: Typography.bodySmall
-                }
-
-                Row {
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 3
-
-                    Text {
-                        text: modelData.value
-                        color: modelData.value === "—" ? Theme.textDisabled : Theme.text
-                        font.family: Typography.mono
-                        font.pixelSize: Typography.readoutSmall
-                    }
-                    Text {
-                        visible: modelData.unit !== ""
-                        text: modelData.unit
-                        color: Theme.textMuted
-                        font.family: Typography.sans
-                        font.pixelSize: Typography.meta
-                    }
-                }
             }
         }
     }

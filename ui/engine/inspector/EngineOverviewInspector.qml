@@ -4,7 +4,7 @@ import "../../components"
 import "../model"
 
 /*
- * What the inspector shows when nothing is selected: the engine itself. An
+ * What the inspector shows when nothing is selected: the sketch itself. An
  * empty properties panel would waste the most valuable column on screen.
  */
 Column {
@@ -36,8 +36,9 @@ Column {
         }
 
         RFStatusChip {
-            text: root.componentCount === 0 ? "Empty" : MockEngineData.configurationState
-            tone: root.componentCount === 0 ? "neutral" : "warning"
+            text: root.componentCount === 0 ? "Empty sketch" : "Sketch"
+            tone: "neutral"
+            showDot: false
         }
     }
 
@@ -46,9 +47,7 @@ Column {
     InspectorSection {
         title: "Architecture"
 
-        InspectorRow { label: "Cycle"; value: EngineModel.architecture }
-        InspectorRow { label: "Propellants"; value: EngineModel.propellants }
-        InspectorRow { label: "Environment"; value: EngineModel.environment }
+        InspectorRow { label: "Cycle"; value: EngineModel.architecture || "Not named" }
     }
 
     InspectorSection {
@@ -64,24 +63,15 @@ Column {
         }
     }
 
-    InspectorSection {
-        title: "Performance"
-
-        InspectorRow { label: "Thrust"; value: "—"; numeric: true }
-        InspectorRow { label: "Chamber pressure"; value: "—"; numeric: true }
-        InspectorRow { label: "Mixture ratio"; value: "—"; numeric: true }
-
-        Text {
-            width: parent.width
-            text: "Engine performance needs the solver. These rows exist to show where it "
-                  + "will appear, and stay empty until then."
-            wrapMode: Text.WordWrap
-            lineHeight: Typography.proseLineHeight
-            lineHeightMode: Text.ProportionalHeight
-            color: Theme.textMuted
-            font.family: Typography.sans
-            font.pixelSize: Typography.meta
-        }
+    Text {
+        width: parent.width
+        text: "A sketch holds no values. The recorded engine is on the Engine Concept tab."
+        wrapMode: Text.WordWrap
+        lineHeight: Typography.proseLineHeight
+        lineHeightMode: Text.ProportionalHeight
+        color: Theme.textMuted
+        font.family: Typography.sans
+        font.pixelSize: Typography.meta
     }
 
     // ---- actions ---------------------------------------------------------
@@ -92,14 +82,14 @@ Column {
 
         RFButton {
             width: parent.width
-            text: "New engine…"
+            text: "New sketch…"
             compact: true
             onClicked: { if (root.inspector) root.inspector.newEngineRequested() }
         }
 
         RFButton {
             width: parent.width
-            text: EngineModel.nodes.count > 0 ? "Reload demo engine" : "Load demo engine"
+            text: EngineModel.nodes.count > 0 ? "Reload example sketch" : "Load example sketch"
             variant: "quiet"
             compact: true
             onClicked: { if (root.inspector) root.inspector.demoRequested() }
