@@ -448,19 +448,18 @@ def run(tmp_path_factory, request):
 
 
 @pytest.fixture(scope="module")
-def drawn_records():
+def drawn_records(stub_provider_class):
     """One record of each cycle, with and without a jacket, and the two open ones."""
     from dataclasses import replace
 
     import test_engine_closed_cycle as closed
     import test_engine_schematic as drawn
     from rocketforge.application.analysis import thermochemistry_provider as gateway
-    from conftest import StubProvider
 
     patch = pytest.MonkeyPatch()
     patch.setattr(gateway, "_availability", gateway.ProviderAvailability(
         status="available", usable=True, version="stub", library_version="0.0-stub"))
-    patch.setattr(gateway, "_provider", StubProvider())
+    patch.setattr(gateway, "_provider", stub_provider_class())
     feed, cycle, inputs = drawn.FeedArchitecture, drawn.CyclePreference, drawn.ConceptInputs
     out = {"open_feed": drawn.recorded(feed.AUTO),
            "open_cycle": drawn.recorded(feed.PUMP_FED, cycle.AUTO)}
