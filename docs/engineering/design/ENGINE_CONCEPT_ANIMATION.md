@@ -1,6 +1,7 @@
 # Engine concept animation — the teaching layer of the Liquid Engine chain
 
-**Status: ACCEPTED under delegation (2026-12-16).** The owner asked on
+**Status: ACCEPTED under delegation and IMPLEMENTED on its branch (2026-12-16, §12); not
+merged.** The owner asked on
 2026-12-16 for interactive animations of the cycles and of the whole engine
 concept, with <https://sunumatik.vercel.app/> as an example, and delegated the
 design decisions of this track. Each decision taken is in §10 and can be
@@ -204,7 +205,8 @@ and is labelled illustrative.
 
 Left, the scene with its tabs and, under it, the motion bar. Right, a panel: the
 step, its relation, the values of what is lit, and what the motion means. At
-1366 × 768 the panel stays and the scene scrolls.
+1366 × 768 the panel stays and the scene scrolls: a step scrolls to what it lights.
+While a preview runs, its panel takes the place of the step's words.
 
 ## 8. What-if preview
 
@@ -288,3 +290,91 @@ another O/F needs a chemistry call.
 Engine start and shutdown, throttling, any time history; tanks and valves; a
 preburner's or pump's inner design; sound; export of an animation; a 3D view of the
 recorded chamber, which the shared viewport could draw from the same section.
+
+## 12. Implementation (2026-12-16)
+
+Built on the branch `claude/engine-concept-animations-dd2c2c`, one part per commit:
+this document, the moving cycle on the record, the lesson page, the component scenes,
+the preview. No file under `rocketforge/engine/` or `rocketforge/engineering/` changed,
+and no record version or ledger row.
+
+**Changed against the design above while building**
+
+| Point | Built |
+| --- | --- |
+| Labels on leader lines (§6) | names beside the parts and a table of rows under them: rows stay aligned and nothing crosses a pipe |
+| Scaled lengths (§4.3) | O/F bars added |
+| Cooling without a cycle | the scene needs only a stated coolant |
+| Thrust | an arrow in the nozzle scene, direction only |
+
+**Found while building, and corrected**
+
+- The shaft's symbol stood on a fuel line that turns back. The symbol now takes a free
+  place, with a test on every recorded topology.
+- With an open coolant the jacket's stream was drawn with drive-gas marks. Such a record
+  now has no cooling scene and says why.
+- At the end of a preview slider's range the same value called the model again.
+- Two faults passed the first tests: a throat drawn at twice its height, and a scene that
+  showed a label in place of its value. Both have a test now.
+
+### 12.1 Measured
+
+On the development machine, Windows 11, PySide6 6.12.0, Direct3D 11, display 165 Hz,
+stub chemistry provider. Other machines will differ.
+
+**Frame cost**, window 1920 × 1080, 5 s per view, staged and full-flow records:
+
+| State | Frames/s | Median gap | 99th percentile | Longest | Processor, share of one core |
+| --- | --- | --- | --- | --- | --- |
+| Cycle, playing | 165 | 6.2 ms | 7.5 ms | 8.6 ms | 44 to 56 % |
+| Six scenes, playing | 165 | 6.1 to 6.4 ms | 7.2 to 7.6 ms | 10.8 ms | 21 to 46 % |
+| Cycle at 2× | 165 | 6.3 ms | 7.5 ms | 14.4 ms | 52 % |
+| Paused | 0 | – | – | – | 3 % |
+| Another page shown | 0 | – | – | – | 1 % |
+
+The clock follows the display, so a 60 Hz display asks for fewer frames.
+
+**Memory**, private bytes after collection, deferred deletions dispatched:
+
+| State | Private | Items in the window |
+| --- | --- | --- |
+| Control: 40 MB held, then released | +40.6 MB, then +0.6 MB | 845 |
+| After 5 rounds of 49 views | 771.9 MB | 1 162 |
+| After 20 rounds | 774.7 MB | 1 162 |
+| After 40 rounds | 775.8 MB | 1 162 |
+| After 60 rounds (2 940 views) | 775.6 MB | 1 162 |
+| Playing for 3 minutes | 775.6 MB, no growth | 1 899 |
+| After 3 000 slider changes in the preview | 777.3 MB | 1 706 |
+
+The first rounds load components and fonts; from round 30 on there is no growth.
+
+### 12.2 Checks
+
+- **Deliberate faults**, one at a time in an exported copy: 23 of 23 caught, two of them
+  only after the tests above were added.
+- **Screenshots** at 1920 × 1080 and 1366 × 768, dark and light, for each cycle, with a
+  bell and a cone, and four frames in time of the turbopump and the cooling scene: looked
+  at, no QML warning. The captures show a concept loaded from a file, so they carry the
+  stale notice. Each cycle, size and theme was seen, not every combination of them.
+- **Motion audit** of `ui/pages/engineanimation`: 0 warnings, every duration a token.
+- **Solver calls**: 0 while opening, playing, stepping, picking and browsing; one per
+  changed slider while a preview runs. Records made: 0.
+- **Full suite** in the PySide6 6.12.0 environment: **11 135 passed, 24 skipped,
+  0 failed** (19 min 38 s, 2026-12-16, commit `9a48b9a`). Of the skips, 20 need evidence held only on
+  the developer's machine (`/acceptance/`, the research registry), 3 describe an environment
+  without CEA or CoolProp, and 1 needs SciPy.
+- **The first full run was not clean**: 2 failed, 17 errors. Two causes were in this work:
+  the window test imported the stub provider from another folder's `conftest`, and the
+  singleton scan did not know `EngineAnimation`. Both are corrected. The third,
+  `test_vehicle_sizing_controller.py::test_the_trade_runs_on_request_one_rocket_per_turn`,
+  ran over its own 60 s limit in that run, and took 6 s alone and in the second run. This work
+  does not touch its code. Other test runs were using the machine afterwards; whether they
+  did at that moment was not recorded, so **the cause is unknown**.
+
+### 12.3 Not verified
+
+- The two older environments with PySide6 6.10.2, `.venv` and `.venv-cea`.
+- A real chemistry record on the page: the sample records use the test suite's stub
+  provider, so their temperatures are not those of an engine.
+- A display other than 165 Hz, a machine without Direct3D 11, and the packaged build.
+- A screen reader on the scenes. Their names and roles are set.
