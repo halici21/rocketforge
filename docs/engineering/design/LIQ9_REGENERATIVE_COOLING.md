@@ -157,6 +157,11 @@ They use a fixed 48-point Gauss-Legendre rule. The converging wall is the
 LIQ-5 cone; the rounding at the throat that r_c describes is not in the area.
 The injector face is not cooled by this flow.
 
+**Since LIQ-14** an engine with a stated nozzle contour takes the same flux over
+that wall: the throat's two arcs and a cone or a bell. ε_c keeps its meaning and
+θ_d does not apply (`LIQ14_NOZZLE_CONTOUR.md` §4). Without a contour nothing
+here changed.
+
 ### 3.4 Coolant
 
     ṁ_c = x_c ṁ_branch,   p_o = p_i − Δp_jacket,   h(T_o, p_o) = h(T_i, p_i) + Q/ṁ_c
@@ -202,7 +207,7 @@ Group **Cooling**, source gate LIQ-9. C = Computed, S = Stated.
 | Throat heat flux | C |
 | Chamber-cylinder heat flux | C |
 | Cooled to area ratio | S |
-| Half-angle of the cooled diverging cone | S; Not applicable when the cooled wall ends at the throat |
+| Half-angle of the cooled diverging cone | S; Not applicable when the cooled wall ends at the throat or is a LIQ-14 contour |
 | Cooled wall area | C |
 | Total heat load | C |
 | Coolant | S |
@@ -265,7 +270,8 @@ and refuses a record whose version does not match its content.
 
 Cooling channels, coolant-side film coefficient, wall conduction and wall
 temperature, materials, jacket pressure loss, film, dump, transpiration,
-radiation and ablative cooling, nozzle contour, boiling, coking, the effect of
+radiation and ablative cooling, nozzle contour (since in LIQ-14), boiling,
+coking, the effect of
 the returned heat on LIQ-4 and LIQ-6, and the expander turbine (LIQ-10).
 
 ## 9. Decisions taken under delegation (2026-12-15)

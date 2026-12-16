@@ -372,6 +372,37 @@ def _drive() -> dict:
     out["envelope_warning"] = [i.property("text") for i in items()
                                if i.objectName() == "conceptWarning"]
 
+    # 8b. the nozzle contour (LIQ-14): it takes its shape from the envelope section
+    def fields_of(prefix):
+        return sorted(i.objectName()[len(prefix):] for i in items()
+                      if i.objectName().startswith(prefix))
+    calls.clear()
+    solved, before = len(provider.calls), recorded()
+    out["contour_fields"] = [fields_of("conceptContour_")]
+    concept.setNozzleShape(2); settle()
+    out["contour_fields"].append(fields_of("conceptContour_"))
+    out["cone_field"] = ["diverging_half_angle" in fields_of("conceptCooling_")]
+    for key, text in (("upstream_radius", "1"), ("downstream_radius", "0.4"),
+                      ("initial_angle", "30"), ("exit_angle", "8.5")):
+        type_into("conceptContour_" + key, text)
+    out["cone_field"].append("diverging_half_angle" in fields_of("conceptCooling_"))
+    out["contour_typed_calls"] = [total(), len(provider.calls) - solved, recorded() - before]
+    out["contour_field_text"] = named("conceptContour_initial_angle").property("text")
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(1.2)
+    out["contour_record"] = [recorded() - before, concept.result().schema_version]
+    out["contour_efficiency"] = concept.result().row("contour.divergence_efficiency").value
+    out["contour_efficiency_text"] = named(
+        "conceptValue_contour.divergence_efficiency").property("text")
+    out["contour_warning"] = [i.property("text") for i in items()
+                              if i.objectName() == "conceptWarning"]
+    for key in ("upstream_radius", "downstream_radius", "initial_angle", "exit_angle"):
+        type_into("conceptContour_" + key, "")
+    out["cone_field"] += ["diverging_half_angle" in fields_of("conceptCooling_"),
+                          named("conceptCooling_diverging_half_angle").property("text")]
+    concept.setNozzleShape(1); settle()
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
+    out["contour_cleared"] = concept.result().schema_version
+
     # 9. the cycle schematic (LIQ-12): the same record, drawn
     calls.clear()
     solved, before = len(provider.calls), recorded()
@@ -616,6 +647,22 @@ def test_the_envelope_section_shows_one_shape_and_records_only_on_record(run):
     assert run["envelope_length"] > 0.35
     assert run["envelope_length_text"] == format(run["envelope_length"] * 1e3, ",.1f")
     assert sum("two cones" in t for t in run["envelope_warning"]) == 1
+
+
+def test_the_contour_section_follows_the_shape_and_replaces_the_cooled_cone(run):
+    """LIQ-14."""
+    radii = ["downstream_radius", "upstream_radius"]
+    assert run["contour_fields"] == [radii, radii[:1] + ["exit_angle", "initial_angle"]
+                                     + radii[1:]]
+    assert run["cone_field"] == [True, False, True, "15"]      # hidden, not forgotten
+    assert run["contour_typed_calls"] == [0, 0, 0]
+    assert run["contour_field_text"] == "30"
+    assert run["contour_record"] == [1, 7]
+    assert 0.97 < run["contour_efficiency"] < 1.0
+    assert run["contour_efficiency_text"] == format(run["contour_efficiency"], ".4f")
+    assert run["contour_cleared"] == 6
+    # the cooling section holds a throat curvature of 1.5, outside the wall's 0.4 to 1
+    assert sum("two wall radii" in t for t in run["contour_warning"]) == 1
 
 
 def test_the_schematic_draws_the_record_and_records_nothing(run):

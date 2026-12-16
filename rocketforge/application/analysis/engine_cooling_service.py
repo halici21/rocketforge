@@ -13,6 +13,9 @@ the wall temperature and the throat curvature are stated, and not otherwise.
 
 ``cooling_warnings`` reads a record's own rows, so a loaded record warns the
 same way (``docs/engineering/design/LIQ9_REGENERATIVE_COOLING.md`` §5).
+
+With a LIQ-14 contour the same flux is taken over that wall, and the cooled
+cone's half-angle does not apply (``LIQ14_NOZZLE_CONTOUR.md`` §4).
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from rocketforge.engineering.heat_transfer import (
     HotGas,
     Throat,
     adiabatic_wall_temperature,
+    contour_heat,
     coolant_fluid,
     coolant_outlet,
     heat_flux,
@@ -42,9 +46,10 @@ from .engine_power_service import Ledger, ConceptWarning
 
 if TYPE_CHECKING:
     from .engine_concept_service import ConceptBasis
+    from .engine_contour_service import Contour
 
-__all__ = ["COOLING_FIELD_DISPLAY", "COOLING_NOTE_ROWS", "cooling_rows", "cooling_warnings",
-           "hot_gas"]
+__all__ = ["COOLING_FIELD_DISPLAY", "COOLING_NOTE_ROWS", "cooling_field_display", "cooling_rows",
+           "cooling_warnings", "hot_gas"]
 
 S, C, U, NA = RowState.STATED, RowState.COMPUTED, RowState.UNRESOLVED, RowState.NOT_APPLICABLE
 BAR = 1.0e5
@@ -77,6 +82,12 @@ COOLING_FIELD_DISPLAY: tuple[tuple[str, str, str, float, float], ...] = (
     ("temperature_limit", "Coolant outlet limit", "K", 1.0, 10.0),
     ("coolant_cp", "Stated coolant cp", "J/(kg·K)", 1.0, 50.0),
 )
+
+
+def cooling_field_display(contoured: bool) -> tuple[tuple[str, str, str, float, float], ...]:
+    """The fields the page shows: a LIQ-14 contour replaces the cooled cone."""
+    return tuple(row for row in COOLING_FIELD_DISPLAY
+                 if not (contoured and row[0] == "diverging_half_angle"))
 
 
 def _bar(value: float) -> str:
@@ -165,7 +176,8 @@ def _outlet(cooling: CoolingInputs, propellant: str, pressure: float | None, pre
             f"{found.model}, {fluid.name.lower()}, {phases.replace('_', ' ')}")
 
 
-def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs) -> tuple[list, dict[str, str]]:
+def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs, contour: "Contour | None" = None
+                 ) -> tuple[list, dict[str, str]]:
     """The cooling rows and the provenance of the gas and the coolant."""
     ledger = Ledger(_TABLE, "cooling", COOLING_GATE)
     sizing, geometry = basis.sizing, basis.geometry
@@ -181,6 +193,8 @@ def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs) -> tuple[list, d
     ledger.stated("coolant_temperature_limit", cooling.temperature_limit)
     if end == 1.0:
         ledger.put("diverging_half_angle", NA, reason="the cooled wall ends at the throat")
+    elif contour is not None:
+        ledger.put("diverging_half_angle", NA, reason="the cooled wall is the LIQ-14 contour")
     else:
         ledger.stated("diverging_half_angle", cooling.diverging_half_angle)
 
@@ -236,16 +250,27 @@ def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs) -> tuple[list, d
     elif nozzle is not None and end > nozzle:
         wall_missing.append(f"the cooled wall ends at A/At {end:g}, beyond the nozzle exit at "
                             f"{nozzle:g}")
+    elif contour is not None:
+        wall_missing += [reason for reason in (
+            contour.converging_why, contour.diverging_why if end > 1.0 else "") if reason]
     elif end > 1.0 and cooling.diverging_half_angle is None:
         wall_missing.append("half-angle of the cooled diverging cone not stated")
     load_why = "; ".join(wall_missing + ([chamber_why] if load is None else []))
     if wall_missing:
         load = None
-    elif load is not None and end > 1.0:
+    elif load is not None and (end > 1.0 or contour is not None):
         assert gas is not None and throat is not None
         try:
-            load = wall_heat(gas, throat, wall, cooled_area_ratio=end,
-                             diverging_half_angle=cooling.diverging_half_angle, **shape)
+            if contour is None:
+                load = wall_heat(gas, throat, wall, cooled_area_ratio=end,
+                                 diverging_half_angle=cooling.diverging_half_angle, **shape)
+            else:
+                ahead, behind = contour.converging, contour.diverging
+                assert ahead is not None
+                load = contour_heat(
+                    gas, throat, wall, contraction_ratio=ahead.contraction_ratio,
+                    cylinder_area=ahead.cylinder_area, converging=ahead.stations(),
+                    diverging=() if behind is None or end == 1.0 else behind.stations(end))
         except HeatFluxError as error:
             load, load_why = None, str(error)
     ledger.computed("cooled_wall_area", None if load is None else load.area, load_why)

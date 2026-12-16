@@ -566,7 +566,7 @@ def test_the_record_round_trips(full):
 
 def test_unknown_schema_version_or_a_hand_edit_is_refused(full):
     payload = json.loads(record(full).to_json())
-    for change in ({"schema": "rocketforge.other"}, {"version": 5}, {"version": 7}):
+    for change in ({"schema": "rocketforge.other"}, {"version": 5}, {"version": 8}):
         with pytest.raises(RequirementFormatError):
             ConceptRecord.from_dict({**payload, **change})
     edited = json.loads(json.dumps(payload))

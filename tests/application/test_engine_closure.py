@@ -423,7 +423,8 @@ def test_the_group_is_whole_and_changes_no_upstream_row(stub_gateway):
     want = [f"closure.{key}" + (f".{b}" if b else "") for key, _l, _u, branched in CLOSURE_ROWS
             for b in (BRANCHES if branched else ("",))]
     assert [x.id for x in r.rows_of("closure")] == want
-    assert list(dict.fromkeys(x.group for x in r.rows)) == [key for key, _title in GROUPS]
+    assert list(dict.fromkeys(x.group for x in r.rows)) == [
+        key for key, _title in GROUPS if key != "contour"]            # LIQ-14's, when one is stated
     for group in ("requirement", "chamber", "injector", "cycle", "mass"):
         assert r.rows_of(group) == plain.rows_of(group), group
     # a gas generator is fed ahead of the jacket, so its gas does not know the coolant

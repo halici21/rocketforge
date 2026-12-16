@@ -4,8 +4,8 @@ Three steps, kept apart (``docs/engineering/design/VAL1_RL10A33A_COMPARISON.md``
 
 * **relations** -- each LIQ-8 to LIQ-10 relation on the report's own printed inputs, through the functions the program
   itself calls, so that no upstream error reaches a row;
-* **contour** -- LIQ-9's local heat flux summed over the printed contour instead of LIQ-9's cylinder and cones;
-* **record** -- LIQ-2 to LIQ-10 run as the page runs them on one set of stated inputs, and read from the record.
+* **contour** -- LIQ-9's local heat flux summed over the printed contour instead of the LIQ-14 wall;
+* **record** -- LIQ-2 to LIQ-14 run as the page runs them on one set of stated inputs, and read from the record.
 
 A fourth row set puts LIQ-9's heat beside the five heats inferred from engine tests.
 
@@ -24,7 +24,9 @@ from rocketforge.comparison import rl10a33a_1997 as rl10
 from rocketforge.core.constants import STANDARD_GRAVITY, UNIVERSAL_GAS_CONSTANT
 from rocketforge.core.errors import InputError
 from rocketforge.engine.concept import ConceptInputs, ConceptRecord
+from rocketforge.engine.contour import ContourInputs
 from rocketforge.engine.cooling import CoolingInputs
+from rocketforge.engine.envelope import EnvelopeInputs, NozzleShape
 from rocketforge.engine.injector import LossMode
 from rocketforge.engine.power import PowerInputs
 from rocketforge.engine.requirement import (
@@ -45,6 +47,7 @@ from rocketforge.engineering.chamber_geometry import (
     conical_frustum_volume,
     converging_length,
 )
+from rocketforge.engineering.chamber_geometry.nozzle_length import bell_nozzle_length
 from rocketforge.engineering.heat_transfer import (
     CoolantError,
     HeatFluxError,
@@ -53,7 +56,13 @@ from rocketforge.engineering.heat_transfer import (
     coolant_fluid,
     coolant_outlet,
     heat_flux,
-    wall_heat,
+)
+from rocketforge.engineering.heat_transfer import contour_heat as wall_heat
+from rocketforge.engineering.nozzle_contour import (
+    ConvergingWall,
+    DivergingWall,
+    bell_wall,
+    converging_wall,
 )
 from rocketforge.engineering.power_cycle import (
     Demand,
@@ -75,6 +84,9 @@ __all__ = ["PAIR", "Rl10Outcome", "run_rl10_comparison", "stated_inputs"]
 PAIR: Final = "sutton-o2-h2"
 #: LIQ-2 asks for a burn time. No compared row reads it.
 BURN_TIME: Final = 1.0
+#: Exit wall angle of the parabola, degrees: NASA SP-8120 Fig. 5(b) (p. 15) read at area ratio 61 for a bell of
+#: 74 %, to about 1 degree. Table E1's last two nodes and the exit at 46.3 in give 9 to 10.
+EXIT_ANGLE: Final = 9.2
 
 
 def _si(value: float | None, unit: str) -> float:
@@ -111,12 +123,11 @@ def _radius_ratio(node: float) -> float:
 
 
 def _shape() -> dict[str, float]:
-    """LIQ-5's and LIQ-9's wall, read from Table E1. Lengths in m, angles in rad."""
+    """The wall ahead of the throat, read from Table E1. Lengths in m, angles in rad."""
     throat = math.sqrt(_si(rl10.OVERALL["throat_area_in2"], "in^2") / math.pi)
     inch = 0.0254
     last, contraction = rl10.CONTOUR[0]
     converging = math.atan((_radius_ratio(-6.068) - 1.0) * throat / (6.068 * inch))
-    diverging = math.atan((_radius_ratio(41.84) - 1.0) * throat / (41.84 * inch))
     chamber = math.sqrt(contraction) * throat
     cone = converging_length(chamber, throat, converging)
     cylinder = -last * inch - cone
@@ -125,7 +136,6 @@ def _shape() -> dict[str, float]:
     return {
         "throat_radius": throat, "contraction_ratio": contraction, "converging_half_angle": converging,
         "cylinder_length": cylinder, "characteristic_length": volume / (math.pi * throat ** 2),
-        "diverging_half_angle": diverging,
         "curvature_ratio": (run ** 2 + rise ** 2) / (2.0 * rise) / throat,
     }
 
@@ -192,10 +202,27 @@ def stated_inputs() -> tuple[EngineRequirement, dict[str, Any], ConceptInputs]:
         cooling=CoolingInputs(
             wall_temperature=_si(rl10.JACKET["maximum_metal_temperature_r"], "R"),
             throat_curvature=shape["curvature_ratio"], cooled_area_ratio=top["area_ratio"],
-            diverging_half_angle=shape["diverging_half_angle"], coolant="fuel", coolant_share=1.0,
+            coolant="fuel", coolant_share=1.0,
             inlet_temperature=_si(jacket_in.total_temperature, "R"),
-            inlet_pressure=jacket_in.total_pressure * psi))
+            inlet_pressure=jacket_in.total_pressure * psi),
+        envelope=EnvelopeInputs(shape=NozzleShape.BELL, bell_fraction=(
+            rl10.NOZZLE["length_in"] * 0.0254
+            / bell_nozzle_length(shape["throat_radius"], top["area_ratio"], 1.0))),
+        contour=ContourInputs(
+            upstream_radius=shape["curvature_ratio"], downstream_radius=0.0,
+            initial_angle=math.radians(rl10.NOZZLE["initial_angle_deg"]),
+            exit_angle=math.radians(EXIT_ANGLE)))
     return requirement, settings, inputs
+
+
+def _walls(inputs: ConceptInputs) -> tuple[ConvergingWall, DivergingWall]:
+    """The LIQ-14 wall of step C's inputs on the printed throat."""
+    shape, contour = _shape(), inputs.contour
+    throat, contraction = shape["throat_radius"], shape["contraction_ratio"]
+    ahead = converging_wall(throat, shape["characteristic_length"] * math.pi * throat ** 2, contraction,
+                            shape["converging_half_angle"], contour.upstream_radius)
+    return ahead, bell_wall(throat, rl10.OVERALL["area_ratio"], inputs.envelope.bell_fraction,
+                            contour.downstream_radius, contour.initial_angle, contour.exit_angle)
 
 
 # =============================================================================
@@ -333,16 +360,14 @@ def _injected_rows(basis: Any, gas: HotGas) -> dict[str, tuple[float, str]]:
     }
 
 
-def _cone_heat(gas: HotGas, cooling: CoolingInputs) -> float:
-    """LIQ-9's heat on the printed throat: a cylinder and two cones."""
-    shape = _shape()
-    assert cooling.wall_temperature and cooling.throat_curvature and cooling.cooled_area_ratio
-    radius = shape["throat_radius"]
+def _jacket_heat(gas: HotGas, inputs: ConceptInputs) -> float:
+    """LIQ-9's heat over the LIQ-14 wall, on the printed throat."""
+    cooling, (ahead, behind) = inputs.cooling, _walls(inputs)
+    assert cooling.wall_temperature and cooling.throat_curvature
+    radius = ahead.throat_radius
     return wall_heat(gas, Throat(2.0 * radius, cooling.throat_curvature * radius), cooling.wall_temperature,
-                     contraction_ratio=shape["contraction_ratio"],
-                     converging_half_angle=shape["converging_half_angle"],
-                     cylinder_length=shape["cylinder_length"], cooled_area_ratio=cooling.cooled_area_ratio,
-                     diverging_half_angle=cooling.diverging_half_angle).total
+                     contraction_ratio=ahead.contraction_ratio, cylinder_area=ahead.cylinder_area,
+                     converging=ahead.stations(), diverging=behind.stations(cooling.cooled_area_ratio)).total
 
 
 def contour_heat(gas: HotGas, throat: Throat, wall_temperature: float,
@@ -425,7 +450,7 @@ def run_rl10_comparison(*, fluids: Any = None,
         gas, why = hot_gas(basis)
         if gas is None:
             raise _Refused(why)
-        relations["jacket_heat"] = (_cone_heat(gas, inputs.cooling), "W")
+        relations["jacket_heat"] = (_jacket_heat(gas, inputs), "W")
         relations |= _injected_rows(basis, gas)
         radius = _shape()["throat_radius"]
         contour = compare(rl10.RL10A33A_1997, _seen({"jacket_heat": (contour_heat(
@@ -437,7 +462,7 @@ def run_rl10_comparison(*, fluids: Any = None,
             gas, why = hot_gas(solve(point, settings))
             if gas is None:
                 raise _Refused(why)
-            heats[rl10.heat_key(ratio)] = (_cone_heat(gas, inputs.cooling), "W")
+            heats[rl10.heat_key(ratio)] = (_jacket_heat(gas, inputs), "W")
     except (_Refused, HeatFluxError) as error:
         refused.append(f"chamber chain: {error}")
     return Rl10Outcome(

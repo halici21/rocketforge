@@ -131,6 +131,8 @@ because the jump between them is the result.*
   for float.
 - **Honest drawings.** Schematics are labelled for what they are. RocketForge's
   solvers are 0-D/1-D, so it draws no CFD, no flame and no fabricated contour.
+  The one 2-D solution, behind the divergence efficiency of the Engine Concept,
+  is a number in the ledger and is not drawn.
 
 ### Verification and freeze status
 
@@ -147,8 +149,8 @@ because the jump between them is the result.*
 - **Engine Design solves nothing.** It displays the concept recorded on the
   Engine Concept page. Its sketch has no values, and nothing is propagated along
   a sketch connection.
-- **Performance is the ideal-rocket model**, with no efficiency factors and no
-  nozzle contour design.
+- **Performance is the ideal-rocket model**, with no efficiency factors. The
+  Engine Concept evaluates a nozzle contour that you state. It designs none.
 - **SI only.** The unit system is fixed to SI. The one exception is pressure
   entry in Thermochemistry, Fluid Properties and Line, which takes Pa, bar or
   MPa.

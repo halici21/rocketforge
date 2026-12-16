@@ -60,7 +60,6 @@ def test_the_wall_is_read_from_table_e1():
     r_t = math.sqrt(19.19 / math.pi)                                       # in
     assert shape["throat_radius"] == pytest.approx(r_t * 0.0254, rel=1e-12)
     assert math.tan(shape["converging_half_angle"]) == pytest.approx((math.sqrt(3.65) - 1.0) * r_t / 6.068, rel=1e-12)
-    assert math.tan(shape["diverging_half_angle"]) == pytest.approx((math.sqrt(56.1) - 1.0) * r_t / 41.84, rel=1e-12)
     cone = (math.sqrt(4.27) - 1.0) * shape["throat_radius"] / math.tan(shape["converging_half_angle"])
     assert cone + shape["cylinder_length"] == pytest.approx(12.00 * 0.0254, rel=1e-12)
     # L*, by the frustum's volume worked here
@@ -70,6 +69,22 @@ def test_the_wall_is_read_from_table_e1():
     r_c = shape["curvature_ratio"] * r_t
     rise = (math.sqrt(1.62) - 1.0) * r_t
     assert 2.018 ** 2 + (r_c - rise) ** 2 == pytest.approx(r_c ** 2, rel=1e-12)
+
+
+def test_the_nozzle_is_the_printed_one():
+    """LIQ-14: 46.3 in long from a sharp throat to area ratio 61, starting at 32.5 degrees."""
+    _requirement, _settings, inputs = val1.stated_inputs()
+    ahead, behind = val1._walls(inputs)
+    r_t = math.sqrt(19.19 / math.pi) * 0.0254
+    assert behind.length == pytest.approx(46.3 * 0.0254, rel=1e-12)
+    assert behind.radius(behind.length) == pytest.approx(r_t * math.sqrt(61.0), rel=1e-12)
+    assert behind.slope(1e-9) == pytest.approx(math.tan(math.radians(32.5)), rel=1e-6)
+    assert ahead.arc == val1._shape()["curvature_ratio"] == inputs.cooling.throat_curvature
+    volume = val1._shape()["characteristic_length"] * math.pi * r_t ** 2
+    assert 0.0 < ahead.cylinder_length and ahead.length < 12.5 * 0.0254
+    assert math.pi * (2.0 * ahead.cylinder_length) * r_t ** 2 < volume
+    # the same nozzle with the older throat: the insert narrows it and raises the area ratio
+    assert (5.14 / 2.0) ** 2 * 57.0 == pytest.approx((r_t / 0.0254) ** 2 * 61.0, rel=0.02)
 
 
 def test_the_two_fuel_stages_and_the_shaft_keep_the_printed_power():

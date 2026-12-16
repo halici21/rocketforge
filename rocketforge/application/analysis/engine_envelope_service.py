@@ -32,6 +32,7 @@ from .engine_power_service import ConceptWarning, Ledger
 
 if TYPE_CHECKING:
     from .engine_concept_service import ConceptBasis
+    from .engine_contour_service import Contour
 
 __all__ = ["ENVELOPE_FIELD_DISPLAY", "ENVELOPE_NOTE_ROWS", "envelope_field_display",
            "envelope_warnings", "mass_rows"]
@@ -47,6 +48,7 @@ NO_SHAPE = "nozzle shape not stated"
 NO_ALLOWANCE = "radial allowance not stated"
 NO_FORWARD = "length ahead of the injector face not stated"
 LOSS_NOTE = "a length, not a contour: its divergence loss is not in the ideal Cf but in η_CF"
+CONTOUR_NOTE = "of the LIQ-14 contour, throat plane to exit plane"
 #: Rows whose notes the page shows at all times.
 ENVELOPE_NOTE_ROWS = frozenset({"nozzle_length", "hot_gas_diameter", "envelope_diameter",
                                 "thrust_to_weight"})
@@ -100,11 +102,13 @@ def _hot_gas_diameter(basis: "ConceptBasis") -> tuple[float | None, str]:
     return max(exit_, chamber), "nozzle exit" if exit_ >= chamber else "chamber"
 
 
-def mass_rows(basis: "ConceptBasis", inputs: ConceptInputs) -> list[ConceptRow]:
+def mass_rows(basis: "ConceptBasis", inputs: ConceptInputs,
+              contour: "Contour | None" = None) -> list[ConceptRow]:
     """The whole "Mass and envelope" group.
 
     With no LIQ-11 input stated it is LIQ-7's three rows, so a record without
-    them keeps its version (§7, R7).
+    them keeps its version (§7, R7). With a LIQ-14 contour the lengths are its
+    own (``LIQ14_NOZZLE_CONTOUR.md`` §3).
     """
     mass, envelope = _mass_row(inputs), inputs.envelope
     if envelope.empty:
@@ -129,11 +133,20 @@ def mass_rows(basis: "ConceptBasis", inputs: ConceptInputs) -> list[ConceptRow]:
             ledger.stated("bell_fraction", envelope.bell_fraction)
 
     nozzle, why = _nozzle_length(basis, envelope)
-    ledger.computed("nozzle_length", nozzle, why, note=LOSS_NOTE)
     chamber = basis.geometry.value("injector_to_throat_length")
+    chamber_why = "no injector-face-to-throat length from LIQ-5"
+    if contour is not None:
+        wall = contour.diverging
+        # a bell's length is stated, whether or not its wall angles fit it
+        if envelope.shape is NozzleShape.CONICAL:
+            nozzle, why = (None if wall is None else wall.length), contour.diverging_why
+        chamber = None if contour.converging is None else contour.converging.length
+        chamber_why = contour.converging_why
+    ledger.computed("nozzle_length", nozzle, why, note=LOSS_NOTE if contour is None
+                    or contour.diverging is None else CONTOUR_NOTE)
     reasons = [why] if why else []
     if chamber is None:
-        reasons.append("no injector-face-to-throat length from LIQ-5")
+        reasons.append(chamber_why)
     inner = None if nozzle is None or chamber is None else chamber + nozzle
     ledger.computed("thrust_chamber_length", inner, "; ".join(reasons))
     ledger.stated("forward_length", envelope.forward_length)

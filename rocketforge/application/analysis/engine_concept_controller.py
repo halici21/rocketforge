@@ -1,9 +1,9 @@
-"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-12).
+"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-14).
 
 It reads the trade, sizing, geometry, injector and feed-network controllers,
 holds the inputs the concept page states (engine mass and its basis, η_c*,
-η_CF, the regenerative-cooling and engine-envelope inputs and, for a pump-fed engine with a stated
-cycle, that cycle's power-balance inputs), and records **only** from
+η_CF, the regenerative-cooling, engine-envelope and nozzle-contour inputs and, for a pump-fed engine
+with a stated cycle, that cycle's power-balance inputs), and records **only** from
 :meth:`recordConcept`. Opening the page, editing an input, expanding the
 database context, or any change upstream never records: a change only
 re-announces this controller's state, and a recorded concept whose inputs have
@@ -26,7 +26,8 @@ from rocketforge.engine.requirement import CyclePreference, RequirementFormatErr
 from ..rowmodel import RowListModel
 from . import engine_concept_service as service
 from . import engine_schematic_service as schematic
-from .engine_cooling_service import COOLING_FIELD_DISPLAY
+from .engine_contour_service import CONTOUR_FIELD_DISPLAY, contour_field_display
+from .engine_cooling_service import COOLING_FIELD_DISPLAY, cooling_field_display
 from .engine_envelope_service import ENVELOPE_FIELD_DISPLAY, envelope_field_display
 from .engine_power_service import FIELD_DISPLAY, field_display
 
@@ -89,11 +90,17 @@ COOLING_NOTE = ("A first estimate: the gas side by one correlation, the coolant 
                 "fluid model, such as RP-1, or to replace that model.")
 COOLANT_KEYS = (None, "fuel", "oxidiser")
 COOLANT_LABELS = ("Not stated", "Fuel", "Oxidiser")
-ENVELOPE_NOTE = ("A length and a diameter, not a layout. The nozzle runs straight from the throat plane; "
-                 "a bell is stated as a percent of the 15° cone with the same area ratio. Ahead of the "
+ENVELOPE_NOTE = ("A length and a diameter, not a layout. A bell is stated as a percent of the 15° cone with "
+                 "the same area ratio. Without a nozzle contour below, the nozzle runs straight from the "
+                 "throat plane. Ahead of the "
                  "injector face come the dome and the mounting, up to the attachment plane. The radial "
                  "allowance covers everything outside the largest hot-gas diameter: wall, manifolds, "
                  "turbopumps and lines. No engine mass is estimated: the mass is the one you state.")
+CONTOUR_NOTE = ("One wall from the injector face to the exit: two arcs at the throat, then the cone or one "
+                "parabola. Its shape and length are stated above. 0 is a sharp edge; NASA SP-8120 calls 0.4 "
+                "behind the throat a usual compromise. Read the two wall angles of a bell from its Figure 5: "
+                "for an 80 % bell about 29° and 9° at area ratio 20, and 31° and 8° at 40. The cooling "
+                "estimate then takes its heat over this wall.")
 NOZZLE_SHAPES = (None, NozzleShape.CONICAL, NozzleShape.BELL)
 NOZZLE_SHAPE_LABELS = ("Not stated", "Conical", "Bell")
 MASS_BASES = (None, MassBasis.DRY, MassBasis.WET, MassBasis.DRY_WITH_ACCESSORIES)
@@ -152,6 +159,7 @@ class EngineConceptController(QObject):
         self._power_model = RowListModel(POWER_ROLES, self)
         self._cooling_model = RowListModel(POWER_ROLES, self)
         self._envelope_model = RowListModel(POWER_ROLES, self)
+        self._contour_model = RowListModel(POWER_ROLES, self)
         self._publish_inputs()
         for source in (trade_source, sizing_source, geometry_source, injector_source,
                        feed_source):
@@ -238,11 +246,14 @@ class EngineConceptController(QObject):
         return service.balanced_cycle(self._resolve()[0])
 
     def _publish_inputs(self) -> None:
+        shape, contour = self._inputs.envelope.shape, self._inputs.contour
+        # every edit upstream passes here, so an engine without a contour costs nothing
+        contoured = not contour.empty and not contour.used(shape).empty
         for model, table, inputs in (
                 (self._power_model, field_display(self._cycle()), self._inputs.power),
-                (self._cooling_model, COOLING_FIELD_DISPLAY, self._inputs.cooling),
-                (self._envelope_model, envelope_field_display(self._inputs.envelope.shape),
-                 self._inputs.envelope)):
+                (self._cooling_model, cooling_field_display(contoured), self._inputs.cooling),
+                (self._envelope_model, envelope_field_display(shape), self._inputs.envelope),
+                (self._contour_model, contour_field_display(shape), contour)):
             rows = []
             for key, label, unit, scale, step in table:
                 value = getattr(inputs, key)
@@ -341,6 +352,25 @@ class EngineConceptController(QObject):
         if 0 <= index < len(NOZZLE_SHAPES):
             self._set_inputs(replace(self._inputs, envelope=replace(
                 self._inputs.envelope, shape=NOZZLE_SHAPES[index])))
+
+    # -- the nozzle contour (LIQ-14): any engine --------------------------------
+
+    @Property(QObject, constant=True)
+    def contourModel(self):
+        return self._contour_model
+
+    @Property(str, constant=True)
+    def contourNote(self) -> str:
+        return CONTOUR_NOTE
+
+    @Slot(str, str)
+    def setContour(self, key: str, text: str) -> None:
+        scale = next((s for k, _l, _u, s, _st in CONTOUR_FIELD_DISPLAY if k == key), None)
+        ok, value = _parse(text)
+        if scale is None or not ok:
+            return
+        self._set_inputs(replace(self._inputs, contour=replace(
+            self._inputs.contour, **{key: None if value is None else value * scale})))
 
     def _effective(self) -> ConceptInputs:
         return service.effective_inputs(self._resolve()[0], self._inputs)
@@ -475,11 +505,12 @@ class EngineConceptController(QObject):
         return (service.power_warnings(self._record)
                 + service.closed_cycle_warnings(self._record)
                 + service.cooling_warnings(self._record)
-                + service.envelope_warnings(self._record))
+                + service.envelope_warnings(self._record)
+                + service.contour_warnings(self._record))
 
     @Property("QVariantList", notify=resultChanged)
     def warnings(self):
-        """The record's warnings (LIQ-8 §5, LIQ-9 §5, LIQ-11 §5), read from its own rows."""
+        """The record's warnings (LIQ-8 §5, LIQ-9 §5, LIQ-11 §5, LIQ-14 §7), read from its own rows."""
         return [{"code": w.code, "message": w.message} for w in self._warnings()]
 
     @Property(str, constant=True)

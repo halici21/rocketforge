@@ -21,7 +21,7 @@ Design record: ``docs/engineering/design/LIQ9_REGENERATIVE_COOLING.md``. SI.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Final
 
@@ -38,6 +38,7 @@ __all__ = [
     "VISCOSITY_EXPONENT",
     "WallHeat",
     "adiabatic_wall_temperature",
+    "contour_heat",
     "heat_flux",
     "heat_transfer_coefficient",
     "property_correction",
@@ -215,3 +216,31 @@ def wall_heat(gas: HotGas, throat: Throat, wall_temperature: float, *, contracti
     cylinder_area = math.pi * throat.diameter * math.sqrt(contraction_ratio) * cylinder_length
     return WallHeat(chamber_flux, chamber_flux * cylinder_area, converging, diverging,
                     cylinder_area, converging_area, diverging_area)
+
+
+def contour_heat(gas: HotGas, throat: Throat, wall_temperature: float, *,
+                 contraction_ratio: float, cylinder_area: float,
+                 converging: Iterable[tuple[float, float]],
+                 diverging: Iterable[tuple[float, float]]) -> WallHeat:
+    """The same flux over any wall (LIQ-14 §4).
+
+    ``converging`` and ``diverging`` are quadrature stations of that wall,
+    ``(A/At, wall area in m^2)``, ahead of the throat and behind it. The cylinder
+    is at ``contraction_ratio``.
+    """
+    perfect = PerfectGas(gas.gamma)
+
+    def flux(ratio: float, branch: FlowBranch) -> float:
+        mach = mach_from_area_ratio(ratio, perfect, branch).value
+        return heat_flux(float(mach), gas, throat, wall_temperature)
+
+    def section(stations: Iterable[tuple[float, float]], branch: FlowBranch
+                ) -> tuple[float, float]:
+        heat = [(flux(ratio, branch) * area, area) for ratio, area in stations]
+        return math.fsum(q for q, _a in heat), math.fsum(a for _q, a in heat)
+
+    chamber_flux = flux(contraction_ratio, FlowBranch.SUBSONIC)
+    (upstream, upstream_area), (downstream, downstream_area) = (
+        section(converging, FlowBranch.SUBSONIC), section(diverging, FlowBranch.SUPERSONIC))
+    return WallHeat(chamber_flux, chamber_flux * cylinder_area, upstream, downstream,
+                    cylinder_area, upstream_area, downstream_area)

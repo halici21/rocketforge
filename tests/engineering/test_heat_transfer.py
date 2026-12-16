@@ -17,11 +17,13 @@ from rocketforge.engineering.heat_transfer import (
     HotGas,
     Throat,
     adiabatic_wall_temperature,
+    contour_heat,
     coolant_outlet,
     heat_flux,
     heat_transfer_coefficient,
     wall_heat,
 )
+from rocketforge.engineering.nozzle_contour import bell_wall, conical_wall, converging_wall
 from rocketforge.physics.fluids import (
     METHANE,
     FluidPhase,
@@ -118,6 +120,34 @@ def test_a_wall_cooled_to_the_throat_has_no_diverging_part():
                                             "diverging_half_angle": None})
     assert found.diverging == 0.0 and found.diverging_area == 0.0
     assert found.converging == wall_heat(GAS, THROAT, WALL, **SHAPE).converging
+
+
+def contour(nozzle, end=6.0, wall=WALL):
+    """``SHAPE``'s chamber, sharp at the throat, ahead of any nozzle wall."""
+    beta = math.radians(25.0)
+    cone = math.pi / 3.0 * (0.1 * math.sqrt(3.0) - 0.1) / math.tan(beta) * 0.01 * (
+        3.0 + math.sqrt(3.0) + 1.0)
+    ahead = converging_wall(0.1, cone + 0.03 * math.pi * 0.3, 3.0, beta, 0.0)
+    return contour_heat(GAS, THROAT, wall, contraction_ratio=3.0,
+                        cylinder_area=ahead.cylinder_area, converging=ahead.stations(),
+                        diverging=nozzle.stations(end))
+
+
+def test_the_heat_over_any_wall_is_the_cones_where_the_wall_is_cones():
+    """LIQ-14 §4: two quadratures, one in Mach number and one along the wall."""
+    found, cones = (contour(conical_wall(0.1, 20.0, math.radians(15.0), 0.0)),
+                    wall_heat(GAS, THROAT, WALL, **SHAPE))
+    for part in ("chamber_flux", "cylinder", "converging", "diverging", "cylinder_area",
+                 "converging_area", "diverging_area", "total", "area"):
+        assert getattr(found, part) == pytest.approx(getattr(cones, part), rel=1e-9), part
+
+
+def test_the_heat_over_a_wall_that_is_too_hot_is_refused():
+    edge = 0.5 * (adiabatic_wall_temperature(1.0, GAS) + adiabatic_wall_temperature(3.0, GAS))
+    bell = bell_wall(0.1, 20.0, 0.8, 0.4, math.radians(29.0), math.radians(9.0))
+    contour(bell, end=1.01, wall=edge)
+    with pytest.raises(HeatFluxError):
+        contour(bell, end=19.0, wall=edge)
 
 
 def test_a_wall_the_gas_does_not_heat_is_refused():

@@ -212,7 +212,8 @@ stated, so the difference is not explained here.
 LIQ-9's heat is 8.6 % low on one wall temperature and two straight cones. The old fluid ran 13 % hot and hid it. With
 the right fluid the expander is 3.4 % short of coolant, so its record has no turbine flow and, by T7, no energy rows.
 The report's engine runs 2.747 kg/s through the turbine, so the margin is thin in the real engine as well. Nothing was
-tuned to close it. The heat load is what LIQ-14 (the contour) and LIQ-15 (the wall temperature) are for.
+tuned to close it. The heat load is what LIQ-14 (the contour) and LIQ-15 (the wall temperature) are for. LIQ-14 has run
+since: the true wall takes less heat than the cones, and the shortfall is 7.1 % (`LIQ14_NOZZLE_CONTOUR.md` §12).
 
 ## 10. What the numbers say about the roadmap
 

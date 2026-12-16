@@ -17,9 +17,10 @@ concept page, or is Unresolved with the reason. The corrected specific impulse
 three operands. A gas-generator engine's power balance comes from
 ``engine_power_service`` (``LIQ8_POWER_BALANCE.md``), and the cooling rows from
 ``engine_cooling_service`` (``LIQ9_REGENERATIVE_COOLING.md``), the length and
-envelope from ``engine_envelope_service`` (``LIQ11_MASS_ENVELOPE.md``), and the
+envelope from ``engine_envelope_service`` (``LIQ11_MASS_ENVELOPE.md``), the
 energy and pressure at the injector from ``engine_closure_service``
-(``LIQ13_ENERGY_CLOSURE.md``).
+(``LIQ13_ENERGY_CLOSURE.md``), and the nozzle contour from
+``engine_contour_service`` (``LIQ14_NOZZLE_CONTOUR.md``).
 
 **Nothing records by itself.** :func:`record_concept` runs only when the page's
 Record action calls it. Reading the database context (§6) reads the shipped
@@ -72,6 +73,12 @@ from .engine_closed_cycle_service import (
     closed_cycle_warnings,
 )
 from .engine_closure_service import CLOSURE_NOTE_ROWS, closure_rows
+from .engine_contour_service import (
+    CONTOUR_NOTE_ROWS,
+    build_contour,
+    contour_rows,
+    contour_warnings,
+)
 from .engine_cooling_service import COOLING_NOTE_ROWS, cooling_rows, cooling_warnings
 from .engine_envelope_service import ENVELOPE_NOTE_ROWS, envelope_warnings, mass_rows
 from .engine_power_service import GAS_ROWS, power_rows, power_warnings
@@ -83,6 +90,7 @@ __all__ = [
     "CYCLE_TOKENS",
     "balanced_cycle",
     "closed_cycle_warnings",
+    "contour_warnings",
     "database_context",
     "cooling_warnings",
     "display_unit",
@@ -284,6 +292,10 @@ def effective_inputs(basis: ConceptBasis | None, inputs: ConceptInputs) -> Conce
     """
     if not inputs.envelope.empty:
         inputs = replace(inputs, envelope=inputs.envelope.used())
+    if not inputs.contour.empty:
+        inputs = replace(inputs, contour=inputs.contour.used(inputs.envelope.shape))
+    if not inputs.contour.empty:           # the cooled wall is the contour, not a cone
+        inputs = replace(inputs, cooling=replace(inputs.cooling, diverging_half_angle=None))
     if basis is None or inputs.power.empty:
         return inputs
     return replace(inputs, power=inputs.power.used_by(balanced_cycle(basis)))
@@ -555,7 +567,8 @@ def record_concept(basis: ConceptBasis, inputs: ConceptInputs) -> ConceptRecord:
     if problems:
         raise ValueError("; ".join(i.message for i in problems))
     chamber, operands = _chamber_rows(basis, inputs)
-    cooling, coolant_source = cooling_rows(basis, inputs.cooling)
+    contour = build_contour(basis, inputs)
+    cooling, coolant_source = cooling_rows(basis, inputs.cooling, contour)
     cycle_choice = balanced_cycle(basis)
     if cycle_choice is None:
         cycle, gas_source = _cycle_rows(basis.requirement), {}
@@ -567,7 +580,8 @@ def record_concept(basis: ConceptBasis, inputs: ConceptInputs) -> ConceptRecord:
     closure, expansion_source = closure_rows(basis, inputs.cooling, cooling, cycle)
     rows = (_requirement_rows(basis) + chamber
             + _branch_rows(basis, Branch.OXIDISER) + _branch_rows(basis, Branch.FUEL)
-            + cycle + cooling + closure + mass_rows(basis, inputs))
+            + cycle + contour_rows(basis, inputs, contour) + cooling + closure
+            + mass_rows(basis, inputs, contour))
     provenance = {f"LIQ-4 {k}": v for k, v in basis.sizing.provenance.items() if v}
     provenance.update(gas_source)
     provenance.update(coolant_source)
@@ -665,12 +679,14 @@ _KEY_DISPLAY: dict[str, tuple[str, float, str]] = {
     "envelope_diameter": ("mm", 1.0e3, ",.1f"),
     "jacket_heat_returned": ("MW", 1.0e-6, ",.4g"), "injection_area": ("mm²", 1.0e6, ",.4f"),
     "combustion_pressure_ratio": ("", 1.0, ".5f"),
+    "chamber_wall_area": ("m²", 1.0, ",.4g"), "nozzle_wall_area": ("m²", 1.0, ",.4g"),
+    "divergence_efficiency": ("", 1.0, ".4f"), "other_cf_efficiency": ("", 1.0, ".4f"),
 }
 _STATE_WORDS = {"computed": "Computed", "stated": "Stated", "unresolved": "Unresolved",
                 "not_applicable": "Not applicable"}
 #: Rows whose note is on the page at all times, not in a tooltip.
 _NOTES_SHOWN = (frozenset(GAS_ROWS) | COOLING_NOTE_ROWS | CLOSED_NOTE_ROWS | ENVELOPE_NOTE_ROWS
-                | CLOSURE_NOTE_ROWS)
+                | CLOSURE_NOTE_ROWS | CONTOUR_NOTE_ROWS)
 _TEXT_KEYS = frozenset({"feed_architecture", "power_cycle", "design_priority", "flow_regime",
                         "gamma_basis", "nozzle_shape"})
 _WORDS = {"pressure_fed": "Pressure-fed", "pump_fed": "Pump-fed",

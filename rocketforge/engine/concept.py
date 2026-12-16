@@ -10,8 +10,9 @@ corrections, a product of three recorded operands
 (``docs/engineering/design/LIQ7_ENGINE_CONCEPT_RECORD.md`` §5.4), the
 power balances (``LIQ8_POWER_BALANCE.md``, ``LIQ10_CLOSED_CYCLES.md``), the
 regenerative cooling estimate (``LIQ9_REGENERATIVE_COOLING.md``), the engine
-length and envelope (``LIQ11_MASS_ENVELOPE.md``) and the energy and pressure at
-the injector (``LIQ13_ENERGY_CLOSURE.md``).
+length and envelope (``LIQ11_MASS_ENVELOPE.md``), the energy and pressure at the
+injector (``LIQ13_ENERGY_CLOSURE.md``) and the nozzle contour
+(``LIQ14_NOZZLE_CONTOUR.md``).
 
 This module holds the shapes: the row, the stated inputs, the cycle table
 that needs no upstream value, and the record with its versioned JSON. The
@@ -30,6 +31,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Final
 
+from .contour import ContourInputs
 from .cooling import CoolingInputs
 from .envelope import EnvelopeInputs
 from .power import CYCLE_FIELDS, PowerInputs
@@ -44,6 +46,8 @@ __all__ = [
     "CONCEPT_SCHEMA",
     "CONCEPT_SCHEMA_VERSION",
     "CONCEPT_SCHEMA_VERSIONS",
+    "CONTOUR_GATE",
+    "CONTOUR_ROWS",
     "COOLING_GATE",
     "COOLING_ROWS",
     "CYCLE_ROWS",
@@ -67,17 +71,20 @@ CONCEPT_SCHEMA: Final = "rocketforge.engine-concept"
 #: holds power inputs (LIQ-8 §6), so a record without them stays version 1.
 #: Version 3 is written only when it holds cooling inputs (LIQ-9 §6),
 #: version 4 only when it holds rows of a closed cycle (LIQ-10 §6), version 5
-#: only when it holds LIQ-11 rows (LIQ-11 §7), and version 6 only when it holds
-#: LIQ-13 rows, which every record made since then does (LIQ-13 §6).
+#: only when it holds LIQ-11 rows (LIQ-11 §7), version 6 only when it holds
+#: LIQ-13 rows, which every record made since then does (LIQ-13 §6), and
+#: version 7 only when it holds LIQ-14 rows (LIQ-14 §6).
 CONCEPT_SCHEMA_VERSION: Final = 1
 POWER_SCHEMA_VERSION: Final = 2
 COOLING_SCHEMA_VERSION: Final = 3
 CLOSED_CYCLE_SCHEMA_VERSION: Final = 4
 ENVELOPE_SCHEMA_VERSION: Final = 5
 CLOSURE_SCHEMA_VERSION: Final = 6
+CONTOUR_SCHEMA_VERSION: Final = 7
 CONCEPT_SCHEMA_VERSIONS: Final = (CONCEPT_SCHEMA_VERSION, POWER_SCHEMA_VERSION,
                                   COOLING_SCHEMA_VERSION, CLOSED_CYCLE_SCHEMA_VERSION,
-                                  ENVELOPE_SCHEMA_VERSION, CLOSURE_SCHEMA_VERSION)
+                                  ENVELOPE_SCHEMA_VERSION, CLOSURE_SCHEMA_VERSION,
+                                  CONTOUR_SCHEMA_VERSION)
 
 #: The gates a concept reads, in chain order. SYS-5 is optional.
 GATES: Final = ("LIQ-2", "LIQ-3", "LIQ-4", "LIQ-5", "LIQ-6", "SYS-5")
@@ -93,6 +100,8 @@ CLOSED_CYCLE_GATE: Final = "LIQ-10"
 ENVELOPE_GATE: Final = "LIQ-11"
 #: The source of a row of the energy and pressure at the injector (LIQ-13).
 CLOSURE_GATE: Final = "LIQ-13"
+#: The source of a nozzle-contour row (LIQ-14).
+CONTOUR_GATE: Final = "LIQ-14"
 
 
 class RowState(StrEnum):
@@ -121,12 +130,14 @@ class FeedState(StrEnum):
 
 
 #: (key, title). The ledger's groups, in page order (§4.1-§4.6; LIQ-13 §6). A
-#: record made before LIQ-13 has no ``closure`` rows.
+#: record made before LIQ-13 has no ``closure`` rows, and one without a LIQ-14
+#: input has no ``contour`` rows.
 GROUPS: Final[tuple[tuple[str, str], ...]] = (
     ("requirement", "Requirement and choice"),
     ("chamber", "Thrust chamber and nozzle"),
     ("injector", "Injector and feed pressure"),
     ("cycle", "Cycle and power"),
+    ("contour", "Nozzle contour"),
     ("cooling", "Cooling"),
     ("closure", "Energy and pressure at the injector"),
     ("mass", "Mass and envelope"),
@@ -236,6 +247,22 @@ CLOSED_CYCLE_ROWS: Final[Mapping[CyclePreference, tuple[tuple[str, str, str, boo
         *_turbine_rows(True),
         *_NO_DUMP),
 }
+
+#: (key, label, SI unit). Filled by LIQ-14 (LIQ-14 §6).
+CONTOUR_ROWS: Final[tuple[tuple[str, str, str], ...]] = (
+    ("upstream_radius", "Wall radius ahead of the throat / throat radius", ""),
+    ("downstream_radius", "Wall radius behind the throat / throat radius", ""),
+    ("initial_angle", "Initial wall angle of the bell", "rad"),
+    ("exit_angle", "Exit wall angle of the bell", "rad"),
+    ("cylinder_length", "Cylinder length, with the rounded throat", "m"),
+    ("injector_to_throat_length", "Injector face to throat, with the rounded throat", "m"),
+    ("chamber_wall_area", "Wall area, injector face to throat", "m²"),
+    ("nozzle_wall_area", "Wall area, throat to exit", "m²"),
+    ("divergence_efficiency", "Divergence efficiency", ""),
+    ("other_cf_efficiency", "η_CF left for friction, chemistry and the rest", ""),
+    ("lowest_wall_pressure", "Lowest nozzle wall pressure", "Pa"),
+    ("exit_wall_pressure", "Wall pressure at the exit", "Pa"),
+)
 
 #: (key, label, SI unit). Filled by LIQ-9 (LIQ-9 §4).
 COOLING_ROWS: Final[tuple[tuple[str, str, str], ...]] = (
@@ -353,7 +380,7 @@ class ConceptRow:
         if self.branch not in _BRANCHES:
             raise ValueError(f"{self.key}: unknown branch {self.branch!r}")
         if self.source not in (*GATES, OWN_GATE, POWER_GATE, COOLING_GATE, CLOSED_CYCLE_GATE,
-                               ENVELOPE_GATE, CLOSURE_GATE):
+                               ENVELOPE_GATE, CLOSURE_GATE, CONTOUR_GATE):
             raise ValueError(f"{self.key}: unknown source gate {self.source!r}")
         if self.value is not None and not math.isfinite(self.value):
             raise ValueError(f"{self.key}: a value is finite")
@@ -393,7 +420,7 @@ class ConceptRow:
 
 @dataclass(frozen=True, slots=True)
 class ConceptInputs:
-    """What the concept page itself states (§4.6, §5.2; LIQ-8 §2.2; LIQ-9 §2.2; LIQ-11 §2).
+    """What the concept page itself states (§4.6, §5.2; LIQ-8 §2.2; LIQ-9 §2.2; LIQ-11 §2; LIQ-14 §2).
 
     No defaults.
     """
@@ -405,6 +432,7 @@ class ConceptInputs:
     power: PowerInputs = PowerInputs()          # LIQ-8 and LIQ-10, a pump-fed engine
     cooling: CoolingInputs = CoolingInputs()    # LIQ-9, any engine
     envelope: EnvelopeInputs = EnvelopeInputs() # LIQ-11, any engine
+    contour: ContourInputs = ContourInputs()    # LIQ-14, any engine
 
     def issues(self) -> tuple[tuple[str, str, str], ...]:
         """``(code, field, message)`` for every input that cannot be recorded."""
@@ -423,7 +451,7 @@ class ConceptInputs:
             if value is not None and not (math.isfinite(value) and 0.0 < value <= 1.0):
                 out.append((code, name, f"{label} must be above 0 and at most 1."))
         return (tuple(out) + self.power.issues() + self.cooling.issues()
-                + self.envelope.issues())
+                + self.envelope.issues() + self.contour.issues())
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -436,6 +464,8 @@ class ConceptInputs:
             out["cooling"] = self.cooling.to_dict()
         if not self.envelope.empty:
             out["envelope"] = self.envelope.to_dict()
+        if not self.contour.empty:
+            out["contour"] = self.contour.to_dict()
         return out
 
     @classmethod
@@ -450,7 +480,8 @@ class ConceptInputs:
                    eta_cstar=number("eta_cstar"), eta_cf=number("eta_cf"),
                    power=PowerInputs.from_dict(payload.get("power") or {}),
                    cooling=CoolingInputs.from_dict(payload.get("cooling") or {}),
-                   envelope=EnvelopeInputs.from_dict(payload.get("envelope") or {}))
+                   envelope=EnvelopeInputs.from_dict(payload.get("envelope") or {}),
+                   contour=ContourInputs.from_dict(payload.get("contour") or {}))
 
     @property
     def fingerprint(self) -> str:
@@ -520,6 +551,8 @@ class ConceptRecord:
 
     @property
     def schema_version(self) -> int:
+        if not self.inputs.contour.empty:
+            return CONTOUR_SCHEMA_VERSION
         if any(row.source == CLOSURE_GATE for row in self.rows):
             return CLOSURE_SCHEMA_VERSION
         if not self.inputs.envelope.empty:

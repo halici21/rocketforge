@@ -80,10 +80,11 @@ cannot reach it. It calls the functions the program calls: `PumpBranch`, `fluid_
 
 **B. The jacket heat over the printed contour.** The same local heat flux, summed over Table E1's sixteen nodes plus
 the throat as conical frustums, out to the last node at A/At 56.1. LIQ-9 sums over a cylinder and two straight cones. The step separates the
-error of the wall shape from the error of the correlation.
+error of the wall shape from the error of the correlation. Since LIQ-14, step A and the test points sum over the LIQ-14
+wall of §5 and not over two cones.
 
-**C. The recorded concept.** LIQ-2 to LIQ-10 run as the page runs them, on one set of stated inputs, and the rows are
-read from the record. Upstream differences do propagate. This is what a designer would see.
+**C. The recorded concept.** LIQ-2 to LIQ-10, and since then LIQ-13 and LIQ-14, run as the page runs them, on one set
+of stated inputs, and the rows are read from the record. Upstream differences do propagate. This is what a designer would see.
 
 Then the five test points: LIQ-9's heat at each mixture ratio, all at Table 6.1.1's chamber pressure.
 
@@ -100,7 +101,10 @@ All from Table 6.1.1 unless noted. The program asks for a burn time that no comp
 | Contraction ratio | 4.27 | Table E1, the node nearest the injector |
 | Converging half-angle | 20.3° | The straight line from the throat to Table E1's node at -6.068 in |
 | L* | from the same contour | A 12.00 in chamber: the last node |
-| Diverging half-angle | 21.0° | The straight line from the throat to the node at 41.84 in |
+| Diverging half-angle, until LIQ-14 | 21.0° | The straight line from the throat to the node at 41.84 in |
+| Nozzle, since LIQ-14 | a bell of 73.7 %, 32.5° at the start | 46.3 in from throat to exit: NASA SP-8120 Table I (pp. 5-6), for the RL10A-3-3. The 3-3A has the same tubes |
+| Exit wall angle, since LIQ-14 | 9.2° | SP-8120 Fig. 5 (p. 15) for that bell, to about 1° |
+| Wall radii at the throat, since LIQ-14 | 1.36 ahead, 0 behind | r_c/R_t below; the silver insert's sharp edge (pp. 135-136) |
 | Throat r_c/R_t | 1.36 | The circle through the throat and the node at -2.018 in. The node at -0.500 in gives 0.41. Bartz's factor is (D/r_c)^0.1, so the two readings differ by 13 % in heat |
 | Gas-side wall | 1500.8 R | The only wall temperature printed in the table, its maximum |
 | Pump efficiencies | 0.577 fuel, 0.6408 oxidiser | The fuel pump's two stages joined by their printed heads |
@@ -181,6 +185,15 @@ Rule 5. The full before-and-after table is `LIQ13_ENERGY_CLOSURE.md` §9. In sho
 - Reading 3 came true. The record's jacket exit is now 6.1 % low, the same size as before with the other sign, and the
   expander falls 3.4 % short of the coolant it needs. The record says so and gives no turbine flow, and the comparison
   lists that quantity as not observed.
+
+### 7.3 After LIQ-14
+
+The full table is `LIQ14_NOZZLE_CONTOUR.md` §12. In short:
+
+- The jacket heat goes from -4.1 to -8.1 % in step A and from -8.6 to -12.3 % in the record. Over the part of the nozzle
+  that step B covers, the program's wall and the printed one agree to 0.5 %. The cones took 5.3 % more.
+- Reading 6 stands alone now: the wall shape no longer hides what one wall temperature leaves out.
+- The expander falls 7.1 % short of the coolant it needs, from 3.4 %.
 
 ## 8. Tests
 

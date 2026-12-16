@@ -25,6 +25,7 @@ __all__ = [
     "CONTOUR",
     "FUEL",
     "JACKET",
+    "NOZZLE",
     "OVERALL",
     "OXIDISER",
     "PUMPS",
@@ -118,6 +119,16 @@ JACKET: Final = _table({
     "temperature_rise_r": 326.3,
     "heat_btu_per_s": 7714.2,
     "maximum_metal_temperature_r": 1500.8,
+})
+
+#: The RL10A-3-3's nozzle, from another report: NASA SP-8120 (July 1976, NTRS 19770009165), Table I, pp.5-6. The
+#: 3-3A keeps those tubes and casts a silver insert into the throat (TM-107318 p.6), which raises the area ratio from
+#: 57 to 61 and leaves the length.
+NOZZLE: Final = _table({
+    "length_in": 46.3,                     # throat to exit
+    "initial_angle_deg": 32.5,             # "divergence half-angle" of the bell
+    "throat_diameter_in": 5.14,            # of the 3-3, without the insert
+    "area_ratio": 57.0,                    # of the 3-3
 })
 
 #: Table E1 (p.139): (axial distance from the throat in inches, A/At), injector to exit.
