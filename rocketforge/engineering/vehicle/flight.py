@@ -154,7 +154,8 @@ class FlightSample:
         """The total angle of attack between the body axis and the air flow."""
         if self.sideslip == 0.0:
             return abs(self.alpha)
-        return math.atan(math.hypot(math.tan(self.alpha), math.tan(self.sideslip)))
+        angle = math.atan(math.hypot(math.tan(self.alpha), math.tan(self.sideslip)))
+        return angle if abs(self.alpha) <= math.pi / 2.0 else math.pi - angle   # tail first
 
 
 @dataclass(frozen=True, slots=True)
@@ -776,9 +777,12 @@ def _diagnose(vehicle, inputs, flight: Flight) -> tuple[Status, tuple[Diagnostic
             "control": ("The control power of all-moving fins is a subsonic relation and ends "
                         f"at M 1; the flight reaches it at t = {last.time:.3g} s, "
                         f"{last.altitude:.4g} m above the site."),
-            "control_lost": (f"|α| has grown to {math.degrees(abs(last.alpha)):.3g}° at t = "
+            "control_lost": (f"|α| has grown to {math.degrees(last.total_alpha):.3g}° at t = "
                              f"{last.time:.3g} s with the air still carrying load: nothing holds "
                              "the vehicle any more."),
+            "roll aerodynamics": ("The roll moments of the fins are subsonic relations and end "
+                                  f"at M 1; the rolling flight reaches it at t = {last.time:.3g} s, "
+                                  f"{last.altitude:.4g} m above the site."),
             "ground": "The vehicle descends below the site altitude before an apogee.",
             "time": "The flight was still climbing at the time limit.",
         }.get(flight.stop_reason, "The flight stopped.")

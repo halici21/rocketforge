@@ -76,6 +76,7 @@ its own design document. Every phase ships with its teaching layer (§6).
 | **AER-6** | Flight simulation | in-house integrator; 3-DOF pitch-plane trajectory first, then 6-DOF; wind; apogee, maximum speed and q, rail exit speed; later Monte Carlo |
 | **AER-7** | Vehicle sizing (added 2026-12-16) | the smallest one-stage rocket for a stated payload and apogee: propellant, body, tail fins, thrust; a trade of one statement; hand-over to AER-1 (`AER7_VEHICLE_SIZING.md`) |
 | **AER-8** | Controlled flight (added 2026-12-16) | the AER-5 controllers fly the AER-6a equations with fins or a thrust vector: fixed gains, a scheduled PID and an LQR gain table beside the airframe alone; attitude error, load, actuator use and authority along the flight (`AER8_CONTROLLED_FLIGHT.md`) |
+| **AER-9** | Yaw and roll control (added 2026-12-17) | the AER-5 law in pitch and yaw and a roll PID inside the AER-6b flight: what each axis adds, how four panels share three commands, and the roll rate above which pitch and yaw disturb each other (`AER9_THREE_AXIS_CONTROL.md`) |
 
 AER-1 and AER-2 come first on purpose: every later question (fin size,
 control power, controller gains) is asked about a vehicle whose CP, CG and

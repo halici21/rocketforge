@@ -299,17 +299,19 @@ class _Law:
     def lqr(self, t: float) -> tuple[float, float, float, float]:
         return self.gain if self.table is None else self.table.at(t)
 
-    def command(self, t, error, alpha, omega, delta, integral, mu):
-        """``(delta_c within the limit, i', s)``."""
+    def command(self, t, error, alpha, omega, delta, integral, mu, limit=None):
+        """``(delta_c within the limit, i', s)``; AER-9 states a smaller limit."""
+        if limit is None:
+            limit = self.limit
         if self.pid is not None:
             s = self.factor(mu)
             u = s * (self.pid.kp * error - self.pid.kd * omega) + integral
-            held = max(-self.limit, min(self.limit, u))
+            held = max(-limit, min(limit, u))
             return (math.copysign(1.0, mu) * held,
                     s * self.pid.ki * error + self.k_t * (held - u), s)
         k = self.lqr(t)
         u = k[0] * error - k[1] * alpha - k[2] * omega - k[3] * delta
-        return max(-self.limit, min(self.limit, u)), 0.0, 1.0
+        return max(-limit, min(limit, u)), 0.0, 1.0
 
     def bandwidth(self, t, mu, lag) -> float:
         """A rate the loop can move at, rad/s, for the step length."""

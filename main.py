@@ -59,6 +59,7 @@ from rocketforge.application.analysis.pitch_control_controller import (
 from rocketforge.application.analysis.controlled_flight_controller import (
     ControlledFlightController,
 )
+from rocketforge.application.analysis.three_axis_controller import ThreeAxisController
 from rocketforge.application.analysis.dispersion_controller import FlightDispersionController
 from rocketforge.application.analysis.flight_controller import FlightController
 from rocketforge.application.analysis.performance_controller import (
@@ -527,6 +528,12 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
                                                    pitch_control, parent)
     qmlRegisterSingletonInstance(ControlledFlightController, QML_URI, 1, 0, "ControlledFlight",
                                  controlled_flight)
+    # Three-Axis Control (AER-9): the same controllers in pitch and yaw, and a
+    # roll loop, in the 6-DOF flight; flies only from its Fly action.
+    three_axis = ThreeAxisController(vehicle_stability, flight, control_surface, pitch_control,
+                                     controlled_flight, parent)
+    qmlRegisterSingletonInstance(ThreeAxisController, QML_URI, 1, 0, "ThreeAxisControl",
+                                 three_axis)
     dispersion = FlightDispersionController(flight, parent)
     qmlRegisterSingletonInstance(FlightDispersionController, QML_URI, 1, 0, "FlightDispersion",
                                  dispersion)
