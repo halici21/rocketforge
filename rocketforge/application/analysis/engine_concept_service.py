@@ -20,7 +20,8 @@ three operands. A gas-generator engine's power balance comes from
 envelope from ``engine_envelope_service`` (``LIQ11_MASS_ENVELOPE.md``), the
 energy and pressure at the injector from ``engine_closure_service``
 (``LIQ13_ENERGY_CLOSURE.md``), and the nozzle contour from
-``engine_contour_service`` (``LIQ14_NOZZLE_CONTOUR.md``).
+``engine_contour_service`` (``LIQ14_NOZZLE_CONTOUR.md``), and the cooling channel
+from ``engine_channel_service`` (``LIQ15_COOLING_CHANNEL.md``).
 
 **Nothing records by itself.** :func:`record_concept` runs only when the page's
 Record action calls it. Reading the database context (§6) reads the shipped
@@ -73,6 +74,14 @@ from .engine_closed_cycle_service import (
     closed_cycle_warnings,
 )
 from .engine_closure_service import CLOSURE_NOTE_ROWS, closure_rows
+from .engine_channel_service import (
+    CHANNEL_NOTE_ROWS,
+    build_channel,
+    channel_rows,
+    channel_warnings,
+    profile,
+    profile_series,
+)
 from .engine_contour_service import (
     CONTOUR_NOTE_ROWS,
     build_contour,
@@ -89,6 +98,7 @@ __all__ = [
     "PAIR_TOKENS",
     "CYCLE_TOKENS",
     "balanced_cycle",
+    "channel_warnings",
     "closed_cycle_warnings",
     "contour_warnings",
     "database_context",
@@ -101,6 +111,7 @@ __all__ = [
     "ledger_rows",
     "power_applies",
     "power_warnings",
+    "profile_series",
     "record_concept",
     "resolve_basis",
     "stale_reasons",
@@ -286,7 +297,7 @@ def balanced_cycle(basis: ConceptBasis | None) -> CyclePreference | None:
 
 
 def effective_inputs(basis: ConceptBasis | None, inputs: ConceptInputs) -> ConceptInputs:
-    """The inputs this engine uses: each cycle and each nozzle shape has its own.
+    """The inputs this engine uses: each cycle, nozzle shape and coolant route has its own.
 
     The page keeps what was typed, so changing the choice back restores it.
     """
@@ -296,6 +307,12 @@ def effective_inputs(basis: ConceptBasis | None, inputs: ConceptInputs) -> Conce
         inputs = replace(inputs, contour=inputs.contour.used(inputs.envelope.shape))
     if not inputs.contour.empty:           # the cooled wall is the contour, not a cone
         inputs = replace(inputs, cooling=replace(inputs.cooling, diverging_half_angle=None))
+    if not inputs.channel.empty:
+        inputs = replace(inputs, channel=inputs.channel.used(
+            stated_coolant=inputs.cooling.coolant_cp is not None,
+            cooled_area_ratio=inputs.cooling.cooled_area_ratio))
+    if not inputs.channel.empty:           # the channel gives the wall temperature
+        inputs = replace(inputs, cooling=replace(inputs.cooling, wall_temperature=None))
     if basis is None or inputs.power.empty:
         return inputs
     return replace(inputs, power=inputs.power.used_by(balanced_cycle(basis)))
@@ -568,7 +585,8 @@ def record_concept(basis: ConceptBasis, inputs: ConceptInputs) -> ConceptRecord:
         raise ValueError("; ".join(i.message for i in problems))
     chamber, operands = _chamber_rows(basis, inputs)
     contour = build_contour(basis, inputs)
-    cooling, coolant_source = cooling_rows(basis, inputs.cooling, contour)
+    channel = build_channel(basis, inputs, contour)
+    cooling, coolant_source = cooling_rows(basis, inputs.cooling, contour, channel)
     cycle_choice = balanced_cycle(basis)
     if cycle_choice is None:
         cycle, gas_source = _cycle_rows(basis.requirement), {}
@@ -580,7 +598,8 @@ def record_concept(basis: ConceptBasis, inputs: ConceptInputs) -> ConceptRecord:
     closure, expansion_source = closure_rows(basis, inputs.cooling, cooling, cycle)
     rows = (_requirement_rows(basis) + chamber
             + _branch_rows(basis, Branch.OXIDISER) + _branch_rows(basis, Branch.FUEL)
-            + cycle + contour_rows(basis, inputs, contour) + cooling + closure
+            + cycle + contour_rows(basis, inputs, contour) + cooling
+            + channel_rows(basis, inputs, channel) + closure
             + mass_rows(basis, inputs, contour))
     provenance = {f"LIQ-4 {k}": v for k, v in basis.sizing.provenance.items() if v}
     provenance.update(gas_source)
@@ -588,7 +607,7 @@ def record_concept(basis: ConceptBasis, inputs: ConceptInputs) -> ConceptRecord:
     provenance.update(expansion_source)
     return ConceptRecord(upstream=basis.upstream(), feed_state=basis.feed_state,
                          feed_reason=basis.feed_reason, inputs=inputs, rows=tuple(rows),
-                         operands=operands, provenance=provenance)
+                         operands=operands, provenance=provenance, profile=profile(channel))
 
 
 # =============================================================================
@@ -681,12 +700,16 @@ _KEY_DISPLAY: dict[str, tuple[str, float, str]] = {
     "combustion_pressure_ratio": ("", 1.0, ".5f"),
     "chamber_wall_area": ("m²", 1.0, ",.4g"), "nozzle_wall_area": ("m²", 1.0, ",.4g"),
     "divergence_efficiency": ("", 1.0, ".4f"), "other_cf_efficiency": ("", 1.0, ".4f"),
+    **dict.fromkeys(("rib", "chamber_depth", "throat_depth", "end_depth", "throat_width",
+                     "wall_thickness"), ("mm", 1.0e3, ",.3f")),
+    "roughness": ("µm", 1.0e6, ",.3g"), "highest_mach": ("", 1.0, ".3f"),
+    "lowest_reynolds": ("", 1.0, ",.0f"), "highest_velocity": ("m/s", 1.0, ",.1f"),
 }
 _STATE_WORDS = {"computed": "Computed", "stated": "Stated", "unresolved": "Unresolved",
                 "not_applicable": "Not applicable"}
 #: Rows whose note is on the page at all times, not in a tooltip.
 _NOTES_SHOWN = (frozenset(GAS_ROWS) | COOLING_NOTE_ROWS | CLOSED_NOTE_ROWS | ENVELOPE_NOTE_ROWS
-                | CLOSURE_NOTE_ROWS | CONTOUR_NOTE_ROWS)
+                | CLOSURE_NOTE_ROWS | CONTOUR_NOTE_ROWS | CHANNEL_NOTE_ROWS)
 _TEXT_KEYS = frozenset({"feed_architecture", "power_cycle", "design_priority", "flow_regime",
                         "gamma_basis", "nozzle_shape"})
 _WORDS = {"pressure_fed": "Pressure-fed", "pump_fed": "Pump-fed",

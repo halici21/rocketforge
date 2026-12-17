@@ -114,6 +114,7 @@ class _Branch:
     injector: float | None                # Pa, chamber pressure plus the injector drop
     required: float | None                # Pa, LIQ-6's required upstream pressure
     required_reason: str
+    jacket: float                         # Pa, LIQ-6's cooling-jacket term; 0 without one
 
     @property
     def losses(self) -> float | None:
@@ -142,13 +143,15 @@ def _branch(basis: "ConceptBasis", power: PowerInputs, name: str) -> _Branch:
                     if b.branch.value == name)
     drop = injector.value("pressure_drop")
     upstream = injector.unresolved.get("required_pressure", "") or "not recorded"
+    jacket = next((line.value for line in injector.ledger if line.key == "cooling_jacket_loss"), None)
     return _Branch(
         name=name, flow=basis.sizing.value(f"{name}_mass_flow"),
         inlet=getattr(power, f"{name}_inlet_pressure"),
         efficiency=getattr(power, f"{name}_pump_efficiency"), density=injector.value("density"),
         injector=None if drop is None else basis.sizing.definition.point.chamber_pressure + drop,
         required=injector.value("required_pressure"),
-        required_reason=f"no required upstream pressure from LIQ-6 ({upstream})")
+        required_reason=f"no required upstream pressure from LIQ-6 ({upstream})",
+        jacket=jacket or 0.0)
 
 
 def _inlet_not_below(b: _Branch, discharge: float | None) -> str:
@@ -480,7 +483,7 @@ def _expander(basis: "ConceptBasis", power: PowerInputs, cooling: Iterable[Conce
             discharge, why = None, inlet_why or b.required_reason
             if inlet is not None and jacket_inlet is not None and b.losses is not None:
                 # LIQ-6's terms other than the jacket lie between the pump and the jacket
-                discharge = jacket_inlet + b.losses - (jacket_inlet - inlet)
+                discharge = jacket_inlet + b.losses - b.jacket
         powers.append(_pump_rows(ledger, b, discharge, why))
         blocked += [*b.missing(), _inlet_not_below(b, discharge)]
 

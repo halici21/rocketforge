@@ -229,18 +229,71 @@ def test_the_ideal_fluid_gives_the_closed_form_turbine_jacket_and_loop():
     assert mechanical * 6.056 * lb * turbine_work(inlet) == pytest.approx(pumps, rel=1e-9)
 
 
+def test_the_tubes_become_a_channel():
+    """LIQ-15 §8: two tube walls are one rib, a height is an inside one, and the coolant enters 13 in behind."""
+    inch, half = 0.0254, val1.tube_channel(0.5)
+    found = val1.tube_channel()
+    assert (found.channels, found.rib, found.wall_thickness) == pytest.approx((180.0, 0.026 * inch, 0.013 * inch))
+    assert (found.chamber_depth, found.throat_depth, found.end_depth) == pytest.approx(
+        (0.394 * inch, 0.274 * inch, 0.684 * inch))
+    assert half.throat_depth == pytest.approx(0.137 * inch) and half.rib == found.rib
+    _ahead, behind = val1._walls(val1.stated_inputs()[2])
+    assert behind.position(found.inlet_area_ratio) == pytest.approx(13.0 * inch, rel=1e-9)
+    # the figure's own node: A/At 9.95 at 8.989 in and 20.7 at 16.54 in
+    assert 9.95 < found.inlet_area_ratio < 20.7
+
+
+def test_the_coolant_volume_is_that_of_the_tubes():
+    """Every section's width times depth, over the wall, by the trapezoid rule on the wall's own radii."""
+    inputs = val1.stated_inputs()[2]
+    channel, (ahead, behind) = val1.tube_channel(), val1._walls(inputs)
+    rt, end = behind.throat_radius, math.sqrt(61.0)
+    chamber = math.sqrt(ahead.contraction_ratio)
+
+    def section(radius, around, outer, depth):
+        d = channel.throat_depth + (depth - channel.throat_depth) * (radius / rt - 1.0) / (outer - 1.0)
+        return around * d * (2.0 * math.pi * (radius + channel.wall_thickness) / around - channel.rib)
+
+    def over(x0, x1, radius, around, outer, depth, n=20000):
+        points = [(x0 + (x1 - x0) * i / n, radius(x0 + (x1 - x0) * i / n)) for i in range(n + 1)]
+        return math.fsum(
+            math.hypot(b - a, s - r) * 0.5 * (section(r, around, outer, depth) + section(s, around, outer, depth))
+            for (a, r), (b, s) in zip(points, points[1:]))
+
+    def cone(x):
+        """The upstream arc, then its tangent."""
+        arc, s = ahead.arc, min(-x / rt, ahead.arc * math.sin(ahead.half_angle))
+        return rt * (1.0 + arc - math.sqrt(arc ** 2 - s * s)
+                     + (-x / rt - s) * math.tan(ahead.half_angle))
+
+    inlet = 13.0 * 0.0254
+    volume = (ahead.cylinder_length * section(chamber * rt, 180, chamber, channel.chamber_depth)
+              + over(ahead.cylinder_length - ahead.length, 0.0, cone, 180, chamber, channel.chamber_depth)
+              + over(0.0, inlet, behind.radius, 180, end, channel.end_depth)
+              + over(inlet, behind.length, behind.radius, 360, end, channel.end_depth))
+    assert val1.coolant_volume(channel, inputs) == pytest.approx(volume, rel=2e-4)
+    # it scales with the height, which is how the second reading is made
+    assert val1.coolant_volume(val1.tube_channel(0.4), inputs) == pytest.approx(0.4 * volume, rel=2e-4)
+
+
 @requires_real
 def test_the_real_comparison_reports_every_step_and_judges_none():
     out = val1.run_rl10_comparison()
     assert out.refused == () and out.concept is not None
     seen = {row.key for step in (out.relations, out.record) for row in step.rows}
+    by_channel = {"jacket_heat", "jacket_pressure_drop", "maximum_wall_temperature"}
     missing = {q.key for q in rl10.RL10A33A_1997.quantities} - seen
-    # LIQ-9's heat may leave the expander short of coolant; the record then says so and gives no flow
-    assert missing <= {"turbine_flow"}
-    if missing:
+    # LIQ-9 has no wall temperature and no loss; its heat may leave the expander short of coolant, and the record then
+    # says so and gives no flow
+    assert by_channel - {"jacket_heat"} <= missing <= by_channel | {"turbine_flow"}
+    assert {row.key for row in out.channel.rows} == {row.key for row in out.channel_volume.rows} == by_channel
+    assert by_channel <= {row.key for row in out.record_channel.rows}
+    assert out.concept_channel.row("channel.pressure_loss").known and not out.concept.profile
+    if "turbine_flow" in missing:
         assert "does not close" in out.concept.row("cycle.turbine_flow").reason
     assert [row.key for row in out.contour.rows] == ["jacket_heat"]
     assert len(out.test_heat.rows) == len(rl10.TEST_MIXTURE_RATIOS)
-    for step in (out.relations, out.contour, out.record, out.test_heat):
+    for step in (out.relations, out.contour, out.channel, out.channel_volume, out.record, out.record_channel,
+                 out.test_heat):
         assert step.verdict == COMPARED
         assert all(math.isfinite(row.observed) and row.observed > 0.0 for row in step.rows)

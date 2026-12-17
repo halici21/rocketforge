@@ -80,7 +80,8 @@ def test_an_unstated_correction_is_carried_with_its_reason():
 
 @pytest.mark.parametrize("change, words", [
     (lambda p: dict(p, schema="rocketforge.vehicle-definition"), "Not an engine concept"),
-    (lambda p: dict(p, version=8), "version 8"),
+    (lambda p: dict(p, version=9), "version 9"),
+    (lambda p: dict(p, version=8), "content is version 1"),
     (lambda p: dict(p, version=7), "content is version 1"),
     (lambda p: dict(p, version=6), "content is version 1"),
     (lambda p: dict(p, version=2), "content is version 1"),

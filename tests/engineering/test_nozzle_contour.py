@@ -124,6 +124,45 @@ def test_stations_stop_where_asked():
             wall.stations(outside)
 
 
+@pytest.mark.parametrize("wall", [
+    conical_wall(0.1, 7.0, 15.0 * DEG, 0.0), conical_wall(0.1, 7.0, 15.0 * DEG, 0.4),
+    bell_wall(0.1, 40.0, 0.8, 0.4, 31.0 * DEG, 8.0 * DEG),
+    bell_wall(0.1, 40.0, 0.8, 0.0, 31.0 * DEG, 8.0 * DEG)])
+def test_cells_lie_on_the_wall_in_order(wall):
+    """LIQ-15 marches a channel along them."""
+    cells = wall.cells(1.0, wall.area_ratio, 16)
+    assert [c.x for c in cells] == sorted(c.x for c in cells)
+    for cell in cells:
+        assert wall.radius(cell.x) == pytest.approx(0.1 * math.sqrt(cell.area_ratio), rel=1e-9)
+        assert wall.position(cell.area_ratio) == pytest.approx(cell.x, rel=1e-7, abs=1e-12)
+    assert wall.position(1.0) == 0.0
+    assert wall.position(wall.area_ratio) == pytest.approx(wall.length, rel=1e-12)
+    # a split wall is the whole wall, wherever it is cut
+    for cut in (1.01, 1.1, 3.0):
+        parts = wall.cells(1.0, cut, 48) + wall.cells(cut, wall.area_ratio, 48)
+        assert sum(c.area for c in parts) == pytest.approx(wall.wall_area(), rel=1e-9)
+        assert max(c.area_ratio for c in wall.cells(1.0, cut)) < cut
+    with pytest.raises(ValueError, match="not on this wall"):
+        wall.cells(1.0, wall.area_ratio + 1.0)
+
+
+def test_converging_cells_by_hand():
+    """Unit checks of x: the arc, the cone behind it and the cylinder."""
+    ahead = converging_wall(0.1, 0.03, 3.0, 25.0 * DEG, 1.5)
+    cells = ahead.converging_cells(16)
+    assert [c.x for c in cells] == sorted((c.x for c in cells), reverse=True)
+    end = 0.15 * math.sin(25.0 * DEG)
+    joint = 0.1 + 0.15 * (1.0 - math.cos(25.0 * DEG))
+    for x, ratio, _area in cells:
+        r = (0.25 - math.sqrt(0.15 ** 2 - x * x) if -x < end
+             else joint + (-x - end) * math.tan(25.0 * DEG))
+        assert 0.1 * math.sqrt(ratio) == pytest.approx(r, rel=1e-9)
+    cylinder = ahead.cylinder_cells(16)
+    assert sum(c.area for c in cylinder) == pytest.approx(ahead.cylinder_area, rel=1e-12)
+    assert -ahead.length < min(c.x for c in cylinder)
+    assert max(c.x for c in cylinder) < ahead.cylinder_length - ahead.length < min(c.x for c in cells)
+
+
 def test_a_sharp_converging_section_is_liq5s():
     chamber = cylindrical_conical_chamber(0.01, 1.0, 4.0, 30.0 * DEG).value
     wall = converging_wall(chamber.throat_radius, chamber.chamber_volume, 4.0, 30.0 * DEG, 0.0)

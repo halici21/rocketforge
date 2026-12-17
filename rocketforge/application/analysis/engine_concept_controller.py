@@ -1,9 +1,9 @@
-"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-14).
+"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-15).
 
 It reads the trade, sizing, geometry, injector and feed-network controllers,
 holds the inputs the concept page states (engine mass and its basis, η_c*,
-η_CF, the regenerative-cooling, engine-envelope and nozzle-contour inputs and, for a pump-fed engine
-with a stated cycle, that cycle's power-balance inputs), and records **only** from
+η_CF, the regenerative-cooling, engine-envelope, nozzle-contour and cooling-channel inputs and, for a
+pump-fed engine with a stated cycle, that cycle's power-balance inputs), and records **only** from
 :meth:`recordConcept`. Opening the page, editing an input, expanding the
 database context, or any change upstream never records: a change only
 re-announces this controller's state, and a recorded concept whose inputs have
@@ -20,12 +20,19 @@ from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from rocketforge.engine.concept import ConceptInputs, ConceptRecord, MassBasis
+from rocketforge.engine.cooling_channel import ChannelRoute
 from rocketforge.engine.envelope import NozzleShape
 from rocketforge.engine.requirement import CyclePreference, RequirementFormatError
 
 from ..rowmodel import RowListModel
 from . import engine_concept_service as service
 from . import engine_schematic_service as schematic
+from .engine_channel_service import (
+    CHANNEL_FIELD_DISPLAY,
+    ROUTE_LABELS,
+    channel_caption,
+    channel_field_display,
+)
 from .engine_contour_service import CONTOUR_FIELD_DISPLAY, contour_field_display
 from .engine_cooling_service import COOLING_FIELD_DISPLAY, cooling_field_display
 from .engine_envelope_service import ENVELOPE_FIELD_DISPLAY, envelope_field_display
@@ -84,11 +91,12 @@ POWER_SECTIONS = {
         "heat their propellants bring, and their rows name what is not known."),
 }
 COOLING_NOTE = ("A first estimate: the gas side by one correlation, the coolant by its enthalpy "
-                "balance. No channel, wall or coolant-side film is modelled, so the wall "
-                "temperature is yours to state. The cooled wall runs from the injector face; 1 "
-                "ends it at the throat. The share is of the LIQ-4 branch flow. The jacket "
-                "pressure loss comes from LIQ-6. State a mean cp only for a coolant without a "
-                "fluid model, such as RP-1, or to replace that model.")
+                "balance. Without a cooling channel below, the wall temperature is yours to state "
+                "and the jacket pressure loss comes from LIQ-6. The cooled wall runs from the "
+                "injector face; 1 ends it at the throat. The share is of the LIQ-4 branch flow. "
+                "State a mean cp only for a coolant without a fluid model, such as RP-1, or to "
+                "replace that model. The factor multiplies the correlation's constant: state one "
+                "only with a measurement behind it.")
 COOLANT_KEYS = (None, "fuel", "oxidiser")
 COOLANT_LABELS = ("Not stated", "Fuel", "Oxidiser")
 ENVELOPE_NOTE = ("A length and a diameter, not a layout. A bell is stated as a percent of the 15° cone with "
@@ -102,6 +110,14 @@ CONTOUR_NOTE = ("One wall from the injector face to the exit: two arcs at the th
                 "behind the throat a usual compromise. Read the two wall angles of a bell from its Figure 5: "
                 "for an 80 % bell about 29° and 9° at area ratio 20, and 31° and 8° at 40. The cooling "
                 "estimate then takes its heat over this wall.")
+CHANNEL_NOTE = ("The channel is laid on the nozzle contour above and gives the wall temperature, the heat "
+                "load and the pressure loss; a stated gas-side wall temperature does not "
+                "apply. The rib keeps its thickness and the depth is linear in the wall radius "
+                "between the three you state. With two passes the count is of both. LIQ-6 keeps "
+                "its own jacket loss: copy the result there when they differ.")
+NO_CHANNEL_NOTE = ("Optional. Choose a route to compute the wall temperature and the pressure loss from "
+                   "the channel's dimensions. It needs the nozzle contour above.")
+CHANNEL_ROUTES = (None, *ROUTE_LABELS)
 NOZZLE_SHAPES = (None, NozzleShape.CONICAL, NozzleShape.BELL)
 NOZZLE_SHAPE_LABELS = ("Not stated", "Conical", "Bell")
 MASS_BASES = (None, MassBasis.DRY, MassBasis.WET, MassBasis.DRY_WITH_ACCESSORIES)
@@ -161,6 +177,8 @@ class EngineConceptController(QObject):
         self._cooling_model = RowListModel(POWER_ROLES, self)
         self._envelope_model = RowListModel(POWER_ROLES, self)
         self._contour_model = RowListModel(POWER_ROLES, self)
+        self._channel_model = RowListModel(POWER_ROLES, self)
+        self._channel_series: dict = {}
         self._publish_inputs()
         for source in (trade_source, sizing_source, geometry_source, injector_source,
                        feed_source):
@@ -250,11 +268,14 @@ class EngineConceptController(QObject):
         shape, contour = self._inputs.envelope.shape, self._inputs.contour
         # every edit upstream passes here, so an engine without a contour costs nothing
         contoured = not contour.empty and not contour.used(shape).empty
+        cooling, channel = self._inputs.cooling, self._inputs.channel
         for model, table, inputs in (
                 (self._power_model, field_display(self._cycle()), self._inputs.power),
-                (self._cooling_model, cooling_field_display(contoured), self._inputs.cooling),
+                (self._cooling_model, cooling_field_display(contoured, channel.route is not None),
+                 cooling),
                 (self._envelope_model, envelope_field_display(shape), self._inputs.envelope),
-                (self._contour_model, contour_field_display(shape), contour)):
+                (self._contour_model, contour_field_display(shape), contour),
+                (self._channel_model, channel_field_display(cooling, channel), channel)):
             rows = []
             for key, label, unit, scale, step in table:
                 value = getattr(inputs, key)
@@ -373,6 +394,58 @@ class EngineConceptController(QObject):
         self._set_inputs(replace(self._inputs, contour=replace(
             self._inputs.contour, **{key: None if value is None else value * scale})))
 
+    # -- the cooling channel (LIQ-15): any engine -------------------------------
+
+    @Property(QObject, constant=True)
+    def channelModel(self):
+        return self._channel_model
+
+    @Property("QVariantList", constant=True)
+    def channelRouteOptions(self):
+        return ["No channel", *ROUTE_LABELS.values()]
+
+    @Property(int, notify=inputsChanged)
+    def channelRouteIndex(self) -> int:
+        return CHANNEL_ROUTES.index(self._inputs.channel.route)
+
+    @Slot(int)
+    def setChannelRoute(self, index: int) -> None:
+        if 0 <= index < len(CHANNEL_ROUTES):
+            self._set_inputs(replace(self._inputs, channel=replace(
+                self._inputs.channel, route=CHANNEL_ROUTES[index])))
+
+    @Property(str, notify=inputsChanged)
+    def channelNote(self) -> str:
+        return NO_CHANNEL_NOTE if self._inputs.channel.route is None else CHANNEL_NOTE
+
+    @Slot(str, str)
+    def setChannel(self, key: str, text: str) -> None:
+        scale = next((s for k, _l, _u, s, _st in CHANNEL_FIELD_DISPLAY if k == key), None)
+        ok, value = _parse(text)
+        if scale is None or not ok:
+            return
+        self._set_inputs(replace(self._inputs, channel=replace(
+            self._inputs.channel, **{key: None if value is None else value * scale})))
+
+    @Property(bool, notify=resultChanged)
+    def hasChannelProfile(self) -> bool:
+        return self._record is not None and bool(self._record.profile)
+
+    @Property("QVariantMap", notify=resultChanged)
+    def channelSeries(self):
+        """Quantity -> one curve per pass, over the axial position. From the record only."""
+        return self._channel_series
+
+    @Property(str, notify=resultChanged)
+    def channelCaption(self) -> str:
+        return channel_caption(self._record)
+
+    @Property(float, notify=resultChanged)
+    def channelWallLimit(self) -> float:
+        """The recorded limit, K; not a number when none is stated."""
+        limit = None if self._record is None else self._record.inputs.channel.wall_limit
+        return math.nan if limit is None else limit
+
     def _effective(self) -> ConceptInputs:
         return service.effective_inputs(self._resolve()[0], self._inputs)
 
@@ -425,6 +498,7 @@ class EngineConceptController(QObject):
         self._ledger.set_rows([] if record is None else service.ledger_rows(record))
         self._upstream_model.set_rows([] if record is None else service.upstream_rows(record))
         self._publish_schematic()
+        self._channel_series = service.profile_series(record)
         self._refresh_context()
         self.inputsChanged.emit()
         self.resultChanged.emit()
@@ -507,11 +581,12 @@ class EngineConceptController(QObject):
                 + service.closed_cycle_warnings(self._record)
                 + service.cooling_warnings(self._record)
                 + service.envelope_warnings(self._record)
-                + service.contour_warnings(self._record))
+                + service.contour_warnings(self._record)
+                + service.channel_warnings(self._record))
 
     @Property("QVariantList", notify=resultChanged)
     def warnings(self):
-        """The record's warnings (LIQ-8 §5, LIQ-9 §5, LIQ-11 §5, LIQ-14 §7), read from its own rows."""
+        """The record's warnings (LIQ-8 §5, LIQ-9 §5, LIQ-11 §5, LIQ-14 §7, LIQ-15 §6), read from its own rows."""
         return [{"code": w.code, "message": w.message} for w in self._warnings()]
 
     @Property(str, constant=True)

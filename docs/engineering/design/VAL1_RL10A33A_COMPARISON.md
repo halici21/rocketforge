@@ -59,6 +59,7 @@ The compared quantities, all of Table 6.1.1 unless a page is given:
 | `turbine_inlet_pressure`, `pump_discharge_pressure:fuel` | 813.8, 1067.3 psia | LIQ-10 pressure loop |
 | `jacket_exit_temperature` | 384.2 R | LIQ-9 coolant enthalpy balance |
 | `jacket_heat` | 7714.2 Btu/s | LIQ-9 Bartz heat load |
+| `jacket_pressure_drop`, `maximum_wall_temperature` | 195.7 psi, 1500.8 R | since LIQ-15, its cooling channel |
 | `chamber_temperature`, `characteristic_velocity` | 5816 R, 93885 in/s | LIQ-3 equilibrium chamber; since LIQ-13 also its heated chamber, in step A |
 | `nozzle_stagnation_pressure` | 473.5 psia | LIQ-13 pressure loss of burning, from the printed face pressure |
 | `vacuum_specific_impulse` | 445.6 s | LIQ-4 ideal nozzle |
@@ -72,7 +73,7 @@ Three of them are not like for like, and the case says so:
 - 445.6 s is thrust over flow with every loss. RocketForge's is ideal.
 - 19.19 in² is the physical throat. The report passes its flow through a discharge coefficient of 0.975 (p. 16).
 
-## 4. Three steps, never mixed
+## 4. The steps, never mixed
 
 **A. Each relation on the report's own inputs.** Every input of a relation is the printed value, so an upstream error
 cannot reach it. It calls the functions the program calls: `PumpBranch`, `fluid_expansion`, `coolant_outlet`,
@@ -85,6 +86,10 @@ wall of §5 and not over two cones.
 
 **C. The recorded concept.** LIQ-2 to LIQ-10, and since then LIQ-13 and LIQ-14, run as the page runs them, on one set
 of stated inputs, and the rows are read from the record. Upstream differences do propagate. This is what a designer would see.
+
+**The channel, since LIQ-15.** The cooling channel on the report's printed coolant and tubes, with LIQ-3's gas. It runs
+twice, because the report's tube heights and its coolant volume contradict each other, and step C is recorded once more
+with that channel (`LIQ15_COOLING_CHANNEL.md` §8).
 
 Then the five test points: LIQ-9's heat at each mixture ratio, all at Table 6.1.1's chamber pressure.
 
@@ -194,6 +199,17 @@ The full table is `LIQ14_NOZZLE_CONTOUR.md` §12. In short:
   that step B covers, the program's wall and the printed one agree to 0.5 %. The cones took 5.3 % more.
 - Reading 6 stands alone now: the wall shape no longer hides what one wall temperature leaves out.
 - The expander falls 7.1 % short of the coolant it needs, from 3.4 %.
+
+### 7.4 After LIQ-15
+
+The full table is `LIQ15_COOLING_CHANNEL.md` §10. In short:
+
+- Reading 6 is answered: the missing heat was the wall temperature. With it computed, the heat is +3.7 % on the printed
+  inputs and -0.8 % in the record, from -8.1 and -12.3 %. With the tubes scaled to the printed coolant volume it is +12.9 %.
+- The highest wall temperature is 2138 R. The table prints 1500.8 R, and three codes in Figure D5 reach 1870 to 2060 R.
+- The jacket loss is 13.1 psi against 195.7. The report prints no passage area, and the tube heights of its Figure D1
+  contradict its coolant volume. The loss stays open.
+- In the record the expander now closes, on a turbine inlet pressure that this loss makes 200 psi too high.
 
 ## 8. Tests
 

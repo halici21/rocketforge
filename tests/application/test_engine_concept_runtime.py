@@ -395,6 +395,54 @@ def _drive() -> dict:
         "conceptValue_contour.divergence_efficiency").property("text")
     out["contour_warning"] = [i.property("text") for i in items()
                               if i.objectName() == "conceptWarning"]
+
+    # 8c. the cooling channel (LIQ-15): its route shows its inputs and hides the stated wall
+    calls.clear()
+    solved, before = len(provider.calls), recorded()
+    out["channel_fields"] = [fields_of("conceptChannel_")]
+    out["wall_field"] = ["wall_temperature" in fields_of("conceptCooling_")]
+    out["channel_route_shown"] = []
+    for index in (3, 1):                   # picked in the page's own box
+        QMetaObject.invokeMethod(named("conceptChannelRoute"), "activated", Q_ARG(int, index)); settle()
+        out["channel_route_shown"].append(named("conceptChannelRoute").property("currentIndex"))
+        out["channel_fields"].append(fields_of("conceptChannel_"))
+    out["wall_field"].append("wall_temperature" in fields_of("conceptCooling_"))
+    type_into("conceptCooling_inlet_pressure", "400")
+    for key, text in (("channels", "120"), ("rib", "1"), ("chamber_depth", "4"),
+                      ("throat_depth", "2.5"), ("end_depth", "5"), ("wall_thickness", "0.8"),
+                      ("wall_conductivity", "320"), ("roughness", "2"), ("wall_limit", "300"),
+                      ("coolant_density", "420"), ("coolant_viscosity", "110"),
+                      ("coolant_conductivity", "0.18")):
+        type_into("conceptChannel_" + key, text)
+    out["channel_typed_calls"] = [total(), len(provider.calls) - solved, recorded() - before]
+    out["channel_tabs"] = [list(named("conceptView").property("model").toVariant())]
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(1.2)
+    record = concept.result()
+    out["channel_record"] = [recorded() - before, record.schema_version,
+                             record.row("channel.highest_gas_wall").reason]
+    calls.clear()                          # from here the record is only shown
+    solved, before = len(provider.calls), recorded()
+    out["channel_wall"] = record.row("channel.highest_gas_wall").value
+    out["channel_wall_text"] = named("conceptValue_channel.highest_gas_wall").property("text")
+    out["channel_warning"] = [i.property("text") for i in items()
+                              if i.objectName() == "conceptWarning"]
+    out["channel_tabs"].append(list(named("conceptView").property("model").toVariant()))
+    out["channel_closed"] = named("channelTemperatures") is None
+    QMetaObject.invokeMethod(named("conceptView"), "selected", Q_ARG(int, 2)); settle(0.6)
+    drawn_series = named("channelTemperatures").property("series").toVariant()
+    out["channel_curves"] = [[c["label"], len(c["points"]), c["dashed"]] for c in drawn_series]
+    out["channel_hottest_drawn"] = max(p["y"] for p in drawn_series[0]["points"])
+    out["channel_stations"] = len(record.profile)
+    out["channel_caption"] = named("channelCaption").property("text")
+    out["channel_calls"] = [total(), len(provider.calls) - solved, recorded() - before]
+    # a record without a channel shows its ledger, and the typed wall temperature is back
+    concept.setChannelRoute(0); settle()
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
+    out["channel_cleared"] = [concept.result().schema_version, named("channelTemperatures") is None,
+                              named("conceptLedger").property("visible"),
+                              named("conceptCooling_wall_temperature").property("text")]
+    QMetaObject.invokeMethod(named("conceptView"), "selected", Q_ARG(int, 0)); settle(0.3)
+
     for key in ("upstream_radius", "downstream_radius", "initial_angle", "exit_angle"):
         type_into("conceptContour_" + key, "")
     out["cone_field"] += ["diverging_half_angle" in fields_of("conceptCooling_"),
@@ -663,6 +711,27 @@ def test_the_contour_section_follows_the_shape_and_replaces_the_cooled_cone(run)
     assert run["contour_cleared"] == 6
     # the cooling section holds a throat curvature of 1.5, outside the wall's 0.4 to 1
     assert sum("two wall radii" in t for t in run["contour_warning"]) == 1
+
+
+def test_the_channel_section_follows_its_route_and_draws_its_record(run):
+    everything = sorted(["channels", "rib", "chamber_depth", "throat_depth", "end_depth",
+                         "wall_thickness", "wall_conductivity", "roughness", "wall_limit",
+                         "coolant_density", "coolant_viscosity", "coolant_conductivity"])
+    assert run["channel_fields"] == [[], sorted([*everything, "inlet_area_ratio"]), everything]
+    assert run["channel_route_shown"] == [3, 1]
+    assert run["wall_field"] == [True, False]
+    assert run["channel_typed_calls"] == [0, 0, 0]
+    assert run["channel_record"] == [1, 8, ""]
+    assert run["channel_wall_text"] == format(run["channel_wall"], ",.1f")
+    assert sum("above the stated limit of 300 K" in t for t in run["channel_warning"]) == 1
+    assert run["channel_tabs"] == [["Ledger", "Cycle"], ["Ledger", "Cycle", "Channel"]]
+    assert run["channel_closed"]
+    assert run["channel_curves"] == [[name, run["channel_stations"], False] for name in (
+        "Wall, gas side", "Wall, coolant side", "Coolant")]
+    assert run["channel_hottest_drawn"] == run["channel_wall"]
+    assert run["channel_caption"].startswith("One pass, from the nozzle end.")
+    assert run["channel_calls"] == [0, 0, 0]
+    assert run["channel_cleared"] == [7, True, True, "800"]
 
 
 def test_the_schematic_draws_the_record_and_records_nothing(run):

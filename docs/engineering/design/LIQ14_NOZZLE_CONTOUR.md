@@ -252,7 +252,8 @@ Heat against the engine tests, O/F 4.72 to 5.71: -10.7, -10.5, -11.9, -13.1, -13
 **The heat looks worse because the wall is right.** A real bell opens faster behind the throat than the 21° cone did, so
 less of it is close to the throat, where the flux is high. Over the same length of nozzle, this wall and NASA's own
 nodes now agree to 0.5 %. The two cones hid about 4 % of heat that the one stated wall temperature leaves out. What
-remains is the wall temperature, which VAL-1 §7.1 found, and LIQ-15 computes it.
+remains is the wall temperature, which VAL-1 §7.1 found, and LIQ-15 computes it (`LIQ15_COOLING_CHANNEL.md` §10: -0.8 % in
+the recorded concept).
 
 **The loss.** λ is 0.9886, so divergence takes 1.1 % of Cf. Table E3 (p. 140) gives 0.947 to 0.952 for TDK's nozzle
 efficiency at O/F 4 to 6 and 500 psia. That number also has friction and kinetics in it, so it must be the lower one,

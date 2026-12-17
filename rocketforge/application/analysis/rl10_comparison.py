@@ -1,13 +1,16 @@
 """VAL-1: the concept chain beside NASA's model of the RL10A-3-3A. Report-only, Qt-free, never a verdict.
 
-Three steps, kept apart (``docs/engineering/design/VAL1_RL10A33A_COMPARISON.md`` §4):
+Four steps, kept apart (``docs/engineering/design/VAL1_RL10A33A_COMPARISON.md`` §4):
 
 * **relations** -- each LIQ-8 to LIQ-10 relation on the report's own printed inputs, through the functions the program
   itself calls, so that no upstream error reaches a row;
 * **contour** -- LIQ-9's local heat flux summed over the printed contour instead of the LIQ-14 wall;
-* **record** -- LIQ-2 to LIQ-14 run as the page runs them on one set of stated inputs, and read from the record.
+* **channel** -- LIQ-15's cooling channel on the report's printed coolant and tubes, once with the tube heights of its
+  figure and once with those heights scaled to its printed coolant volume;
+* **record** -- LIQ-2 to LIQ-14 run as the page runs them on one set of stated inputs, and read from the record; then
+  again with that channel.
 
-A fourth row set puts LIQ-9's heat beside the five heats inferred from engine tests.
+One more row set puts LIQ-9's heat beside the five heats inferred from engine tests.
 
 Nothing here raises for a missing provider: a step that cannot run says why in ``refused`` and gives nothing.
 """
@@ -26,6 +29,7 @@ from rocketforge.core.errors import InputError
 from rocketforge.engine.concept import ConceptInputs, ConceptRecord
 from rocketforge.engine.contour import ContourInputs
 from rocketforge.engine.cooling import CoolingInputs
+from rocketforge.engine.cooling_channel import ChannelInputs, ChannelRoute
 from rocketforge.engine.envelope import EnvelopeInputs, NozzleShape
 from rocketforge.engine.injector import LossMode
 from rocketforge.engine.power import PowerInputs
@@ -49,13 +53,22 @@ from rocketforge.engineering.chamber_geometry import (
 )
 from rocketforge.engineering.chamber_geometry.nozzle_length import bell_nozzle_length
 from rocketforge.engineering.heat_transfer import (
+    ChannelDepths,
+    ChannelError,
+    ChannelPass,
+    ChannelResult,
+    ChannelWall,
     CoolantError,
+    FluidCoolant,
     HeatFluxError,
     HotGas,
     Throat,
+    channel_passes,
+    channel_width,
     coolant_fluid,
     coolant_outlet,
     heat_flux,
+    march_channel,
 )
 from rocketforge.engineering.heat_transfer import contour_heat as wall_heat
 from rocketforge.engineering.nozzle_contour import (
@@ -87,6 +100,9 @@ BURN_TIME: Final = 1.0
 #: Exit wall angle of the parabola, degrees: NASA SP-8120 Fig. 5(b) (p. 15) read at area ratio 61 for a bell of
 #: 74 %, to about 1 degree. Table E1's last two nodes and the exit at 46.3 in give 9 to 10.
 EXIT_ANGLE: Final = 9.2
+#: Mean conductivity of the tubes' type 347 steel, W/(m K). TM-107318 names the steel (p.119) and prints no value. This
+#: is 347H at 400 degC as a supplier's data page prints it without a source (goodfellow.com, read 2026-12-17; 14 at 23).
+STEEL_CONDUCTIVITY: Final = 20.0
 
 
 def _si(value: float | None, unit: str) -> float:
@@ -107,6 +123,10 @@ class Rl10Outcome:
     record: CaseComparison | None = None
     test_heat: CaseComparison | None = None
     concept: ConceptRecord | None = None
+    channel: CaseComparison | None = None          # LIQ-15, with the tube heights of Figure D1
+    channel_volume: CaseComparison | None = None   # and with the printed coolant volume
+    record_channel: CaseComparison | None = None
+    concept_channel: ConceptRecord | None = None
     refused: tuple[str, ...] = ()
 
 
@@ -223,6 +243,48 @@ def _walls(inputs: ConceptInputs) -> tuple[ConvergingWall, DivergingWall]:
                             shape["converging_half_angle"], contour.upstream_radius)
     return ahead, bell_wall(throat, rl10.OVERALL["area_ratio"], inputs.envelope.bell_fraction,
                             contour.downstream_radius, contour.initial_angle, contour.exit_angle)
+
+
+def tube_channel(scale: float = 1.0) -> ChannelInputs:
+    """The jacket's tubes as a LIQ-15 channel; ``scale`` multiplies every height (LIQ-15 §8).
+
+    A tube has the width its neighbours leave it, so two tube walls make one rib.
+    """
+    inch, tubes = 0.0254, rl10.TUBES
+    _ahead, behind = _walls(stated_inputs()[2])
+
+    def depth(name: str) -> float:
+        return scale * (tubes[f"{name}_height_in"] - 2.0 * tubes["wall_in"]) * inch
+
+    return ChannelInputs(
+        route=ChannelRoute.PASS_AND_A_HALF,
+        inlet_area_ratio=(behind.radius(tubes["inlet_in"] * inch) / behind.throat_radius) ** 2,
+        channels=float(tubes["around_throat"]), rib=2.0 * tubes["wall_in"] * inch,
+        chamber_depth=depth("chamber"), throat_depth=depth("throat"), end_depth=depth("exit"),
+        wall_thickness=tubes["wall_in"] * inch, wall_conductivity=STEEL_CONDUCTIVITY,
+        roughness=tubes["roughness_in"] * inch)
+
+
+def _laid(channel: ChannelInputs, inputs: ConceptInputs) -> tuple[tuple[ChannelPass, ...], ChannelWall]:
+    ahead, behind = _walls(inputs)
+    return (channel_passes(
+        ahead, behind, route=channel.route, channels=int(channel.channels),
+        depths=ChannelDepths(channel.chamber_depth, channel.throat_depth, channel.end_depth),
+        cooled_area_ratio=inputs.cooling.cooled_area_ratio, inlet_area_ratio=channel.inlet_area_ratio),
+        ChannelWall(channel.rib, channel.wall_thickness, channel.wall_conductivity, channel.roughness))
+
+
+def coolant_volume(channel: ChannelInputs, inputs: ConceptInputs) -> float:
+    """m^3 inside every channel, over the wall's length."""
+    passes, wall = _laid(channel, inputs)
+    throat, total = _shape()["throat_radius"], 0.0
+    for passage in passes:
+        for cell in passage.cells:
+            radius = throat * math.sqrt(cell.area_ratio)
+            length = cell.area / (2.0 * math.pi * radius)
+            total += (passage.channels * length * cell.depth
+                      * channel_width(radius, cell.channels_around, wall))
+    return total
 
 
 # =============================================================================
@@ -370,6 +432,23 @@ def _jacket_heat(gas: HotGas, inputs: ConceptInputs) -> float:
                      converging=ahead.stations(), diverging=behind.stations(cooling.cooled_area_ratio)).total
 
 
+def _channel_run(provider: Any, hydrogen: Any, gas: HotGas, inputs: ConceptInputs, channel: ChannelInputs
+                 ) -> ChannelResult:
+    """LIQ-15 on the printed coolant, the printed throat and LIQ-3's gas."""
+    passes, wall = _laid(channel, inputs)
+    inlet, radius = _F["jacket_inlet"], _shape()["throat_radius"]
+    assert inputs.cooling.throat_curvature is not None
+    return march_channel(
+        gas, Throat(2.0 * radius, inputs.cooling.throat_curvature * radius), passes, wall,
+        FluidCoolant(provider, hydrogen), coolant_flow=_si(inlet.flow, "lb/s"),
+        inlet_temperature=_si(inlet.total_temperature, "R"), inlet_pressure=_si(inlet.total_pressure, "psia"))
+
+
+def _channel_rows(found: ChannelResult) -> dict[str, tuple[float, str]]:
+    return {"jacket_heat": (found.heat, "W"), "jacket_pressure_drop": (found.pressure_loss, "Pa"),
+            "maximum_wall_temperature": (max(s.gas_wall for s in found.stations), "K")}
+
+
 def contour_heat(gas: HotGas, throat: Throat, wall_temperature: float,
                  nodes: tuple[tuple[float, float], ...]) -> float:
     """The same local flux over frustums between ``(x [m], A/At)`` nodes, each flux the mean of its ends."""
@@ -402,7 +481,9 @@ def _recorded(record: ConceptRecord) -> dict[str, ObservedQuantity]:
             "throat_area": "chamber.throat_area", "jacket_heat": "cooling.heat_load",
             "jacket_exit_temperature": "cooling.coolant_outlet_temperature",
             "turbine_exit_temperature": "cycle.turbine_exit_temperature",
-            "turbine_flow": "cycle.turbine_flow"}
+            "turbine_flow": "cycle.turbine_flow",
+            "jacket_pressure_drop": "channel.pressure_loss",
+            "maximum_wall_temperature": "channel.highest_gas_wall"}
     units = {"m²": "m^2"}
     found = {}
     for key, row_id in rows.items():
@@ -443,7 +524,8 @@ def run_rl10_comparison(*, fluids: Any = None,
 
     requirement, settings, inputs = stated_inputs()
     solve = basis_for or _basis
-    record = contour = None
+    record = contour = heated = None
+    channels: list[CaseComparison | None] = [None, None]
     heats: dict[str, tuple[float, str]] = {}
     try:
         basis = solve(requirement, settings)
@@ -457,6 +539,16 @@ def run_rl10_comparison(*, fluids: Any = None,
             gas, Throat(2.0 * radius, inputs.cooling.throat_curvature * radius),
             inputs.cooling.wall_temperature, _printed_nodes()), "W")}))
         record = concept.record_concept(basis, inputs)
+        tubes = tube_channel()
+        heated = concept.record_concept(basis, replace(inputs, channel=tubes))
+        if fluids is not None:
+            printed = rl10.TUBES["coolant_volume_in3"] * 0.0254 ** 3
+            for i, scale in enumerate((1.0, printed / coolant_volume(tubes, inputs))):
+                try:
+                    channels[i] = compare(rl10.RL10A33A_1997, _seen(_channel_rows(_channel_run(
+                        fluids, coolant_fluid("LH2"), gas, inputs, tube_channel(scale)))))
+                except (ChannelError, FluidError, InputError) as error:
+                    refused.append(f"cooling channel, heights times {scale:.3g}: {error}")
         for ratio in rl10.TEST_MIXTURE_RATIOS:
             point = replace(requirement, mixture_ratio=MixtureRatioPreference(MixtureRatioMode.EXPLICIT, ratio))
             gas, why = hot_gas(solve(point, settings))
@@ -469,4 +561,6 @@ def run_rl10_comparison(*, fluids: Any = None,
         relations=compare(rl10.RL10A33A_1997, _seen(relations)), contour=contour,
         record=None if record is None else compare(rl10.RL10A33A_1997, _recorded(record)),
         test_heat=compare(rl10.RL10A33A_TEST_HEAT, _seen(heats)) if heats else None,
-        concept=record, refused=tuple(refused))
+        concept=record, channel=channels[0], channel_volume=channels[1],
+        record_channel=None if heated is None else compare(rl10.RL10A33A_1997, _recorded(heated)),
+        concept_channel=heated, refused=tuple(refused))

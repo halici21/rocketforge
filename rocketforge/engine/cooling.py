@@ -36,6 +36,7 @@ COOLING_FIELDS: Final = (
     ("inlet_pressure", "coolant inlet pressure", _above_zero, "above zero"),
     ("temperature_limit", "coolant outlet temperature limit", _above_zero, "above zero"),
     ("coolant_cp", "stated coolant cp", _above_zero, "above zero"),
+    ("bartz_factor", "factor on Bartz's constant", _above_zero, "above zero"),
 )
 
 
@@ -53,6 +54,7 @@ class CoolingInputs:
     inlet_pressure: float | None = None
     temperature_limit: float | None = None
     coolant_cp: float | None = None              # replaces the fluid model
+    bartz_factor: float | None = None            # LIQ-15 §3.1; None is the constant as printed
 
     def __post_init__(self) -> None:
         if self.coolant is not None and self.coolant not in COOLANTS:

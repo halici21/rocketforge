@@ -10,8 +10,10 @@ import "engineconcept"
  * Engine Concept - the Liquid Engine chain recorded as one engine at its
  * design point (LIQ-7), with the power balance of a gas generator (LIQ-8) or of
  * an expander or staged-combustion cycle (LIQ-10), and the first-order
- * regenerative-cooling estimate (LIQ-9), the engine length and envelope (LIQ-11).
- * The recorded concept has two views: its ledger and its cycle schematic (LIQ-12).
+ * regenerative-cooling estimate (LIQ-9), the engine length and envelope (LIQ-11),
+ * the nozzle contour (LIQ-14) and the cooling channel (LIQ-15). The recorded
+ * concept has its ledger, its cycle schematic (LIQ-12) and, when it has a solved
+ * channel, that channel's profile.
  *
  * Nothing is recorded until Record concept is pressed. Opening the page,
  * editing an input, expanding the database context and changes upstream only
@@ -33,8 +35,11 @@ Item {
     // Bubbled by WorkspaceHost: an issue's link opens its upstream page.
     signal workspaceRequested(int index)
 
-    // The recorded concept's view: 0 the ledger, 1 the cycle schematic.
-    property int resultView: 0
+    // The recorded concept's view: 0 the ledger, 1 the cycle schematic, 2 the
+    // cooling channel. A record without a channel shows its ledger instead.
+    property int chosenView: 0
+    readonly property int resultView: chosenView === 2 && !EngineConcept.hasChannelProfile
+                                      ? 0 : chosenView
 
     component Note: Text {
         Layout.fillWidth: true
@@ -324,6 +329,45 @@ Item {
                         }
                         Note { text: EngineConcept.contourNote }
 
+                        // ---- LIQ-15: the cooling channel --------------------------
+                        RFSectionLabel {
+                            objectName: "conceptChannelSection"
+                            text: "Cooling channel"
+                        }
+                        RFComboBox {
+                            objectName: "conceptChannelRoute"
+                            Layout.fillWidth: true
+                            label: "Coolant route"
+                            model: EngineConcept.channelRouteOptions
+                            currentIndex: EngineConcept.channelRouteIndex
+                            onActivated: function (index) { EngineConcept.setChannelRoute(index) }
+                        }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            visible: EngineConcept.channelRouteIndex > 0
+                            columns: 2
+                            columnSpacing: Metrics.spacing.m
+                            rowSpacing: Metrics.spacing.s
+                            Repeater {
+                                model: EngineConcept.channelModel
+                                delegate: RFNumberField {
+                                    required property string fieldKey
+                                    required property string fieldLabel
+                                    required property string fieldUnit
+                                    required property real fieldStep
+                                    required property string fieldText
+                                    objectName: "conceptChannel_" + fieldKey
+                                    Layout.fillWidth: true
+                                    label: fieldLabel
+                                    unit: fieldUnit
+                                    step: fieldStep
+                                    text: fieldText
+                                    onEdited: EngineConcept.setChannel(fieldKey, text)
+                                }
+                            }
+                        }
+                        Note { text: EngineConcept.channelNote }
+
                         Repeater {
                             id: inputIssueList
                             model: EngineConcept.inputIssues
@@ -424,15 +468,16 @@ Item {
             RFPanel {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                title: page.resultView === 1 ? "Cycle schematic" : "Ledger"
+                title: ["Ledger", "Cycle schematic", "Cooling channel"][page.resultView]
                 trailing: Component {
                     RFSegmentedControl {
                         objectName: "conceptView"
                         visible: EngineConcept.hasResult
-                        implicitWidth: 180
-                        model: ["Ledger", "Cycle"]
+                        implicitWidth: EngineConcept.hasChannelProfile ? 270 : 180
+                        model: EngineConcept.hasChannelProfile ? ["Ledger", "Cycle", "Channel"]
+                                                               : ["Ledger", "Cycle"]
                         currentIndex: page.resultView
-                        onSelected: index => page.resultView = index
+                        onSelected: index => page.chosenView = index
                         Accessible.role: Accessible.PageTabList
                         Accessible.name: "View of the recorded concept"
                     }
@@ -455,6 +500,14 @@ Item {
                     active: EngineConcept.hasResult && page.resultView === 1
                     visible: active
                     sourceComponent: CycleSchematic {}
+                }
+                Loader {
+                    objectName: "conceptChannelProfile"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    active: page.resultView === 2
+                    visible: active
+                    sourceComponent: ChannelProfile {}
                 }
 
                 Flickable {
