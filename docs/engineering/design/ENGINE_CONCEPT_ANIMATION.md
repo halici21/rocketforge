@@ -377,7 +377,21 @@ The first rounds load components and fonts; from round 30 on there is no growth.
 ### 12.3 Not verified
 
 - The two older environments with PySide6 6.10.2, `.venv` and `.venv-cea`.
-- A real chemistry record on the page: the sample records use the test suite's stub
-  provider, so their temperatures are not those of an engine.
-- A display other than 165 Hz, a machine without Direct3D 11, and the packaged build.
+- A display other than 165 Hz, and a machine without Direct3D 11.
 - A screen reader on the scenes. Their names and roles are set.
+- A recorded concept inside the packaged build: there the lesson was opened (§12.4).
+
+### 12.4 After the merge: real providers and the package
+
+- **Records from NASA CEA 3.3.4 and CoolProp 8.1.0**, one per cycle, LOX and methane, 1 MN
+  at 100 bar: 35 views and one preview looked at, no QML warning. The drive gas is at 700 to
+  933 K, below the stated 1 000 K limit. The expander does not close at this size (339 kg/s
+  of coolant needed, 92 kg/s there): its rows read Unresolved and no bar is drawn.
+- **Two defects found there and corrected**, each with a test that failed first: the
+  envelope scene had the name "Nozzle" over no row, and the turbopump scene named another
+  row's reason in place of the reason.
+- **The package** built from `af38d58` in another session: its `ui/` is the source's file
+  for file, and the page opens in it, dark and light, at both sizes. On Qt's `offscreen`
+  platform lines run past the edge of the scrolled drawing at 1366 × 768; on the real
+  display they do not, so judge that only there. This package does not have the two
+  corrections.

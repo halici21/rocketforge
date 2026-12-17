@@ -30,6 +30,11 @@ KEYS = [key for key, _title in scenes.SCENES]
 NO_TURBINE = (schematic.PRESSURE_FED, schematic.OPEN)
 
 
+#: Names that stand over bars or a drawn part, not over rows.
+BARE_NAMES = {"Power on the shaft, all bars on one scale", "Oxidiser over fuel, by mass",
+              "Cooling jacket"}
+
+
 def scene_of(record: ConceptRecord, key: str) -> scenes.Scene:
     return scenes.scene(key, schematic.topology(record), record)
 
@@ -233,6 +238,31 @@ def test_an_open_power_draws_no_bar_and_says_why(every_record):
         assert "not in this record" not in note[0], name
         said += 1
     assert said >= 1
+
+
+def test_an_unclosed_cycle_gives_its_own_reason(every_record):
+    """Not the pointer to another row: that row's reason is on another scene."""
+    r = next(x for x in every_record.values() if schematic.topology(x).cycle == schematic.EXPANDER
+             and x.row("cycle.turbine_power").known)
+    reasons = {"cycle.turbine_flow": "the turbine needs more coolant than the jacket gives",
+               "cycle.turbine_power": "the balance is not closed; the turbine-flow row says why"}
+    r = replace(r, rows=tuple(
+        replace(row, value=None, state=RowState.UNRESOLVED, reason=reasons[row.id])
+        if row.id in reasons else row for row in r.rows))
+    note = [t["textLabel"] for t in scene_of(r, "turbopump").plan["texts"]
+            if t["partKey"] == "balance"]
+    assert note == [f"No power bars are drawn: {reasons['cycle.turbine_flow']}."]
+
+
+def test_no_table_has_a_name_and_no_row(recorded_scenes):
+    """A heading over nothing reads as a lost value."""
+    for name, _record, s in recorded_scenes:
+        texts = [] if s.missing else s.plan["texts"]
+        for head in (t for t in texts if t["textRole"] == "title"):
+            if head["textLabel"] in BARE_NAMES:
+                continue
+            assert any(t["rowId"] and abs(t["tx"] - head["tx"]) < 0.01
+                       and 0.0 < t["ty"] - head["ty"] < 30.0 for t in texts), (name, head)
 
 
 def test_the_heat_arrows_are_in_the_ratio_of_the_fluxes(every_record):

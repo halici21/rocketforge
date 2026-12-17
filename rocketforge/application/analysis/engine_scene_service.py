@@ -188,10 +188,14 @@ class _Stage:
         self._text(part, x, y, w, ROW_H, "value", "left", v.short, v)
 
     def table(self, part: str, x: float, y: float, w: float, title: str, rows: Rows) -> float:
-        """A part's name over its ledger rows. Returns its bottom. A lesson has only the name."""
+        """A part's name over its ledger rows. Returns its bottom. A lesson has only the name;
+        a record without any of the rows has no table, since a bare name reads as a lost value."""
+        values = self.values(rows)
+        if self.record is not None and not values:
+            return y
         self.text(part, x, y, w, title, role="title")
         y += TITLE_H
-        for v in self.values(rows):
+        for v in values:
             self.value(part, x, y, w, v)
             y += ROW_H
         return y
@@ -390,7 +394,10 @@ def _power_bars(s: _Stage, shafts: list[list[str]], y: float) -> None:
     power = {w: s.number(row) for w, row in power_row.items()}
     efficiency = s.number("cycle.mechanical_efficiency")
     if efficiency is None or any(v is None for v in power.values()):
-        why = _why(s.record, "cycle.mechanical_efficiency", *power_row.values())
+        # a turbine's inlet and flow first: the power row only points at them
+        roots = [row for w in wheels if _is_turbine(w)
+                 for label, row in _turbine_rows(s.top, w) if label in ("p in", "Flow")]
+        why = _why(s.record, "cycle.mechanical_efficiency", *roots, *power_row.values())
         s.text("balance", 12.0, y, WIDTH - 24.0, f"No power bars are drawn: {why}.", lines=2)
         s.pick("balance", "Power balance", "The bars need the power of every wheel on the shaft, "
                                            "and the record does not have all of them.")
