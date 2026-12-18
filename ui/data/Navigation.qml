@@ -116,7 +116,7 @@ QtObject {
         // envelope; computes and records
         // only on its explicit Record action.
         { key: "engineconcept", label: "Engine Concept", page: "EngineConceptPage.qml",
-          computed: true, solverNote: "Record of the Liquid Engine chain · cycle power balance · Bartz heat flux · 2-D nozzle flow",
+          computed: true, solverNote: "Record of the Liquid Engine chain · cycle power balance · Bartz heat flux · 1-D cooling channel · 2-D nozzle flow",
           computedNote: "One ledger: every term Computed, Stated, Unresolved or Not applicable; no pump, turbine, preburner, cooling-channel or nozzle-contour design, no mass model" },
         // Engine Animation: the cycles and the engine's parts explained by moving
         // drawings. Not a step of the chain: it reads the recorded concept and
@@ -186,6 +186,11 @@ QtObject {
         { key: "controlledflight", label: "Controlled Flight", page: "ControlledFlightPage.qml",
           computed: true, solverNote: "RocketForge 3-DOF flight with actuator, PID and LQR · Åström & Murray gain scheduling and anti-windup",
           computedNote: "Pitch plane, perfect sensors; a stated attitude program, no guidance; deflected-panel drag not modelled" },
+        // Three-Axis Control (AER-9): pitch, yaw and roll loops in the 6-DOF
+        // flight. Flies on Fly, one flight per event-loop turn.
+        { key: "threeaxiscontrol", label: "Three-Axis Control", page: "ThreeAxisControlPage.qml",
+          computed: true, solverNote: "RocketForge 6-DOF flight with four panels or a gimbal · the AER-5 law in pitch and yaw, a PID in roll",
+          computedNote: "Perfect sensors; a stated attitude program, no guidance; canard wake on the tail and induced roll not modelled" },
         // Vehicle Sizing (AER-7): the smallest one-stage rocket for a stated
         // payload and apogee. Computes on Size; the trade runs on request.
         { key: "vehiclesizing", label: "Vehicle Sizing", page: "VehicleSizingPage.qml",
@@ -255,7 +260,7 @@ QtObject {
             key: "vehicle", label: "Vehicle", short: "VEH", icon: "rocket",
             hasStatus: false,
             groups: [ { label: "", items: keys(["vehiclesizing", "vehiclestability", "findesign", "controlsurface", "pitchcontrol",
-                                                       "flightsimulation", "controlledflight", "flightdispersion"]) } ]
+                                                       "flightsimulation", "controlledflight", "threeaxiscontrol", "flightdispersion"]) } ]
         },
         {
             key: "reference", label: "Reference", short: "REF", icon: "reference",

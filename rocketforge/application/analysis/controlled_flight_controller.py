@@ -208,6 +208,10 @@ class ControlledFlightController(QObject):
                             math.radians(v["final_deg"])),
             v["schedule_limit"], v["tracking_gain"])
 
+    def stated_autopilot(self) -> AutopilotInputs | None:
+        """The turn, the schedule limit and the anti-windup gain, for Three-Axis Control."""
+        return self._autopilot()
+
     def _question(self):
         if not self.ready:
             return None

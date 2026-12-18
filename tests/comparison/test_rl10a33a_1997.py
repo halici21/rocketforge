@@ -112,6 +112,8 @@ def test_the_case_holds_the_numbers_of_the_tables():
     assert printed["turbine_torque"] == rl10.TURBINE["torque_lbf_in"]
     assert printed["jacket_exit_temperature"] == rl10.FUEL["jacket_exit"].total_temperature
     assert printed["jacket_heat"] == rl10.JACKET["heat_btu_per_s"]
+    assert printed["jacket_pressure_drop"] == rl10.JACKET["pressure_drop_psi"]
+    assert printed["maximum_wall_temperature"] == rl10.JACKET["maximum_metal_temperature_r"]
     assert printed["chamber_temperature"] == rl10.OVERALL["combustion_temperature_r"]
     assert printed["characteristic_velocity"] == rl10.OVERALL["ideal_cstar_in_per_s"]
     assert printed["vacuum_specific_impulse"] == rl10.OVERALL["specific_impulse_s"]

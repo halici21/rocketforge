@@ -10,7 +10,9 @@ same volume; the upstream arc only rounds the throat's edge.
 
 Each wall gives quadrature stations, ``(A/At, wall area)`` pairs. They are placed
 in the square root of the distance from the throat, because ``M - 1`` grows with
-that root on a sharp throat, so a heat flux is smooth between them.
+that root on a sharp throat, so a heat flux is smooth between them. ``cells``
+gives the same points with their axial position, in order along the wall, for a
+channel that is marched from one to the next (LIQ-15 section 3.6).
 
 Design record: ``docs/engineering/design/LIQ14_NOZZLE_CONTOUR.md`` section 3.
 SI units, radians. Radii of the arcs are in throat radii.
@@ -21,34 +23,56 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
+from typing import Final, NamedTuple
 
 import numpy as np
 
 from rocketforge.engineering.chamber_geometry.nozzle_length import bell_nozzle_length
 from rocketforge.engineering.chamber_geometry.relations import conical_frustum_volume
 
-__all__ = ["ContourError", "ConvergingWall", "DivergingWall", "Station", "bell_wall",
+__all__ = ["ContourError", "ConvergingWall", "DivergingWall", "Station", "WallCell", "bell_wall",
            "conical_wall", "converging_wall"]
 
 #: ``(A/At, wall area in m^2)`` of one quadrature point.
 Station = tuple[float, float]
 
-_NODES, _WEIGHTS = np.polynomial.legendre.leggauss(48)
+#: Gauss points per arc, cone or parabola.
+_NODES: Final = 48
+
+
+class WallCell(NamedTuple):
+    """One quadrature point as a piece of wall."""
+
+    x: float                         # m from the throat plane, negative ahead of it
+    area_ratio: float
+    area: float                      # m^2, around the whole circumference
 
 
 class ContourError(ValueError):
     """The stated numbers are valid but no wall has them all."""
 
 
-def _quadrature(end: float, station: Callable[[float], tuple[float, float]]) -> list[Station]:
-    """Gauss points of ``station(u) -> (A/At, dS/du)`` for ``u`` from 0 to ``end``."""
-    if end <= 0.0:
+@lru_cache(maxsize=None)
+def _rule(nodes: int) -> tuple[tuple[float, float], ...]:
+    points, weights = np.polynomial.legendre.leggauss(nodes)
+    return tuple((float(p), float(w)) for p, w in zip(points, weights))
+
+
+def _quadrature(start: float, end: float, nodes: int,
+                cell: Callable[[float], tuple[float, float, float]]) -> list[WallCell]:
+    """Gauss points of ``cell(u) -> (x, A/At, dS/du)`` for ``u`` from ``start`` to ``end``."""
+    if end <= start:
         return []
-    out = []
-    for node, weight in zip(_NODES, _WEIGHTS):
-        ratio, density = station(0.5 * end * (float(node) + 1.0))
-        out.append((ratio, 0.5 * end * float(weight) * density))
+    half, out = 0.5 * (end - start), []
+    for node, weight in _rule(nodes):
+        x, ratio, density = cell(start + half * (node + 1.0))
+        out.append(WallCell(x, ratio, half * weight * density))
     return out
+
+
+def _stations(cells: list[WallCell]) -> tuple[Station, ...]:
+    return tuple((cell.area_ratio, cell.area) for cell in cells)
 
 
 def _check(**values: tuple[float, bool]) -> None:
@@ -62,27 +86,32 @@ def _arc_area(radius: float, angle: float) -> float:
     return 2.0 * math.pi * radius * ((1.0 + radius) * angle - radius * math.sin(angle))
 
 
-def _arc_stations(throat_radius: float, radius: float, angle: float) -> list[Station]:
-    def station(phi: float) -> tuple[float, float]:
+def _arc_cells(throat_radius: float, radius: float, start: float, end: float,
+               nodes: int) -> list[WallCell]:
+    """A throat arc between two of its angles; x is counted from the throat, positive."""
+    def cell(phi: float) -> tuple[float, float, float]:
         r = 1.0 + radius * (1.0 - math.cos(phi))
-        return r * r, 2.0 * math.pi * r * radius * throat_radius ** 2
+        return (throat_radius * radius * math.sin(phi), r * r,
+                2.0 * math.pi * r * radius * throat_radius ** 2)
 
-    return _quadrature(angle if radius > 0.0 else 0.0, station)
+    return _quadrature(start, end, nodes, cell) if radius > 0.0 else []
 
 
-def _cone_stations(throat_radius: float, start: float, end: float,
-                   half_angle: float) -> list[Station]:
-    """A cone from radius ``start`` to ``end``, in throat radii.
+def _cone_cells(throat_radius: float, start: float, end: float, half_angle: float,
+                apex: float, nodes: int) -> list[WallCell]:
+    """A cone from radius ``start`` to ``end``, in throat radii; its radius is 1 at ``apex``.
 
     In w = sqrt(A/At - 1) the area element is 2 pi w dw / sin(half_angle).
     """
     first, last = (math.sqrt(max(r * r - 1.0, 0.0)) for r in (start, end))
 
-    def station(u: float) -> tuple[float, float]:
+    def cell(u: float) -> tuple[float, float, float]:
         w = first + u
-        return 1.0 + w * w, 2.0 * math.pi * w / math.sin(half_angle) * throat_radius ** 2
+        ratio = 1.0 + w * w
+        return (throat_radius * (apex + (math.sqrt(ratio) - 1.0) / math.tan(half_angle)), ratio,
+                2.0 * math.pi * w / math.sin(half_angle) * throat_radius ** 2)
 
-    return _quadrature(last - first, station)
+    return _quadrature(0.0, last - first, nodes, cell)
 
 
 # =============================================================================
@@ -131,6 +160,16 @@ class DivergingWall:
         t, ((_xa, a), (_xb, b), (_xc, c)) = self._parameter(0, s), self._bezier()
         return self.throat_radius * ((1.0 - t) ** 2 * a + 2.0 * t * (1.0 - t) * b + t * t * c)
 
+    def position(self, area_ratio: float) -> float:
+        """Distance behind the throat plane of this area ratio, m."""
+        r, (x_n, r_n) = math.sqrt(area_ratio), self._joint
+        if r < r_n:
+            return self.throat_radius * self.arc * math.sin(self._arc_angle(r))
+        if self.control is None:
+            return self.throat_radius * (x_n + (r - r_n) / math.tan(self.initial_angle))
+        t, ((a, _ra), (b, _rb), (c, _rc)) = self._parameter(1, r), self._bezier()
+        return self.throat_radius * ((1.0 - t) ** 2 * a + 2.0 * t * (1.0 - t) * b + t * t * c)
+
     def slope(self, x: float) -> float:
         """dr/dx of the wall at this distance behind the throat plane."""
         s, (x_n, _r) = x / self.throat_radius, self._joint
@@ -143,28 +182,44 @@ class DivergingWall:
         return (((1.0 - t) * (rb - ra) + t * (rc - rb))
                 / ((1.0 - t) * (xb - xa) + t * (xc - xb)))
 
-    def stations(self, area_ratio: float | None = None) -> tuple[Station, ...]:
-        """Quadrature stations from the throat to ``area_ratio``, by default the exit."""
-        end = self.area_ratio if area_ratio is None else area_ratio
-        if not 1.0 <= end <= self.area_ratio:
-            raise ValueError(f"area ratio {end!r} is not on this wall")
-        last, (_x, r_n) = math.sqrt(end), self._joint
-        if self.arc > 0.0 and last < r_n:
-            angle = math.acos(1.0 - (last - 1.0) / self.arc)
-            return tuple(_arc_stations(self.throat_radius, self.arc, angle))
-        out = _arc_stations(self.throat_radius, self.arc, self.initial_angle)
+    def _arc_angle(self, radius: float) -> float:
+        """The arc's angle at this radius, in throat radii; its end beyond it."""
+        if self.arc == 0.0 or radius >= self._joint[1]:
+            return self.initial_angle
+        return math.acos(1.0 - (radius - 1.0) / self.arc)
+
+    def cells(self, start: float, end: float, nodes: int = _NODES) -> list[WallCell]:
+        """The wall between two area ratios, from the throat outwards."""
+        if not 1.0 <= start <= end <= self.area_ratio:
+            raise ValueError(f"area ratios {start!r} to {end!r} are not on this wall")
+        first, last, (x_n, r_n) = math.sqrt(start), math.sqrt(end), self._joint
+        out = _arc_cells(self.throat_radius, self.arc, self._arc_angle(first),
+                         self._arc_angle(last), nodes)
+        if last < r_n:
+            return out
+        first = max(first, r_n)
         if self.control is None:
-            return tuple(out + _cone_stations(self.throat_radius, r_n, last, self.initial_angle))
+            apex = x_n - (r_n - 1.0) / math.tan(self.initial_angle)
+            return out + _cone_cells(self.throat_radius, first, last, self.initial_angle, apex,
+                                     nodes)
         (xa, ra), (xb, rb), (xc, rc) = self._bezier()
 
-        def station(u: float) -> tuple[float, float]:
+        def cell(u: float) -> tuple[float, float, float]:
             t = u * u
+            x = (1.0 - t) ** 2 * xa + 2.0 * t * (1.0 - t) * xb + t * t * xc
             r = (1.0 - t) ** 2 * ra + 2.0 * t * (1.0 - t) * rb + t * t * rc
             speed = 2.0 * math.hypot((1.0 - t) * (xb - xa) + t * (xc - xb),
                                      (1.0 - t) * (rb - ra) + t * (rc - rb))
-            return r * r, 2.0 * math.pi * r * speed * 2.0 * u * self.throat_radius ** 2
+            return (self.throat_radius * x, r * r,
+                    2.0 * math.pi * r * speed * 2.0 * u * self.throat_radius ** 2)
 
-        return tuple(out + _quadrature(math.sqrt(self._parameter(1, last)), station))
+        return out + _quadrature(math.sqrt(self._parameter(1, first)),
+                                 math.sqrt(self._parameter(1, last)), nodes, cell)
+
+    def stations(self, area_ratio: float | None = None) -> tuple[Station, ...]:
+        """Quadrature stations from the throat to ``area_ratio``, by default the exit."""
+        end = self.area_ratio if area_ratio is None else area_ratio
+        return _stations(self.cells(1.0, end))
 
     def wall_area(self, area_ratio: float | None = None) -> float:
         """Wall area from the throat to ``area_ratio``, m^2."""
@@ -240,12 +295,24 @@ class ConvergingWall:
         return (2.0 * math.pi * self.throat_radius * math.sqrt(self.contraction_ratio)
                 * self.cylinder_length)
 
+    def converging_cells(self, nodes: int = _NODES) -> list[WallCell]:
+        """The converging section without the cylinder, from the throat towards the injector."""
+        joint = 1.0 + self.arc * (1.0 - math.cos(self.half_angle))
+        apex = self.arc * math.sin(self.half_angle) - (joint - 1.0) / math.tan(self.half_angle)
+        cells = (_arc_cells(self.throat_radius, self.arc, 0.0, self.half_angle, nodes)
+                 + _cone_cells(self.throat_radius, joint, math.sqrt(self.contraction_ratio),
+                               self.half_angle, apex, nodes))
+        return [WallCell(-x, ratio, area) for x, ratio, area in cells]
+
+    def cylinder_cells(self, nodes: int = _NODES) -> list[WallCell]:
+        """The cylinder, from the cone to the injector face."""
+        around = self.cylinder_area / self.cylinder_length if self.cylinder_length > 0.0 else 0.0
+        return _quadrature(self.length - self.cylinder_length, self.length, nodes,
+                           lambda u: (-u, self.contraction_ratio, around))
+
     def stations(self) -> tuple[Station, ...]:
         """Quadrature stations of the converging section, without the cylinder."""
-        joint = 1.0 + self.arc * (1.0 - math.cos(self.half_angle))
-        return tuple(_arc_stations(self.throat_radius, self.arc, self.half_angle)
-                     + _cone_stations(self.throat_radius, joint,
-                                      math.sqrt(self.contraction_ratio), self.half_angle))
+        return _stations(self.converging_cells())
 
     @property
     def wall_area(self) -> float:

@@ -49,6 +49,7 @@ __all__ = [
     "EXAMPLE_PITCH",
     "EXAMPLE_FLIGHT",
     "EXAMPLE_SIZING",
+    "EXAMPLE_THREE_AXIS",
     "example_flight_inputs",
     "small_example",
     "large_example",
@@ -274,6 +275,21 @@ EXAMPLE_AUTOPILOT = {
               "schedule_limit": 5.0, "tracking_gain": 0.5},
     "large": {"turn_start": 8.0, "turn_rate": math.radians(1.0), "final": math.radians(88.0),
               "schedule_limit": 3.0, "tracking_gain": 0.5},
+}
+
+#: Illustrative disturbances and roll gains for the AER-9 Three-Axis Control
+#: page, by example key (SI, angles in radians). ``wind_from`` is measured from
+#: the launch direction, 90 deg being a wind from the right. The roll inertias
+#: are estimates, not measurements: a uniform solid cylinder of the burnout
+#: mass and the body radius, plus the fins' own. The fin misalignment rolls the small rocket. The large one carries none: its flight
+#: passes M 1, where the subsonic roll relations of AER-6b end. Its gimbal
+#: cannot roll it either, so it states no roll gains.
+EXAMPLE_THREE_AXIS = {
+    "small": {"law": "pid_scheduled", "wind_from": math.radians(90.0),
+              "cant": math.radians(0.5), "roll_inertia": 9e-4,
+              "roll": (0.01, 0.03, 0.0), "roll_limit": math.radians(5.0)},
+    "large": {"law": "pid_scheduled", "wind_from": math.radians(90.0),
+              "cant": 0.0, "roll_inertia": 27.0, "roll": None, "roll_limit": None},
 }
 
 #: Illustrative launch conditions for the AER-6a Flight Simulation page, by

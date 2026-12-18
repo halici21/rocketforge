@@ -80,6 +80,7 @@ its own design document.
 | **LIQ-12** | Cycle schematic and the Engine Design canvas (asked on 2026-12-16; the questions D8 set aside) | LIQ-7…LIQ-11 | the recorded cycle drawn with its ledger rows; the canvas reading the record instead of sample values |
 | **LIQ-13** | Energy and pressure at the injector (roadmap of 2026-12-16, [§11](#11-decision-record) R1) | LIQ-7…LIQ-10, NASA CEA | jacket heat and pump work followed into the chamber and the preburner; CEA's equilibrium and frozen Isp; the pressure the gas loses by burning |
 | **LIQ-14** | Nozzle contour (roadmap of 2026-12-16, [§11](#11-decision-record) R1) | LIQ-4, LIQ-5, LIQ-9, LIQ-11 | one wall from the injector face to the exit; its area, length and heat; the divergence efficiency from a two-dimensional flow |
+| **LIQ-15** | Cooling channel (roadmap of 2026-12-16, [§11](#11-decision-record) R1) | LIQ-9, LIQ-14 | wall temperature on both sides, coolant temperature and pressure station by station; the jacket loss computed and set beside LIQ-6's |
 
 LIQ-7 comes first on purpose. It needs no new physics. It shows a complete
 concept at once, with the missing terms marked Unresolved, and every later

@@ -66,6 +66,13 @@ The wall temperature is one number for the whole cooled wall. It is stated
 because wall thickness, conductivity and channel geometry are not modelled:
 without them no model here can find it.
 
+**Since LIQ-15** the designer may state a cooling channel instead. The wall
+temperature is then a result and differs along the wall; the stated one does not
+apply, and the flux, the heat load and the outlet pressure are the channel's
+(`LIQ15_COOLING_CHANNEL.md` §2, §6). LIQ-15 also adds one optional input here, a
+factor on the correlation, for a designer with a measurement. It has no default
+and gets its own row. Without both nothing here changed.
+
 ## 3. Models
 
 SI units.
@@ -272,7 +279,7 @@ and refuses a record whose version does not match its content.
 ## 8. Not in LIQ-9
 
 Cooling channels, coolant-side film coefficient, wall conduction and wall
-temperature, materials, jacket pressure loss, film, dump, transpiration,
+temperature (since in LIQ-15), materials, jacket pressure loss, film, dump, transpiration,
 radiation and ablative cooling, nozzle contour (since in LIQ-14), boiling,
 coking, the effect of
 the returned heat on LIQ-4 and LIQ-6, and the expander turbine (LIQ-10).

@@ -15,7 +15,10 @@ the wall temperature and the throat curvature are stated, and not otherwise.
 same way (``docs/engineering/design/LIQ9_REGENERATIVE_COOLING.md`` §5).
 
 With a LIQ-14 contour the same flux is taken over that wall, and the cooled
-cone's half-angle does not apply (``LIQ14_NOZZLE_CONTOUR.md`` §4).
+cone's half-angle does not apply (``LIQ14_NOZZLE_CONTOUR.md`` §4). With a LIQ-15
+channel the wall temperature is a result: the flux, the heat and the outlet
+pressure are that channel's, and the stated wall temperature does not apply
+(``LIQ15_COOLING_CHANNEL.md`` §2).
 """
 
 from __future__ import annotations
@@ -24,7 +27,13 @@ import math
 from typing import TYPE_CHECKING, Any
 
 from rocketforge.core.errors import InputError
-from rocketforge.engine.concept import COOLING_GATE, COOLING_ROWS, ConceptRecord, RowState
+from rocketforge.engine.concept import (
+    BARTZ_FACTOR_ROW,
+    COOLING_GATE,
+    COOLING_ROWS,
+    ConceptRecord,
+    RowState,
+)
 from rocketforge.engine.cooling import CoolingInputs
 from rocketforge.engineering.heat_transfer import (
     CoolantError,
@@ -45,6 +54,7 @@ from rocketforge.physics.thermochemistry import ProviderError
 from .engine_power_service import Ledger, ConceptWarning
 
 if TYPE_CHECKING:
+    from .engine_channel_service import Channel
     from .engine_concept_service import ConceptBasis
     from .engine_contour_service import Contour
 
@@ -69,6 +79,8 @@ CHAMBER_NOTE = ("same correlation, which does not hold near the injector and was
                 "rocket data upstream of the throat")
 LOAD_NOTE = ("convection only, at one wall temperature; the LIQ-13 rows take this heat to the "
              "injector, LIQ-4 and LIQ-6 do not")
+CHANNEL_LOAD_NOTE = LOAD_NOTE.replace("one wall temperature", "the wall temperature of the LIQ-15 "
+                                      "channel")
 
 #: input field -> (page label, display unit, SI per display unit, step). Page order.
 COOLING_FIELD_DISPLAY: tuple[tuple[str, str, str, float, float], ...] = (
@@ -81,13 +93,18 @@ COOLING_FIELD_DISPLAY: tuple[tuple[str, str, str, float, float], ...] = (
     ("inlet_pressure", "Coolant inlet p", "bar", BAR, 5.0),
     ("temperature_limit", "Coolant outlet limit", "K", 1.0, 10.0),
     ("coolant_cp", "Stated coolant cp", "J/(kg·K)", 1.0, 50.0),
+    ("bartz_factor", "Factor on Bartz h<sub>g</sub>", "", 1.0, 0.05),
 )
 
 
-def cooling_field_display(contoured: bool) -> tuple[tuple[str, str, str, float, float], ...]:
-    """The fields the page shows: a LIQ-14 contour replaces the cooled cone."""
-    return tuple(row for row in COOLING_FIELD_DISPLAY
-                 if not (contoured and row[0] == "diverging_half_angle"))
+def cooling_field_display(contoured: bool, channelled: bool = False
+                          ) -> tuple[tuple[str, str, str, float, float], ...]:
+    """The fields the page shows: a LIQ-14 contour replaces the cooled cone, a LIQ-15 channel the
+    stated wall temperature."""
+    hidden = {"diverging_half_angle"} if contoured else set()
+    if channelled:
+        hidden.add("wall_temperature")
+    return tuple(row for row in COOLING_FIELD_DISPLAY if row[0] not in hidden)
 
 
 def _bar(value: float) -> str:
@@ -176,15 +193,33 @@ def _outlet(cooling: CoolingInputs, propellant: str, pressure: float | None, pre
             f"{found.model}, {fluid.name.lower()}, {phases.replace('_', ' ')}")
 
 
-def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs, contour: "Contour | None" = None
-                 ) -> tuple[list, dict[str, str]]:
+def _table(factor: float | None) -> tuple[tuple[str, str, str, bool], ...]:
+    """The rows, with the factor on the correlation after the gas when one is stated."""
+    if factor is None:
+        return _TABLE
+    after = 1 + next(i for i, row in enumerate(_TABLE) if row[0] == "gas_prandtl")
+    return (*_TABLE[:after], (*BARTZ_FACTOR_ROW, False), *_TABLE[after:])
+
+
+def _mean(values: list[float]) -> float | None:
+    return math.fsum(values) / len(values) if values else None
+
+
+def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs, contour: "Contour | None" = None,
+                 channel: "Channel | None" = None) -> tuple[list, dict[str, str]]:
     """The cooling rows and the provenance of the gas and the coolant."""
-    ledger = Ledger(_TABLE, "cooling", COOLING_GATE)
+    factor = 1.0 if cooling.bartz_factor is None else cooling.bartz_factor
+    ledger = Ledger(_table(cooling.bartz_factor), "cooling", COOLING_GATE)
+    if cooling.bartz_factor is not None:
+        ledger.stated("bartz_factor", cooling.bartz_factor)
     sizing, geometry = basis.sizing, basis.geometry
     provenance: dict[str, str] = {}
     wall, curvature, end = (cooling.wall_temperature, cooling.throat_curvature,
                             cooling.cooled_area_ratio)
-    ledger.stated("wall_temperature", wall)
+    if channel is None:
+        ledger.stated("wall_temperature", wall)
+    else:
+        ledger.put("wall_temperature", NA, reason="the LIQ-15 channel gives the wall temperature")
     ledger.stated("throat_curvature", curvature)
     ledger.stated("cooled_area_ratio", end)
     ledger.stated("coolant_share", cooling.coolant_share)
@@ -199,9 +234,12 @@ def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs, contour: "Contou
         ledger.stated("diverging_half_angle", cooling.diverging_half_angle)
 
     # the hot gas (§3.2) and the throat (§3.1)
-    missing = [f"{name} not stated" for name, value in (
-        ("gas-side wall temperature", wall), ("throat curvature", curvature)) if value is None]
-    gas, why = (None, "; ".join(missing)) if missing else hot_gas(basis)
+    if channel is not None:
+        gas, why = channel.gas, channel.gas_why
+    else:
+        missing = [f"{name} not stated" for name, value in (
+            ("gas-side wall temperature", wall), ("throat curvature", curvature)) if value is None]
+        gas, why = (None, "; ".join(missing)) if missing else hot_gas(basis)
     model = ""
     if gas is not None:
         from .propellant_trade_service import provenance as trade_provenance
@@ -218,7 +256,16 @@ def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs, contour: "Contou
     recovery = coefficient = flux = chamber_flux = None
     flux_why = chamber_why = why
     shape: dict[str, Any] = {}
-    if gas is not None:
+    if gas is not None and channel is not None:
+        recovery = adiabatic_wall_temperature(1.0, gas)
+        flux_why = chamber_why = channel.why
+        if channel.result is not None:
+            assert contour is not None
+            at_throat = channel.throat()     # one station for each pass
+            flux = _mean([s.heat_flux for s in at_throat])
+            coefficient = _mean([s.heat_flux / (recovery - s.gas_wall) for s in at_throat])
+            chamber_flux = _mean([s.heat_flux for s in channel.cylinder(contour)])
+    elif gas is not None:
         assert wall is not None and curvature is not None
         diameter = sizing.value("throat_diameter")
         shape = {"contraction_ratio": geometry.value("contraction_ratio"),
@@ -226,26 +273,30 @@ def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs, contour: "Contou
                  "cylinder_length": geometry.value("cylinder_length")}
         throat = Throat(diameter, curvature * diameter / 2.0)
         recovery = adiabatic_wall_temperature(1.0, gas)
-        coefficient = heat_transfer_coefficient(1.0, gas, throat, wall)
+        coefficient = factor * heat_transfer_coefficient(1.0, gas, throat, wall)
         try:
-            flux = heat_flux(1.0, gas, throat, wall)
+            flux = factor * heat_flux(1.0, gas, throat, wall)
         except HeatFluxError as error:
             flux_why = str(error)
         try:
             load = wall_heat(gas, throat, wall, cooled_area_ratio=1.0,
                              diverging_half_angle=None, **shape)
-            chamber_flux = load.chamber_flux
+            chamber_flux = factor * load.chamber_flux
         except HeatFluxError as error:
             chamber_why = str(error)
     ledger.computed("throat_recovery_temperature", recovery, why)
-    ledger.computed("throat_heat_transfer_coefficient", coefficient, why)
-    ledger.computed("throat_heat_flux", flux, flux_why, note=CORRELATION_NOTE)
-    ledger.computed("chamber_heat_flux", chamber_flux, chamber_why, note=CHAMBER_NOTE)
+    scaled = "" if cooling.bartz_factor is None else f"; times the stated factor {factor:.4g}"
+    ledger.computed("throat_heat_transfer_coefficient", coefficient,
+                    why or (channel.why if channel is not None else ""))
+    ledger.computed("throat_heat_flux", flux, flux_why, note=CORRELATION_NOTE + scaled)
+    ledger.computed("chamber_heat_flux", chamber_flux, chamber_why, note=CHAMBER_NOTE + scaled)
 
     # the heat load (§3.3)
     wall_missing = []
     nozzle = sizing.value("area_ratio")
-    if end is None:
+    if channel is not None:
+        pass                                 # the channel carries its own reasons
+    elif end is None:
         wall_missing.append("area ratio where the cooled wall ends not stated")
     elif nozzle is not None and end > nozzle:
         wall_missing.append(f"the cooled wall ends at A/At {end:g}, beyond the nozzle exit at "
@@ -256,7 +307,10 @@ def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs, contour: "Contou
     elif end > 1.0 and cooling.diverging_half_angle is None:
         wall_missing.append("half-angle of the cooled diverging cone not stated")
     load_why = "; ".join(wall_missing + ([chamber_why] if load is None else []))
-    if wall_missing:
+    solved = None if channel is None else channel.result
+    if channel is not None:
+        load_why = channel.why
+    elif wall_missing:
         load = None
     elif load is not None and (end > 1.0 or contour is not None):
         assert gas is not None and throat is not None
@@ -273,9 +327,11 @@ def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs, contour: "Contou
                     diverging=() if behind is None or end == 1.0 else behind.stations(end))
         except HeatFluxError as error:
             load, load_why = None, str(error)
-    ledger.computed("cooled_wall_area", None if load is None else load.area, load_why)
-    heat = None if load is None else load.total
-    ledger.computed("heat_load", heat, load_why, note=LOAD_NOTE)
+    area = load.area if load is not None else None if solved is None else solved.area
+    ledger.computed("cooled_wall_area", area, load_why)
+    heat = (factor * load.total if load is not None else None if solved is None else solved.heat)
+    ledger.computed("heat_load", heat, load_why,
+                    note=LOAD_NOTE if channel is None else CHANNEL_LOAD_NOTE)
 
     # the coolant (§3.4)
     branch, share = cooling.coolant, cooling.coolant_share
@@ -299,7 +355,11 @@ def cooling_rows(basis: "ConceptBasis", cooling: CoolingInputs, contour: "Contou
         ledger.put("coolant_cp", NA, reason="the fluid model gives the enthalpy")
     else:
         ledger.put("coolant_cp", U, reason=f"no fluid model for {propellant}: state its mean cp")
-    pressure, pressure_why = _outlet_pressure(basis, cooling)
+    if channel is None:
+        pressure, pressure_why = _outlet_pressure(basis, cooling)
+    else:
+        pressure = None if solved is None else solved.outlet_pressure
+        pressure_why = channel.why
     ledger.computed("coolant_outlet_pressure", pressure, pressure_why)
 
     blocked = list(flow_why)

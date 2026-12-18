@@ -190,6 +190,9 @@ LIQ-15 will compute the wall temperature from this flux. At the throat it would 
 for the wall and on the costly side for the jacket pressure loss. Its design has to say whether the designer may state the
 gas-side constant, with 0.026 named as Bartz's and the values above as the evidence.
 
+It says so (`LIQ15_COOLING_CHANNEL.md` §3.1, K7): the designer may state a factor on the correlation, the record shows it, and
+the program proposes none.
+
 ## 8. Tests
 
 `tests/comparison/test_schacht_quentmeyer.py` pins the print and checks it against itself: the two unit systems of Table

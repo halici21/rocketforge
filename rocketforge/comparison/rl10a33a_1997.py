@@ -34,6 +34,7 @@ __all__ = [
     "RL10A33A_TEST_HEAT",
     "Station",
     "TEST_MIXTURE_RATIOS",
+    "TUBES",
     "TURBINE",
     "heat_key",
 ]
@@ -121,6 +122,21 @@ JACKET: Final = _table({
     "maximum_metal_temperature_r": 1500.8,
 })
 
+#: The jacket's tubes (LIQ-15 §8). The heights are outside, normal to the wall, read from Figure D1 at 600 dpi to
+#: about 0.02 in. They and the 360 tubes hold 1800 in^3 of coolant (1410 with elliptic tubes), against the printed
+#: volume; nothing in the report settles it.
+TUBES: Final = _table({
+    "around_throat": 180,                  # p.119; 180 short ones lie between them behind the inlet
+    "inlet_in": 13.0,                      # inlet manifold behind the throat: Figure 4.2.1, p.55
+    "wall_in": 0.013,                      # Table 2.4.1, p.5
+    "roughness_in": 4.6e-5,                # absolute, p.158
+    "chamber_height_in": 0.42,             # Figure D1, p.129
+    "throat_height_in": 0.30,
+    "exit_height_in": 0.71,
+    "coolant_volume_in3": 966.1,           # Table 2.4.1, p.5; Table 4.3.1 (p.36) estimates 971.8 from prints
+    "hot_surface_in2": 7200.0,             # Table 2.4.1: "effective", with the tubes' crowns
+})
+
 #: The RL10A-3-3's nozzle, from another report: NASA SP-8120 (July 1976, NTRS 19770009165), Table I, pp.5-6. The
 #: 3-3A keeps those tubes and casts a silver insert into the throat (TM-107318 p.6), which raises the area ratio from
 #: 57 to 61 and leaves the length.
@@ -179,6 +195,10 @@ RL10A33A_1997 = ReferenceCase(
         _printed("turbine_flow", 6.056, "lb/s", 4),
         _printed("jacket_exit_temperature", 384.2, "R", 4),
         _printed("jacket_heat", 7714.2, "Btu/s", 5),
+        _printed("jacket_pressure_drop", 195.7, "psia", 4, "Table 6.1.1 (printed p.37); a difference of total pressures"),
+        _printed("maximum_wall_temperature", 1500.8, "R", 5,
+                 "Table 6.1.1 (printed p.37), as maximum metal temperature; Figure D5 (p.131) plots two other "
+                 "codes that reach about 2000 R"),
         _printed("chamber_temperature", 5816.0, "R", 4,
                  "Table 6.1.1 (printed p.37); p.16 multiplies CET93's temperature by the c* efficiency, and the table "
                  "does not say whether this value carries that factor"),

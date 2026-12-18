@@ -11,8 +11,9 @@ corrections, a product of three recorded operands
 power balances (``LIQ8_POWER_BALANCE.md``, ``LIQ10_CLOSED_CYCLES.md``), the
 regenerative cooling estimate (``LIQ9_REGENERATIVE_COOLING.md``), the engine
 length and envelope (``LIQ11_MASS_ENVELOPE.md``), the energy and pressure at the
-injector (``LIQ13_ENERGY_CLOSURE.md``) and the nozzle contour
-(``LIQ14_NOZZLE_CONTOUR.md``).
+injector (``LIQ13_ENERGY_CLOSURE.md``), the nozzle contour
+(``LIQ14_NOZZLE_CONTOUR.md``) and the cooling channel
+(``LIQ15_COOLING_CHANNEL.md``).
 
 This module holds the shapes: the row, the stated inputs, the cycle table
 that needs no upstream value, and the record with its versioned JSON. The
@@ -33,12 +34,16 @@ from typing import Any, Final
 
 from .contour import ContourInputs
 from .cooling import CoolingInputs
+from .cooling_channel import ChannelInputs, ProfilePoint, profile_from_dict, profile_to_dict
 from .envelope import EnvelopeInputs
 from .power import CYCLE_FIELDS, PowerInputs
 from .propulsion_system.records import Upstream, fingerprint
 from .requirement import CyclePreference, FeedArchitecture, RequirementFormatError
 
 __all__ = [
+    "BARTZ_FACTOR_ROW",
+    "CHANNEL_GATE",
+    "CHANNEL_ROWS",
     "CLOSED_CYCLE_GATE",
     "CLOSED_CYCLE_ROWS",
     "CLOSURE_GATE",
@@ -72,8 +77,9 @@ CONCEPT_SCHEMA: Final = "rocketforge.engine-concept"
 #: Version 3 is written only when it holds cooling inputs (LIQ-9 §6),
 #: version 4 only when it holds rows of a closed cycle (LIQ-10 §6), version 5
 #: only when it holds LIQ-11 rows (LIQ-11 §7), version 6 only when it holds
-#: LIQ-13 rows, which every record made since then does (LIQ-13 §6), and
-#: version 7 only when it holds LIQ-14 rows (LIQ-14 §6).
+#: LIQ-13 rows, which every record made since then does (LIQ-13 §6), version 7
+#: only when it holds LIQ-14 rows (LIQ-14 §6), and version 8 only when it holds
+#: a cooling channel or a factor on Bartz's constant (LIQ-15 §7).
 CONCEPT_SCHEMA_VERSION: Final = 1
 POWER_SCHEMA_VERSION: Final = 2
 COOLING_SCHEMA_VERSION: Final = 3
@@ -81,10 +87,11 @@ CLOSED_CYCLE_SCHEMA_VERSION: Final = 4
 ENVELOPE_SCHEMA_VERSION: Final = 5
 CLOSURE_SCHEMA_VERSION: Final = 6
 CONTOUR_SCHEMA_VERSION: Final = 7
+CHANNEL_SCHEMA_VERSION: Final = 8
 CONCEPT_SCHEMA_VERSIONS: Final = (CONCEPT_SCHEMA_VERSION, POWER_SCHEMA_VERSION,
                                   COOLING_SCHEMA_VERSION, CLOSED_CYCLE_SCHEMA_VERSION,
                                   ENVELOPE_SCHEMA_VERSION, CLOSURE_SCHEMA_VERSION,
-                                  CONTOUR_SCHEMA_VERSION)
+                                  CONTOUR_SCHEMA_VERSION, CHANNEL_SCHEMA_VERSION)
 
 #: The gates a concept reads, in chain order. SYS-5 is optional.
 GATES: Final = ("LIQ-2", "LIQ-3", "LIQ-4", "LIQ-5", "LIQ-6", "SYS-5")
@@ -102,6 +109,8 @@ ENVELOPE_GATE: Final = "LIQ-11"
 CLOSURE_GATE: Final = "LIQ-13"
 #: The source of a nozzle-contour row (LIQ-14).
 CONTOUR_GATE: Final = "LIQ-14"
+#: The source of a cooling-channel row (LIQ-15).
+CHANNEL_GATE: Final = "LIQ-15"
 
 
 class RowState(StrEnum):
@@ -130,8 +139,9 @@ class FeedState(StrEnum):
 
 
 #: (key, title). The ledger's groups, in page order (§4.1-§4.6; LIQ-13 §6). A
-#: record made before LIQ-13 has no ``closure`` rows, and one without a LIQ-14
-#: input has no ``contour`` rows.
+#: record made before LIQ-13 has no ``closure`` rows, one without a LIQ-14
+#: input has no ``contour`` rows, and one without a channel route no ``channel``
+#: rows.
 GROUPS: Final[tuple[tuple[str, str], ...]] = (
     ("requirement", "Requirement and choice"),
     ("chamber", "Thrust chamber and nozzle"),
@@ -139,6 +149,7 @@ GROUPS: Final[tuple[tuple[str, str], ...]] = (
     ("cycle", "Cycle and power"),
     ("contour", "Nozzle contour"),
     ("cooling", "Cooling"),
+    ("channel", "Cooling channel"),
     ("closure", "Energy and pressure at the injector"),
     ("mass", "Mass and envelope"),
 )
@@ -290,6 +301,37 @@ COOLING_ROWS: Final[tuple[tuple[str, str, str], ...]] = (
     ("coolant_temperature_rise", "Coolant temperature rise", "K"),
     ("coolant_temperature_limit", "Coolant outlet temperature limit", "K"),
 )
+#: After the Prandtl number, and only in a record that states it (LIQ-15 §3.1).
+BARTZ_FACTOR_ROW: Final = ("bartz_factor", "Factor on Bartz's constant", "")
+
+#: (key, label, SI unit). Filled by LIQ-15 (LIQ-15 §6).
+CHANNEL_ROWS: Final[tuple[tuple[str, str, str], ...]] = (
+    ("route", "Coolant route", ""),
+    ("inlet_area_ratio", "Coolant enters at area ratio", ""),
+    ("channels", "Channels around the throat", ""),
+    ("rib", "Rib thickness", "m"),
+    ("chamber_depth", "Channel depth at the chamber", "m"),
+    ("throat_depth", "Channel depth at the throat", "m"),
+    ("end_depth", "Channel depth at the cooled end", "m"),
+    ("throat_width", "Channel width at the throat", "m"),
+    ("wall_thickness", "Hot-wall thickness", "m"),
+    ("wall_conductivity", "Wall conductivity", "W/(m·K)"),
+    ("roughness", "Channel roughness", "m"),
+    ("coolant_density", "Coolant mean density", "kg/m³"),
+    ("coolant_viscosity", "Coolant mean viscosity", "Pa·s"),
+    ("coolant_conductivity", "Coolant mean conductivity", "W/(m·K)"),
+    ("highest_gas_wall", "Highest wall temperature, gas side", "K"),
+    ("wall_limit", "Gas-side wall temperature limit", "K"),
+    ("highest_coolant_wall", "Highest wall temperature, coolant side", "K"),
+    ("throat_gas_wall", "Wall temperature at the throat, gas side", "K"),
+    ("throat_coolant_wall", "Wall temperature at the throat, coolant side", "K"),
+    ("throat_coefficient", "Coolant-side coefficient at the throat", "W/(m²·K)"),
+    ("pressure_loss", "Pressure loss of the channel", "Pa"),
+    ("stated_loss", "Cooling-jacket loss in LIQ-6, for comparison", "Pa"),
+    ("highest_velocity", "Highest coolant velocity", "m/s"),
+    ("highest_mach", "Coolant Mach number there", ""),
+    ("lowest_reynolds", "Lowest coolant Reynolds number", ""),
+)
 
 #: (key, label, SI unit, per branch). Filled by LIQ-13 (LIQ-13 §6).
 CLOSURE_ROWS: Final[tuple[tuple[str, str, str, bool], ...]] = (
@@ -380,7 +422,7 @@ class ConceptRow:
         if self.branch not in _BRANCHES:
             raise ValueError(f"{self.key}: unknown branch {self.branch!r}")
         if self.source not in (*GATES, OWN_GATE, POWER_GATE, COOLING_GATE, CLOSED_CYCLE_GATE,
-                               ENVELOPE_GATE, CLOSURE_GATE, CONTOUR_GATE):
+                               ENVELOPE_GATE, CLOSURE_GATE, CONTOUR_GATE, CHANNEL_GATE):
             raise ValueError(f"{self.key}: unknown source gate {self.source!r}")
         if self.value is not None and not math.isfinite(self.value):
             raise ValueError(f"{self.key}: a value is finite")
@@ -420,7 +462,8 @@ class ConceptRow:
 
 @dataclass(frozen=True, slots=True)
 class ConceptInputs:
-    """What the concept page itself states (§4.6, §5.2; LIQ-8 §2.2; LIQ-9 §2.2; LIQ-11 §2; LIQ-14 §2).
+    """What the concept page itself states (§4.6, §5.2; LIQ-8 §2.2; LIQ-9 §2.2; LIQ-11 §2; LIQ-14 §2;
+    LIQ-15 §2).
 
     No defaults.
     """
@@ -433,6 +476,7 @@ class ConceptInputs:
     cooling: CoolingInputs = CoolingInputs()    # LIQ-9, any engine
     envelope: EnvelopeInputs = EnvelopeInputs() # LIQ-11, any engine
     contour: ContourInputs = ContourInputs()    # LIQ-14, any engine
+    channel: ChannelInputs = ChannelInputs()    # LIQ-15, any engine
 
     def issues(self) -> tuple[tuple[str, str, str], ...]:
         """``(code, field, message)`` for every input that cannot be recorded."""
@@ -451,7 +495,7 @@ class ConceptInputs:
             if value is not None and not (math.isfinite(value) and 0.0 < value <= 1.0):
                 out.append((code, name, f"{label} must be above 0 and at most 1."))
         return (tuple(out) + self.power.issues() + self.cooling.issues()
-                + self.envelope.issues() + self.contour.issues())
+                + self.envelope.issues() + self.contour.issues() + self.channel.issues())
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -466,6 +510,8 @@ class ConceptInputs:
             out["envelope"] = self.envelope.to_dict()
         if not self.contour.empty:
             out["contour"] = self.contour.to_dict()
+        if not self.channel.empty:
+            out["channel"] = self.channel.to_dict()
         return out
 
     @classmethod
@@ -481,7 +527,8 @@ class ConceptInputs:
                    power=PowerInputs.from_dict(payload.get("power") or {}),
                    cooling=CoolingInputs.from_dict(payload.get("cooling") or {}),
                    envelope=EnvelopeInputs.from_dict(payload.get("envelope") or {}),
-                   contour=ContourInputs.from_dict(payload.get("contour") or {}))
+                   contour=ContourInputs.from_dict(payload.get("contour") or {}),
+                   channel=ChannelInputs.from_dict(payload.get("channel") or {}))
 
     @property
     def fingerprint(self) -> str:
@@ -497,6 +544,8 @@ class ConceptRecord:
     only when it was current and consistent. ``feed_state`` and
     ``feed_reason`` say what became of SYS-5 otherwise. ``operands`` are the
     three factors of the corrected specific impulse, when it was computed.
+    ``profile`` is the cooling channel station by station (LIQ-15 §6), when it
+    was solved.
     """
 
     upstream: tuple[Upstream, ...]
@@ -506,6 +555,7 @@ class ConceptRecord:
     feed_reason: str = ""
     operands: Mapping[str, float] = field(default_factory=dict)
     provenance: Mapping[str, str] = field(default_factory=dict)
+    profile: tuple[ProfilePoint, ...] = ()
 
     def __post_init__(self) -> None:
         gates = [u.gate for u in self.upstream]
@@ -519,6 +569,8 @@ class ConceptRecord:
         ids = [row.id for row in self.rows]
         if len(ids) != len(set(ids)):
             raise ValueError("every ledger row is recorded once")
+        if self.profile and self.inputs.channel.empty:
+            raise ValueError("a channel profile belongs to a channel")
         for value in self.operands.values():
             if not math.isfinite(value):
                 raise ValueError("an operand is finite")
@@ -538,12 +590,15 @@ class ConceptRecord:
         return sum(1 for r in self.rows if r.state is RowState.UNRESOLVED)
 
     def _body(self) -> dict[str, Any]:
-        return {"upstream": [u.to_dict() for u in self.upstream],
+        body = {"upstream": [u.to_dict() for u in self.upstream],
                 "feed": {"state": self.feed_state.value, "reason": self.feed_reason},
                 "inputs": self.inputs.to_dict(),
                 "rows": [r.to_dict() for r in self.rows],
                 "operands": dict(self.operands),
                 "provenance": dict(self.provenance)}
+        if self.profile:
+            body["channel_profile"] = profile_to_dict(self.profile)
+        return body
 
     @property
     def fingerprint(self) -> str:
@@ -551,6 +606,8 @@ class ConceptRecord:
 
     @property
     def schema_version(self) -> int:
+        if not self.inputs.channel.empty or self.inputs.cooling.bartz_factor is not None:
+            return CHANNEL_SCHEMA_VERSION
         if not self.inputs.contour.empty:
             return CONTOUR_SCHEMA_VERSION
         if any(row.source == CLOSURE_GATE for row in self.rows):
@@ -586,7 +643,9 @@ class ConceptRecord:
                 rows=tuple(ConceptRow.from_dict(r) for r in payload["rows"]),
                 operands={str(k): float(v) for k, v in dict(payload.get("operands", {})).items()},
                 provenance={str(k): str(v)
-                            for k, v in dict(payload.get("provenance", {})).items()})
+                            for k, v in dict(payload.get("provenance", {})).items()},
+                profile=(profile_from_dict(payload["channel_profile"])
+                         if "channel_profile" in payload else ()))
         except (KeyError, TypeError, ValueError) as error:
             raise RequirementFormatError(f"malformed engine concept record: {error}") from error
         if payload["version"] != record.schema_version:

@@ -29,7 +29,10 @@ from rocketforge.engine.concept import (
     RowState,
 )
 from rocketforge.engine.concept_motor import read_concept
+from rocketforge.engine.contour import ContourInputs
 from rocketforge.engine.cooling import CoolingInputs
+from rocketforge.engine.cooling_channel import ChannelInputs, ChannelRoute
+from rocketforge.engine.envelope import EnvelopeInputs, NozzleShape
 from rocketforge.engine.injector import LossMode
 from rocketforge.engine.power import CYCLE_FIELDS, POWER_FIELDS, PowerInputs
 from rocketforge.engine.requirement import CyclePreference, FeedArchitecture, RequirementFormatError
@@ -337,6 +340,23 @@ def test_an_expander_balance_by_hand(expander, stub_gateway):
     calls = len(stub_gateway.calls)
     recorded(expander, PUMPS, COOLING)
     assert len(stub_gateway.calls) == calls                # an expander burns nothing new
+
+
+def test_a_cooling_channel_changes_the_turbine_and_not_the_pump(expander):
+    """LIQ-15 §6: the pump still reaches the jacket inlet; only LIQ-6's own jacket term is taken off."""
+    shape = EnvelopeInputs(shape=NozzleShape.CONICAL, nozzle_half_angle=math.radians(15.0))
+    channel = ChannelInputs(
+        route=ChannelRoute.FROM_NOZZLE, channels=120.0, rib=1.0e-3, chamber_depth=4.0e-3,
+        throat_depth=2.5e-3, end_depth=5.0e-3, wall_thickness=0.8e-3, wall_conductivity=320.0,
+        roughness=2.0e-6, coolant_density=420.0, coolant_viscosity=1.1e-4, coolant_conductivity=0.18)
+    r = recorded(expander, PUMPS, COOLING, envelope=shape, channel=channel,
+                 contour=ContourInputs(upstream_radius=1.5, downstream_radius=0.4))
+    loss = r.row("channel.pressure_loss").value
+    assert loss > 2.0 * JACKET                             # or the two terms could not be told apart
+    assert value(r, "turbine_inlet_pressure") == pytest.approx(220 * BAR - loss, rel=1e-12)
+    assert value(r, "pump_discharge_pressure.fuel") == pytest.approx(
+        220 * BAR + losses(expander, "fuel") - JACKET, rel=1e-12)
+    assert value(r, "turbine_gas_temperature") == r.row("cooling.coolant_outlet_temperature").value
 
 
 def test_the_oxidiser_may_drive_the_expander(stub_gateway, ideal_coolant):
