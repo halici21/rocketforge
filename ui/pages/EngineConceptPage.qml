@@ -35,11 +35,17 @@ Item {
     // Bubbled by WorkspaceHost: an issue's link opens its upstream page.
     signal workspaceRequested(int index)
 
-    // The recorded concept's view: 0 the ledger, 1 the cycle schematic, 2 the
-    // cooling channel. A record without a channel shows its ledger instead.
-    property int chosenView: 0
-    readonly property int resultView: chosenView === 2 && !EngineConcept.hasChannelProfile
-                                      ? 0 : chosenView
+    // The recorded concept's view, by name: the ledger, the cycle schematic,
+    // the cooling channel (LIQ-15) and the sensitivity study (LIQ-17). A record
+    // without a channel shows its ledger in place of the channel.
+    property string chosenView: "ledger"
+    readonly property var viewNames: EngineConcept.hasChannelProfile
+                                     ? ["ledger", "cycle", "channel", "sensitivity"]
+                                     : ["ledger", "cycle", "sensitivity"]
+    readonly property var viewTitles: ({ ledger: ["Ledger", "Ledger"], cycle: ["Cycle", "Cycle schematic"],
+                                         channel: ["Channel", "Cooling channel"],
+                                         sensitivity: ["Sensitivity", "Sensitivity"] })
+    readonly property string resultView: viewNames.indexOf(chosenView) >= 0 ? chosenView : "ledger"
 
     component Note: Text {
         Layout.fillWidth: true
@@ -503,16 +509,15 @@ Item {
             RFPanel {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                title: ["Ledger", "Cycle schematic", "Cooling channel"][page.resultView]
+                title: page.viewTitles[page.resultView][1]
                 trailing: Component {
                     RFSegmentedControl {
                         objectName: "conceptView"
                         visible: EngineConcept.hasResult
-                        implicitWidth: EngineConcept.hasChannelProfile ? 270 : 180
-                        model: EngineConcept.hasChannelProfile ? ["Ledger", "Cycle", "Channel"]
-                                                               : ["Ledger", "Cycle"]
-                        currentIndex: page.resultView
-                        onSelected: index => page.chosenView = index
+                        implicitWidth: 90 * page.viewNames.length
+                        model: page.viewNames.map(name => page.viewTitles[name][0])
+                        currentIndex: page.viewNames.indexOf(page.resultView)
+                        onSelected: index => page.chosenView = page.viewNames[index]
                         Accessible.role: Accessible.PageTabList
                         Accessible.name: "View of the recorded concept"
                     }
@@ -532,7 +537,7 @@ Item {
                     objectName: "conceptSchematic"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    active: EngineConcept.hasResult && page.resultView === 1
+                    active: EngineConcept.hasResult && page.resultView === "cycle"
                     visible: active
                     sourceComponent: CycleSchematic {}
                 }
@@ -540,16 +545,24 @@ Item {
                     objectName: "conceptChannelProfile"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    active: page.resultView === 2
+                    active: page.resultView === "channel"
                     visible: active
                     sourceComponent: ChannelProfile {}
+                }
+                Loader {
+                    objectName: "conceptSensitivity"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    active: EngineConcept.hasResult && page.resultView === "sensitivity"
+                    visible: active
+                    sourceComponent: SensitivityView {}
                 }
 
                 Flickable {
                     objectName: "conceptLedger"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    visible: EngineConcept.hasResult && page.resultView === 0
+                    visible: EngineConcept.hasResult && page.resultView === "ledger"
                     clip: true
                     contentWidth: width
                     contentHeight: ledger.implicitHeight

@@ -1,4 +1,4 @@
-"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-16).
+"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-17).
 
 It reads the trade, sizing, geometry, injector and feed-network controllers,
 holds the inputs the concept page states (engine mass and its basis, η_c*,
@@ -16,17 +16,19 @@ import math
 import pathlib
 from dataclasses import replace
 
-from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from rocketforge.engine.concept import ConceptInputs, ConceptRecord, MassBasis
 from rocketforge.engine.cooling_channel import ChannelRoute
 from rocketforge.engine.envelope import NozzleShape
 from rocketforge.engine.requirement import CyclePreference, RequirementFormatError
+from rocketforge.engine.sensitivity import range_issue
 
 from ..rowmodel import RowListModel
 from . import engine_concept_service as service
 from . import engine_schematic_service as schematic
+from . import engine_sensitivity_service as sensitivity
 from .engine_channel_service import (
     CHANNEL_FIELD_DISPLAY,
     ROUTE_LABELS,
@@ -60,6 +62,9 @@ SCHEMATIC_ROLES = {
     "open": ("openNames", "openReason"),
 }
 POWER_ROLES = ("fieldKey", "fieldLabel", "fieldUnit", "fieldStep", "fieldText")
+SENSITIVITY_ROLES = ("inputKey", "inputLabel", "inputUnit", "inputValue", "elasticityText", "barFraction",
+                     "effectReason", "rangeText", "rangeIssue", "lowText", "highText", "swingText",
+                     "linearText", "endReason", "outputUnit")
 GAS_GENERATOR_NOTE = (
     "The LIQ-6 required pressure is read as the pump discharge, so its loss terms must "
     "cover pump discharge to injector. Each pump also carries its share of the "
@@ -133,6 +138,12 @@ UNDER_SIZING = ("LIQ-4 sized the flow with the ideal Isp. A real engine at the s
                 "here: feeding the factors into sizing would change LIQ-4.")
 
 
+SENSITIVITY_NOTE = ("Each stated input of this page moves alone by 0.1 % of its value, both ways and twice as far, "
+                    "and the concept is recorded again; the upstream records stay. The elasticity is the share "
+                    "the row moves for one percent of the input. A range ± records the concept at both ends and "
+                    "gives the swing beside its linear estimate. Nothing here changes the record.")
+
+
 def _parse(text: str) -> tuple[bool, float | None]:
     """``(accepted, value)``. Empty text clears; text that is not a finite number is ignored."""
     text = str(text).strip()
@@ -155,6 +166,7 @@ class EngineConceptController(QObject):
     inputsChanged = Signal()
     resultChanged = Signal()
     contextChanged = Signal()
+    sensitivityChanged = Signal()
 
     def __init__(self, trade_source, sizing_source, geometry_source, injector_source,
                  feed_source, parent: QObject | None = None) -> None:
@@ -186,6 +198,19 @@ class EngineConceptController(QObject):
         self._channel_model = RowListModel(POWER_ROLES, self)
         self._turbopump_model = RowListModel(POWER_ROLES, self)
         self._channel_series: dict = {}
+        # LIQ-17: a study of the record, its ranges (SI, by address) and the row it follows
+        self._sensitivity_model = RowListModel(SENSITIVITY_ROLES, self)
+        self._ranges: dict[str, float] = {}
+        self._range_text: dict[str, str] = {}
+        self._range_issue: dict[str, str] = {}
+        self._study: sensitivity.SensitivityStudy | None = None
+        self._run: sensitivity.SensitivityRun | None = None
+        self._study_stale = False
+        self._study_error = ""
+        self._study_output: str | None = None
+        self._study_timer = QTimer(self)
+        self._study_timer.setInterval(0)
+        self._study_timer.timeout.connect(self._study_step)
         self._publish_inputs()
         for source in (trade_source, sizing_source, geometry_source, injector_source,
                        feed_source):
@@ -213,6 +238,7 @@ class EngineConceptController(QObject):
         self._publish_inputs()     # another cycle has other power inputs
         self.inputsChanged.emit()
         self.resultChanged.emit()
+        self.sensitivityChanged.emit()   # a study needs the record's own upstream
 
     def _set_inputs(self, inputs: ConceptInputs) -> None:
         if inputs != self._inputs:
@@ -526,6 +552,7 @@ class EngineConceptController(QObject):
         self._upstream_model.set_rows([] if record is None else service.upstream_rows(record))
         self._publish_schematic()
         self._channel_series = service.profile_series(record)
+        self._forget_study()
         self._refresh_context()
         self.inputsChanged.emit()
         self.resultChanged.emit()
@@ -741,6 +768,182 @@ class EngineConceptController(QObject):
     @Property(str, notify=resultChanged)
     def recordJson(self) -> str:
         return "" if self._record is None else self._record.to_json()
+
+    # -- sensitivity (LIQ-17): a study of the record --------------------------
+
+    def _choices(self) -> tuple:
+        return () if self._record is None else sensitivity.output_choices(self._record)
+
+    def _forget_study(self) -> None:
+        """A new record: no study, nothing running. The ranges and the followed row stay where they still apply."""
+        if self._run is not None:
+            self._run.cancel()
+        self._run, self._study, self._study_stale, self._study_error = None, None, False, ""
+        self._study_timer.stop()
+        if self._study_output not in {r.id for r in self._choices()}:
+            self._study_output = None
+        self._publish_study()
+
+    def _study_blocker(self) -> str:
+        if self._record is None:
+            return "Record the concept first."
+        basis, issues = self._resolve()
+        present = any(r is not None for r in self._results()[:4])
+        if basis is None or service.stale_reasons(self._record, basis, issues, self._record.inputs, present):
+            return "The upstream records changed since this record: record again first."
+        if not sensitivity.study_inputs(self._record):
+            return "This record states no number to move."
+        return ""
+
+    def _publish_study(self) -> None:
+        if self._record is None:
+            rows = []
+        elif self._study is not None and self._study_output is not None:
+            rows = sensitivity.effect_rows(self._study, self._study_output)
+        else:
+            rows = [{"inputKey": i.address, "inputLabel": i.label, "inputUnit": i.unit,
+                     "inputValue": format(i.value / i.scale, ".6g"), "elasticityText": "—", "barFraction": 0.0,
+                     "effectReason": "", "rangeText": "", "lowText": "—", "highText": "—", "swingText": "—",
+                     "linearText": "—", "endReason": "", "outputUnit": ""}
+                    for i in sensitivity.study_inputs(self._record)]
+        for line in rows:                  # the range fields show what is typed now
+            line["rangeText"] = self._range_text.get(line["inputKey"], "")
+            line["rangeIssue"] = self._range_issue.get(line["inputKey"], "")
+        self._sensitivity_model.set_rows(rows)
+        self.sensitivityChanged.emit()
+
+    @Property(QObject, constant=True)
+    def sensitivityModel(self):
+        return self._sensitivity_model
+
+    @Property(str, constant=True)
+    def sensitivityNote(self) -> str:
+        return SENSITIVITY_NOTE
+
+    @Property("QStringList", notify=sensitivityChanged)
+    def sensitivityChoices(self) -> list[str]:
+        titles = dict(service.GROUPS)
+        return [f"{titles.get(r.group, r.group)} · {r.label}" + (f" · {r.branch.capitalize()}" if r.branch else "")
+                for r in self._choices()]
+
+    @Property("QStringList", notify=sensitivityChanged)
+    def sensitivityChoiceIds(self) -> list[str]:
+        """The rows of ``sensitivityChoices``, by id. For the runtime checks."""
+        return [r.id for r in self._choices()]
+
+    @Property(int, notify=sensitivityChanged)
+    def sensitivityOutput(self) -> int:
+        ids = [r.id for r in self._choices()]
+        return ids.index(self._study_output) if self._study_output in ids else -1
+
+    @Property(str, notify=sensitivityChanged)
+    def sensitivityUnit(self) -> str:
+        row = None if self._record is None or self._study_output is None else self._record.row(self._study_output)
+        return "" if row is None else service.display_unit(row)
+
+    @Slot(int)
+    def chooseSensitivityOutput(self, index: int) -> None:
+        choices = self._choices()
+        self._study_output = choices[index].id if 0 <= index < len(choices) else None
+        self._publish_study()
+
+    @Slot(str, str)
+    def setSensitivityRange(self, key: str, text: str) -> None:
+        entry = next((i for i in (sensitivity.study_inputs(self._record) if self._record else ()) if i.address == key),
+                     None)
+        ok, value = _parse(text)
+        if entry is None or not ok:
+            return
+        before = dict(self._ranges)
+        self._range_text[key] = str(text).strip()
+        self._range_issue.pop(key, None)
+        self._ranges.pop(key, None)
+        if value is not None:
+            issue = range_issue(entry.kind, value)
+            if issue:
+                self._range_issue[key] = issue
+            else:
+                self._ranges[key] = value * entry.scale
+        if self._study is not None and self._ranges != before:
+            self._study_stale = True
+        self._publish_study()
+
+    @Property(bool, notify=sensitivityChanged)
+    def canRunSensitivity(self) -> bool:
+        return self._run is None and not self._study_blocker()
+
+    @Property(str, notify=sensitivityChanged)
+    def sensitivityBlocker(self) -> str:
+        return "" if self._run is not None else self._study_blocker()
+
+    @Property(bool, notify=sensitivityChanged)
+    def sensitivityRunning(self) -> bool:
+        return self._run is not None
+
+    @Property(bool, notify=sensitivityChanged)
+    def hasSensitivity(self) -> bool:
+        return self._study is not None
+
+    @Property(bool, notify=sensitivityChanged)
+    def sensitivityStale(self) -> bool:
+        return self._study is not None and self._study_stale
+
+    @Property(float, notify=sensitivityChanged)
+    def sensitivityProgress(self) -> float:
+        run = self._run
+        return 0.0 if run is None else run.made / max(run.planned, 1)
+
+    @Property(str, notify=sensitivityChanged)
+    def sensitivityStatus(self) -> str:
+        if self._run is not None:
+            return f"{self._run.made} of about {self._run.planned} records"
+        if self._study_error:
+            return self._study_error
+        if self._study is not None:
+            done = (f"{self._study.records} records" if self._study.complete
+                    else f"Cancelled after {self._study.records} records: the inputs finished so far")
+            return ("Stale: a range changed. Run again. " if self._study_stale else "") + done
+        if self._record is None:
+            return ""
+        inputs = sensitivity.study_inputs(self._record)
+        ranged = {k: v for k, v in self._ranges.items() if k in {i.address for i in inputs}}
+        return (f"{len(inputs)} inputs: about {sensitivity.planned_records(self._record, ranged)} records")
+
+    @Slot()
+    def runSensitivity(self) -> None:
+        if not self.canRunSensitivity:
+            return
+        basis = self._resolve()[0]
+        known = {i.address for i in sensitivity.study_inputs(self._record)}
+        self._run = sensitivity.SensitivityRun(basis, self._record,
+                                               {k: v for k, v in self._ranges.items() if k in known})
+        self._study, self._study_stale, self._study_error = None, False, ""
+        self._publish_study()
+        self._study_timer.start()
+
+    @Slot()
+    def cancelSensitivity(self) -> None:
+        if self._run is not None:
+            self._run.cancel()
+            self._study_step()
+
+    def _study_step(self) -> None:
+        run = self._run
+        if run is None:
+            self._study_timer.stop()
+            return
+        try:
+            more = run.step()
+        except Exception as error:     # a record that raised: the study stops here and says why
+            run.cancel()
+            more = False
+            self._study_error = f"Stopped after {run.made} records: {error}"
+        if more:
+            self.sensitivityChanged.emit()
+            return
+        self._study_timer.stop()
+        self._run, self._study = None, run.result()
+        self._publish_study()
 
     @Slot(str, result=bool)
     def loadRecordJson(self, text: str) -> bool:

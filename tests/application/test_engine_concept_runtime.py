@@ -300,6 +300,48 @@ def _drive() -> dict:
                             if i.objectName() == "conceptWarning"]
     out["power_status"] = named("conceptStatus").property("text")
 
+    # 5b. the sensitivity of the recorded balance (LIQ-17): it records again and changes nothing
+    calls.clear()
+    solved, before = len(provider.calls), recorded()
+    kept = concept.property("recordJson")
+    views = list(named("conceptView").property("model").toVariant())
+    QMetaObject.invokeMethod(named("conceptView"), "selected",
+                             Q_ARG(int, views.index("Sensitivity"))); settle(0.4)
+    out["sensitivity_views"] = views
+    out["sensitivity_ready"] = [concept.property("canRunSensitivity"),
+                                concept.property("sensitivityStatus"),
+                                concept.property("sensitivityBlocker"),
+                                not named("conceptLedger").property("visible")]
+    ids = list(concept.property("sensitivityChoiceIds"))
+    concept.chooseSensitivityOutput(ids.index("cycle.turbine_flow")); settle()
+    type_into("sensitivityRange_power.turbine_efficiency", "0.05")
+    type_into("sensitivityRange_power.drive_pressure", "-3")       # refused, said on its line
+    out["sensitivity_before_run"] = [recorded() - before, concept.property("hasSensitivity")]
+    QMetaObject.invokeMethod(named("sensitivityRun"), "clicked"); settle(0.05)
+    out["sensitivity_running"] = [concept.property("sensitivityRunning"),
+                                  named("sensitivityRun").property("text")]
+    for _ in range(400):
+        if not concept.property("sensitivityRunning"):
+            break
+        settle(0.05)
+    lines = {r["inputKey"]: r for r in concept.property("sensitivityModel").rows()}
+    out["sensitivity_lines"] = {k: [r["elasticityText"], r["lowText"], r["highText"], r["swingText"],
+                                    r["rangeText"], r["rangeIssue"]] for k, r in lines.items()}
+    out["sensitivity_first"] = next(iter(lines))
+    out["sensitivity_shown"] = named("sensitivityElasticity_power.turbine_efficiency").property("text")
+    out["sensitivity_done"] = [recorded() - before, len(provider.calls) - solved,
+                               concept.property("sensitivityStatus"),
+                               concept.property("recordJson") == kept, concept.property("recordCount")]
+    type_into("sensitivityRange_power.turbine_efficiency", "0.04")
+    out["sensitivity_stale"] = [concept.property("sensitivityStale"),
+                                named("sensitivityTable").property("opacity") < 1]
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
+    out["sensitivity_cleared"] = [concept.property("hasSensitivity"),
+                                  concept.property("sensitivityStale"),
+                                  concept.property("sensitivityChoiceIds")[
+                                      concept.property("sensitivityOutput")]]
+    QMetaObject.invokeMethod(named("conceptView"), "selected", Q_ARG(int, 0)); settle(0.3)
+
     # 6. regenerative cooling (LIQ-9), through the same page
     calls.clear()
     solved, transport = len(provider.calls), len(provider.transport_calls)
@@ -606,6 +648,9 @@ def _drive() -> dict:
     command("open.concept")
     out["design_kept_pick"] = picked()[0]
     assert concept.loadRecordJson(open_feed_record); settle(0.5)
+    # a record from elsewhere does not match the live upstream: its study would not be of it
+    out["sensitivity_loaded"] = [concept.property("canRunSensitivity"),
+                                 concept.property("sensitivityBlocker")]
     out["design_other_record"] = [space.property("conceptKey"), [i.objectName()[11:] for i in items()
                                                 if i.objectName().startswith("designItem_")]]
     window.setProperty("appMode", "analysis"); settle(0.3)
@@ -686,6 +731,27 @@ def test_a_gas_generator_engine_records_its_balance_with_one_equilibrium_call(ru
     assert run["power_status"].startswith("Recorded with")
 
 
+def test_the_sensitivity_view_records_again_and_leaves_the_record_alone(run):
+    assert run["sensitivity_views"] == ["Ledger", "Cycle", "Sensitivity"]
+    assert run["sensitivity_ready"] == [True, "14 inputs: about 56 records", "", True]
+    assert run["sensitivity_before_run"] == [0, False]       # choosing and typing record nothing
+    assert run["sensitivity_running"] == [True, "Cancel"]
+    # four records per input and two for the range; one equilibrium call each; Record not pressed
+    assert run["sensitivity_done"] == [58, 58, "58 records", True, 2]
+    lines = run["sensitivity_lines"]
+    assert run["sensitivity_first"] == "power.turbine_efficiency"            # the one range first
+    eta = lines["power.turbine_efficiency"]
+    assert eta[0] == run["sensitivity_shown"] and float(eta[0]) < 0          # a better turbine, less gas
+    assert eta[4] == "0.05" and eta[1] != "—" and eta[2] != "—"
+    assert float(eta[3]) == pytest.approx(float(eta[2]) - float(eta[1]), abs=1e-4)
+    assert lines["power.drive_pressure"][4:] == ["-3", "A range must be finite and above zero."]
+    assert lines["power.exhaust_impulse"][0] == "0"                          # not the flow's input
+    assert run["sensitivity_stale"] == [True, True]
+    assert run["sensitivity_cleared"] == [False, False, "cycle.turbine_flow"]
+    assert run["sensitivity_loaded"] == [
+        False, "The upstream records changed since this record: record again first."]
+
+
 def test_cooling_is_typed_without_a_solve_and_recorded_with_one_transport_call(run):
     assert run["cooling_typed_calls"] == [0, 0, 0]
     assert run["cooling_field_text"] == "15" and run["coolant_index"] == 1
@@ -751,7 +817,8 @@ def test_the_channel_section_follows_its_route_and_draws_its_record(run):
     assert run["channel_record"] == [1, 8, ""]
     assert run["channel_wall_text"] == format(run["channel_wall"], ",.1f")
     assert sum("above the stated limit of 300 K" in t for t in run["channel_warning"]) == 1
-    assert run["channel_tabs"] == [["Ledger", "Cycle"], ["Ledger", "Cycle", "Channel"]]
+    assert run["channel_tabs"] == [["Ledger", "Cycle", "Sensitivity"],
+                                   ["Ledger", "Cycle", "Channel", "Sensitivity"]]
     assert run["channel_closed"]
     assert run["channel_curves"] == [[name, run["channel_stations"], False] for name in (
         "Wall, gas side", "Wall, coolant side", "Coolant")]
