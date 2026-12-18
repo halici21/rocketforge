@@ -60,6 +60,9 @@ The compared quantities, all of Table 6.1.1 unless a page is given:
 | `jacket_exit_temperature` | 384.2 R | LIQ-9 coolant enthalpy balance |
 | `jacket_heat` | 7714.2 Btu/s | LIQ-9 Bartz heat load |
 | `jacket_pressure_drop`, `maximum_wall_temperature` | 195.7 psi, 1500.8 R | since LIQ-15, its cooling channel |
+| `pump_head:fuel_stage_1`, `:fuel_stage_2`, `:oxidiser` | 16858, 17901, 1212 ft | since LIQ-16, the real propellant's isentropic head. The printed head is `Δp/ρ` at each inlet, so this is not like for like |
+| `pump_work:` the same three | 36.89, 40.37, 2.42 Btu/lb | since LIQ-16, the enthalpy rise of the printed stations |
+| `pump_exit_temperature:` the same three | 47.65, 57.63, 178.6 R | since LIQ-16, the discharge temperature |
 | `chamber_temperature`, `characteristic_velocity` | 5816 R, 93885 in/s | LIQ-3 equilibrium chamber; since LIQ-13 also its heated chamber, in step A |
 | `nozzle_stagnation_pressure` | 473.5 psia | LIQ-13 pressure loss of burning, from the printed face pressure |
 | `vacuum_specific_impulse` | 445.6 s | LIQ-4 ideal nozzle |
@@ -91,6 +94,10 @@ of stated inputs, and the rows are read from the record. Upstream differences do
 twice, because the report's tube heights and its coolant volume contradict each other, and step C is recorded once more
 with that channel (`LIQ15_COOLING_CHANNEL.md` §8).
 
+**The pumps, since LIQ-16.** Each pump stage compressed through the fluid model from its own printed inlet station to
+its own printed exit pressure, at its printed efficiency (`LIQ16_TURBOPUMP.md` §10). Step C states the turbopump of §5
+and reads the head, the discharge temperatures and the torques from its rows.
+
 Then the five test points: LIQ-9's heat at each mixture ratio, all at Table 6.1.1's chamber pressure.
 
 ## 5. The stated inputs of step C
@@ -119,6 +126,11 @@ All from Table 6.1.1 unless noted. The program asks for a burn time that no comp
 | Injector drop | 105.1 psi fuel, 63.8 psi oxidiser | Fuel: turbine exit to chamber, so that LIQ-10's turbine exhausts to the printed 580.6 psia |
 | Jacket loss | 212.8 psi | Jacket and venturi, so that LIQ-10's turbine inlet is the printed 813.8 psia |
 | Other losses | 40.7 psi fuel, 81.8 psi oxidiser | Pump discharge to jacket inlet; pump discharge to plenum |
+| Pump speeds and stages, since LIQ-16 | 31494 rpm and 2 fuel; 12598 rpm and 1 oxidiser | Printed |
+| Pump inlet temperatures, since LIQ-16 | 38.6 R fuel, 174.7 R oxidiser | The pump inlet stations |
+| Head coefficients ψ = g·H/u², since LIQ-16 | 0.5942 fuel, 0.7296 oxidiser | Tables 2.2.1 and 2.3.1 (pp. 4-5), at O/F 5.26; the fuel's is the mean of its two stages on one diameter |
+| Turbine speed and mean diameter, since LIQ-16 | 31494 rpm, 5.90 in | Printed; Table 2.2.1 (p. 4) |
+| Suction specific speed limit, since LIQ-16 | not stated | The report prints none |
 
 The pressures of step C are therefore inputs. Its pump discharges agree with the report by construction and are not
 compared there. Step A's loop computes them.
@@ -210,6 +222,16 @@ The full table is `LIQ15_COOLING_CHANNEL.md` §10. In short:
 - The jacket loss is 13.1 psi against 195.7. The report prints no passage area, and the tube heights of its Figure D1
   contradict its coolant volume. The loss stays open.
 - In the record the expander now closes, on a turbine inlet pressure that this loss makes 200 psi too high.
+
+### 7.5 After LIQ-16
+
+The full table is `LIQ16_TURBOPUMP.md` §10. No row that existed before moved. In short:
+
+- The real hydrogen's isentropic head is 2.0 % and 1.9 % below the printed stage heads, because the printed heads are
+  `Δp/ρ` at each inlet. The work, the enthalpy rise of the stations, is 1.7 % lower; for oxygen it is 0.1 % higher.
+- The discharge temperatures agree to 0.4 % or better.
+- In the record the oxidiser pump's torque is 1.6 % low, and with the channel the turbine's is 2.8 % low.
+- The power balance's constant-density head is 1.3 % high for the hydrogen pump and 0.26 % for the oxygen pump.
 
 ## 8. Tests
 

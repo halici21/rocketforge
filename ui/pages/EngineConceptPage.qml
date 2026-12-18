@@ -223,6 +223,41 @@ Item {
                             text: EngineConcept.powerNote
                         }
 
+                        // ---- LIQ-16: the turbopump, with the power balance ----
+                        RFSectionLabel {
+                            objectName: "conceptTurbopumpSection"
+                            visible: EngineConcept.powerApplies
+                            text: "Turbopump · first order"
+                        }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            visible: EngineConcept.powerApplies
+                            columns: 2
+                            columnSpacing: Metrics.spacing.m
+                            rowSpacing: Metrics.spacing.s
+                            Repeater {
+                                model: EngineConcept.turbopumpModel
+                                delegate: RFNumberField {
+                                    required property string fieldKey
+                                    required property string fieldLabel
+                                    required property string fieldUnit
+                                    required property real fieldStep
+                                    required property string fieldText
+                                    objectName: "conceptTurbopump_" + fieldKey
+                                    Layout.fillWidth: true
+                                    label: fieldLabel
+                                    unit: fieldUnit
+                                    step: fieldStep
+                                    text: fieldText
+                                    onEdited: EngineConcept.setTurbopump(fieldKey, text)
+                                }
+                            }
+                        }
+                        Note {
+                            visible: EngineConcept.powerApplies
+                            text: EngineConcept.turbopumpNote
+                        }
+
                         // ---- LIQ-9: regenerative cooling, any engine ----
                         RFSectionLabel {
                             objectName: "conceptCoolingSection"

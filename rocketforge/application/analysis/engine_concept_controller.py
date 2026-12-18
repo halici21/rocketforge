@@ -1,9 +1,9 @@
-"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-15).
+"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-16).
 
 It reads the trade, sizing, geometry, injector and feed-network controllers,
 holds the inputs the concept page states (engine mass and its basis, η_c*,
 η_CF, the regenerative-cooling, engine-envelope, nozzle-contour and cooling-channel inputs and, for a
-pump-fed engine with a stated cycle, that cycle's power-balance inputs), and records **only** from
+pump-fed engine with a stated cycle, that cycle's power-balance and turbopump inputs), and records **only** from
 :meth:`recordConcept`. Opening the page, editing an input, expanding the
 database context, or any change upstream never records: a change only
 re-announces this controller's state, and a recorded concept whose inputs have
@@ -37,6 +37,7 @@ from .engine_contour_service import CONTOUR_FIELD_DISPLAY, contour_field_display
 from .engine_cooling_service import COOLING_FIELD_DISPLAY, cooling_field_display
 from .engine_envelope_service import ENVELOPE_FIELD_DISPLAY, envelope_field_display
 from .engine_power_service import FIELD_DISPLAY, field_display
+from .engine_turbopump_service import TURBOPUMP_FIELD_DISPLAY, turbopump_field_display
 
 __all__ = ["EngineConceptController"]
 
@@ -117,6 +118,11 @@ CHANNEL_NOTE = ("The channel is laid on the nozzle contour above and gives the w
                 "its own jacket loss: copy the result there when they differ.")
 NO_CHANNEL_NOTE = ("Optional. Choose a route to compute the wall temperature and the pressure loss from "
                    "the channel's dimensions. It needs the nozzle contour above.")
+TURBOPUMP_NOTE = ("Optional. Each pump's speed, stages and head coefficient ψ = g·H/u² size its impellers; the "
+                  "inlet temperature gives the real propellant's density, head and vapour pressure. The suction "
+                  "limit is a suction specific speed: NASA SP-8109 (p. 63) recommends at most 40 000 with an "
+                  "integral inducer and 12 000 without one. In the full-flow cycle the turbine fields are the "
+                  "fuel side's. The power balance above keeps its own head.")
 CHANNEL_ROUTES = (None, *ROUTE_LABELS)
 NOZZLE_SHAPES = (None, NozzleShape.CONICAL, NozzleShape.BELL)
 NOZZLE_SHAPE_LABELS = ("Not stated", "Conical", "Bell")
@@ -178,6 +184,7 @@ class EngineConceptController(QObject):
         self._envelope_model = RowListModel(POWER_ROLES, self)
         self._contour_model = RowListModel(POWER_ROLES, self)
         self._channel_model = RowListModel(POWER_ROLES, self)
+        self._turbopump_model = RowListModel(POWER_ROLES, self)
         self._channel_series: dict = {}
         self._publish_inputs()
         for source in (trade_source, sizing_source, geometry_source, injector_source,
@@ -275,7 +282,8 @@ class EngineConceptController(QObject):
                  cooling),
                 (self._envelope_model, envelope_field_display(shape), self._inputs.envelope),
                 (self._contour_model, contour_field_display(shape), contour),
-                (self._channel_model, channel_field_display(cooling, channel), channel)):
+                (self._channel_model, channel_field_display(cooling, channel), channel),
+                (self._turbopump_model, turbopump_field_display(self._cycle()), self._inputs.turbopump)):
             rows = []
             for key, label, unit, scale, step in table:
                 value = getattr(inputs, key)
@@ -308,6 +316,25 @@ class EngineConceptController(QObject):
             return
         self._set_inputs(replace(self._inputs, power=replace(
             self._inputs.power, **{key: None if value is None else value * scale})))
+
+    # -- the turbopump (LIQ-16): a pump-fed engine with a modelled cycle ---------
+
+    @Property(QObject, constant=True)
+    def turbopumpModel(self):
+        return self._turbopump_model
+
+    @Property(str, constant=True)
+    def turbopumpNote(self) -> str:
+        return TURBOPUMP_NOTE
+
+    @Slot(str, str)
+    def setTurbopump(self, key: str, text: str) -> None:
+        scale = next((s for k, _l, _u, s, _st in TURBOPUMP_FIELD_DISPLAY if k == key), None)
+        ok, value = _parse(text)
+        if scale is None or not ok:
+            return
+        self._set_inputs(replace(self._inputs, turbopump=replace(
+            self._inputs.turbopump, **{key: None if value is None else value * scale})))
 
     # -- regenerative cooling (LIQ-9): any engine ------------------------------
 
@@ -582,7 +609,8 @@ class EngineConceptController(QObject):
                 + service.cooling_warnings(self._record)
                 + service.envelope_warnings(self._record)
                 + service.contour_warnings(self._record)
-                + service.channel_warnings(self._record))
+                + service.channel_warnings(self._record)
+                + service.turbopump_warnings(self._record))
 
     @Property("QVariantList", notify=resultChanged)
     def warnings(self):

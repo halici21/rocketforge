@@ -3,9 +3,10 @@
 ``gas_generator`` closes the open cycle: pump work, turbine work and the
 drive flow that makes them equal. ``closed_cycle`` closes the pressure loop of
 a turbine that exhausts into the chamber, and ``expansion`` expands a real
-coolant through one. ``energy`` is the heat and work a propellant carries to a
-burner (LIQ-13). The package designs no pump and no turbine: no
-speed, stage, blade or cavitation quantity is here.
+coolant through one. ``compression`` pumps a real liquid (LIQ-16). ``energy``
+is the heat and work a propellant carries to a burner (LIQ-13). The package
+designs no pump and no turbine: speed, stage and suction quantities are in
+``engineering.turbomachinery``.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from .closed_cycle import (
     solve_loop,
     staged_split,
 )
+from .compression import CompressionError, FluidCompression, fluid_compression
 from .energy import chamber_enthalpy_gain, mixed_enthalpy_gain
 from .expansion import ExpansionError, FluidExpansion, fluid_expansion
 from .gas_generator import (
@@ -36,8 +38,10 @@ from .gas_generator import (
 
 __all__ = [
     "BalanceError",
+    "CompressionError",
     "Demand",
     "ExpansionError",
+    "FluidCompression",
     "FluidExpansion",
     "GasGeneratorBalance",
     "LoopError",
@@ -49,6 +53,7 @@ __all__ = [
     "TurbineGas",
     "chamber_enthalpy_gain",
     "close_balance",
+    "fluid_compression",
     "dumped_exhaust_impulse",
     "fluid_expansion",
     "full_flow_split",

@@ -451,6 +451,33 @@ def _drive() -> dict:
     QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
     out["contour_cleared"] = concept.result().schema_version
 
+    # 8d. the turbopump (LIQ-16): with the power balance, typed in rpm and recorded in rad/s
+    from rocketforge.application.analysis import fluid_property_provider as fluid_gateway
+    calls.clear()
+    solved, before = len(provider.calls), recorded()
+    out["turbopump_fields"] = fields_of("conceptTurbopump_")
+    pump_typed = (("fuel_speed", "30000"), ("fuel_stages", "1"), ("fuel_head_coefficient", "0.55"),
+                  ("fuel_inlet_temperature", "112"), ("fuel_suction_limit", "100"),
+                  ("turbine_speed", "30000"), ("turbine_diameter", "200"))
+    for key, text in pump_typed:
+        type_into("conceptTurbopump_" + key, text)
+    out["turbopump_typed_calls"] = [total(), len(provider.calls) - solved, recorded() - before]
+    out["turbopump_field_text"] = named("conceptTurbopump_fuel_speed").property("text")
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
+    record = concept.result()
+    head = record.row("turbopump.isentropic_head.fuel")
+    out["turbopump_record"] = [recorded() - before, record.schema_version,
+                               [record.row("turbopump.pump_speed.fuel").value,
+                                record.row("turbopump.turbine_speed").value],
+                               named("conceptValue_turbopump.turbine_speed").property("text"),
+                               head.state.value, head.reason, fluid_gateway.availability().is_usable]
+    out["turbopump_warning"] = [i.property("text") for i in items()
+                                if i.objectName() == "conceptWarning" and "suction" in i.property("text")]
+    for key, _text in pump_typed:
+        type_into("conceptTurbopump_" + key, "")
+    QMetaObject.invokeMethod(named("conceptRecord"), "clicked"); settle(0.6)
+    out["turbopump_cleared"] = [concept.result().schema_version, concept.result().rows_of("turbopump")]
+
     # 9. the cycle schematic (LIQ-12): the same record, drawn
     calls.clear()
     solved, before = len(provider.calls), recorded()
@@ -732,6 +759,25 @@ def test_the_channel_section_follows_its_route_and_draws_its_record(run):
     assert run["channel_caption"].startswith("One pass, from the nozzle end.")
     assert run["channel_calls"] == [0, 0, 0]
     assert run["channel_cleared"] == [7, True, True, "800"]
+
+
+def test_the_turbopump_section_is_typed_in_rpm_and_recorded_in_rad_per_s(run):
+    """LIQ-16: the section of a pump-fed engine with a modelled cycle; staged combustion has one turbine."""
+    import math
+    pumps = [f"{branch}_{key}" for branch in ("oxidiser", "fuel")
+             for key in ("speed", "stages", "head_coefficient", "inlet_temperature", "suction_limit")]
+    assert run["turbopump_fields"] == sorted([*pumps, "turbine_speed", "turbine_diameter"])
+    assert run["turbopump_typed_calls"] == [0, 0, 0]
+    assert run["turbopump_field_text"] == "30000"
+    count, version, speed, shown, state, reason, fluids_usable = run["turbopump_record"]
+    assert (count, version) == (1, 9)
+    assert speed == [30000.0 * (2.0 * math.pi / 60.0)] * 2 and shown == "30,000"   # rpm times the page factor
+    if fluids_usable:
+        assert (state, reason) == ("computed", "")
+        assert len(run["turbopump_warning"]) == 1 and "above the stated limit of 100" in run["turbopump_warning"][0]
+    else:
+        assert state == "unresolved" and reason
+    assert run["turbopump_cleared"] == [6, []]
 
 
 def test_the_schematic_draws_the_record_and_records_nothing(run):
