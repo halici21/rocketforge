@@ -20,8 +20,9 @@ three operands. A gas-generator engine's power balance comes from
 envelope from ``engine_envelope_service`` (``LIQ11_MASS_ENVELOPE.md``), the
 energy and pressure at the injector from ``engine_closure_service``
 (``LIQ13_ENERGY_CLOSURE.md``), and the nozzle contour from
-``engine_contour_service`` (``LIQ14_NOZZLE_CONTOUR.md``), and the cooling channel
-from ``engine_channel_service`` (``LIQ15_COOLING_CHANNEL.md``).
+``engine_contour_service`` (``LIQ14_NOZZLE_CONTOUR.md``), the cooling channel
+from ``engine_channel_service`` (``LIQ15_COOLING_CHANNEL.md``), and the turbopump
+from ``engine_turbopump_service`` (``LIQ16_TURBOPUMP.md``).
 
 **Nothing records by itself.** :func:`record_concept` runs only when the page's
 Record action calls it. Reading the database context (§6) reads the shipped
@@ -91,6 +92,7 @@ from .engine_contour_service import (
 from .engine_cooling_service import COOLING_NOTE_ROWS, cooling_rows, cooling_warnings
 from .engine_envelope_service import ENVELOPE_NOTE_ROWS, envelope_warnings, mass_rows
 from .engine_power_service import GAS_ROWS, power_rows, power_warnings
+from .engine_turbopump_service import TURBOPUMP_NOTE_ROWS, turbopump_rows, turbopump_warnings
 
 __all__ = [
     "ConceptBasis",
@@ -115,6 +117,7 @@ __all__ = [
     "record_concept",
     "resolve_basis",
     "stale_reasons",
+    "turbopump_warnings",
     "state_word",
     "status",
     "upstream_rows",
@@ -313,6 +316,8 @@ def effective_inputs(basis: ConceptBasis | None, inputs: ConceptInputs) -> Conce
             cooled_area_ratio=inputs.cooling.cooled_area_ratio))
     if not inputs.channel.empty:           # the channel gives the wall temperature
         inputs = replace(inputs, cooling=replace(inputs.cooling, wall_temperature=None))
+    if basis is not None and not inputs.turbopump.empty:
+        inputs = replace(inputs, turbopump=inputs.turbopump.used_by(balanced_cycle(basis)))
     if basis is None or inputs.power.empty:
         return inputs
     return replace(inputs, power=inputs.power.used_by(balanced_cycle(basis)))
@@ -598,7 +603,8 @@ def record_concept(basis: ConceptBasis, inputs: ConceptInputs) -> ConceptRecord:
     closure, expansion_source = closure_rows(basis, inputs.cooling, cooling, cycle)
     rows = (_requirement_rows(basis) + chamber
             + _branch_rows(basis, Branch.OXIDISER) + _branch_rows(basis, Branch.FUEL)
-            + cycle + contour_rows(basis, inputs, contour) + cooling
+            + cycle + turbopump_rows(basis, inputs.turbopump, cycle_choice, cycle)
+            + contour_rows(basis, inputs, contour) + cooling
             + channel_rows(basis, inputs, channel) + closure
             + mass_rows(basis, inputs, contour))
     provenance = {f"LIQ-4 {k}": v for k, v in basis.sizing.provenance.items() if v}
@@ -679,6 +685,8 @@ _UNIT_DISPLAY: dict[str, tuple[str, float, str]] = {
     "W/m²": ("MW/m²", 1.0e-6, ",.4g"), "": ("", 1.0, ".6g"),
     "J/(kg·K)": ("J/(kg·K)", 1.0, ",.1f"), "Pa·s": ("µPa·s", 1.0e6, ",.2f"),
     "W/(m²·K)": ("W/(m²·K)", 1.0, ",.0f"), "J/kg": ("kJ/kg", 1.0e-3, ",.1f"),
+    "rad/s": ("rpm", 30.0 / math.pi, ",.0f"), "N·m": ("N·m", 1.0, ",.1f"),
+    "m³/s": ("L/s", 1.0e3, ",.3f"),
 }
 _KEY_DISPLAY: dict[str, tuple[str, float, str]] = {
     "flow_area": ("mm²", 1.0e6, ",.4f"), "pressure_drop_ratio": ("%", 100.0, ".2f"),
@@ -698,6 +706,11 @@ _KEY_DISPLAY: dict[str, tuple[str, float, str]] = {
     "envelope_diameter": ("mm", 1.0e3, ",.1f"),
     "jacket_heat_returned": ("MW", 1.0e-6, ",.4g"), "injection_area": ("mm²", 1.0e6, ",.4f"),
     "combustion_pressure_ratio": ("", 1.0, ".5f"),
+    **dict.fromkeys(("isentropic_head", "stage_head", "suction_head"), ("m", 1.0, ",.1f")),
+    **dict.fromkeys(("impeller_diameter", "turbine_diameter"), ("mm", 1.0e3, ",.1f")),
+    **dict.fromkeys(("specific_speed", "suction_specific_speed", "suction_limit"), ("", 1.0, ",.0f")),
+    **dict.fromkeys(("specific_speed_si", "head_ratio", "velocity_ratio"), ("", 1.0, ".4f")),
+    "pump_stages": ("", 1.0, ".0f"), "gear_ratio": ("", 1.0, ".4g"), "head_coefficient": ("", 1.0, ".4g"),
     "chamber_wall_area": ("m²", 1.0, ",.4g"), "nozzle_wall_area": ("m²", 1.0, ",.4g"),
     "divergence_efficiency": ("", 1.0, ".4f"), "other_cf_efficiency": ("", 1.0, ".4f"),
     **dict.fromkeys(("rib", "chamber_depth", "throat_depth", "end_depth", "throat_width",
@@ -709,7 +722,7 @@ _STATE_WORDS = {"computed": "Computed", "stated": "Stated", "unresolved": "Unres
                 "not_applicable": "Not applicable"}
 #: Rows whose note is on the page at all times, not in a tooltip.
 _NOTES_SHOWN = (frozenset(GAS_ROWS) | COOLING_NOTE_ROWS | CLOSED_NOTE_ROWS | ENVELOPE_NOTE_ROWS
-                | CLOSURE_NOTE_ROWS | CONTOUR_NOTE_ROWS | CHANNEL_NOTE_ROWS)
+                | CLOSURE_NOTE_ROWS | CONTOUR_NOTE_ROWS | CHANNEL_NOTE_ROWS | TURBOPUMP_NOTE_ROWS)
 _TEXT_KEYS = frozenset({"feed_architecture", "power_cycle", "design_priority", "flow_regime",
                         "gamma_basis", "nozzle_shape"})
 _WORDS = {"pressure_fed": "Pressure-fed", "pump_fed": "Pump-fed",

@@ -11,7 +11,8 @@ tests, plotted in Figure 4.2.3 (p.57) and again in Figure D8 (p.133), is :data:`
 
 Units stay as printed. Three misprints are read as the design record settles them (VAL-1 §1.1): Table 2.5.1's throat
 and chamber "diameters" are radii, its c* is in ft/s, and Table 6.1.1's oxidiser densities are in lb/ft^3. The
-report's section 2 tables describe another operating point (O/F 5.26); only their geometry is used.
+report's section 2 tables describe another operating point (O/F 5.26); only their geometry is used, and the
+impellers' heads and speeds there give each impeller's head coefficient (LIQ-16 §8).
 """
 
 from __future__ import annotations
@@ -24,6 +25,8 @@ from .cases import CaseOrigin, ReferenceCase, ReferenceQuantity, SourceKind
 __all__ = [
     "CONTOUR",
     "FUEL",
+    "IMPELLERS",
+    "Impeller",
     "JACKET",
     "NOZZLE",
     "OVERALL",
@@ -49,6 +52,14 @@ class Station(NamedTuple):
     flow: float | None                     # lb/s
     density: float | None                  # lb/ft^3
     total_enthalpy: float | None           # Btu/lb
+
+
+class Impeller(NamedTuple):
+    """One impeller of Table 2.2.1 or 2.3.1 (printed pp.4-5), at O/F 5.26: not Table 6.1.1's point."""
+
+    diameter: float                        # in
+    head: float                            # ft
+    speed: float                           # rpm
 
 
 class Pump(NamedTuple):
@@ -104,6 +115,12 @@ PUMPS: Final[Mapping[str, Pump]] = _table({
     "oxidiser": Pump(1212.0, 199.9, 12598.0, 529.1, 0.6408),
 })
 
+IMPELLERS: Final[Mapping[str, Impeller]] = _table({
+    "fuel_stage_1": Impeller(7.07, 16969.0, 31537.0),    # Table 2.2.1, p.4
+    "fuel_stage_2": Impeller(7.07, 17989.0, 31537.0),
+    "oxidiser": Impeller(4.20, 1212.0, 12615.0),         # Table 2.3.1, p.5
+})
+
 TURBINE: Final = _table({
     "pressure_ratio": 1.402,               # total to static
     "exit_static_pressure_psia": 580.6,
@@ -113,6 +130,7 @@ TURBINE: Final = _table({
     "torque_lbf_in": 1577.8,
     "speed_rpm": 31494.0,                  # on the fuel pump's shaft
     "bypass_lb_per_s": 0.02634,
+    "mean_diameter_in": 5.90,              # Table 2.2.1, p.4
 })
 
 JACKET: Final = _table({
@@ -188,6 +206,18 @@ RL10A33A_1997 = ReferenceCase(
         _printed("pump_torque:fuel_stage_2", 700.7, "lbf*in", 4),
         _printed("pump_torque:oxidiser", 529.1, "lbf*in", 4),
         _printed("pump_discharge_pressure:fuel", 1067.3, "psia", 5),
+        _printed("pump_head:fuel_stage_1", 16858.0, "ft", 5),
+        _printed("pump_head:fuel_stage_2", 17901.0, "ft", 5),
+        _printed("pump_head:oxidiser", 1212.0, "ft", 4),
+        _printed("pump_work:fuel_stage_1", 36.89, "Btu/lb", 4,
+                 "Table 6.1.1 (printed p.37); a difference of printed enthalpies, -68.21 less -105.1"),
+        _printed("pump_work:fuel_stage_2", 40.37, "Btu/lb", 4,
+                 "Table 6.1.1 (printed p.37); a difference of printed enthalpies, -27.84 less -68.21"),
+        _printed("pump_work:oxidiser", 2.42, "Btu/lb", 3,
+                 "Table 6.1.1 (printed p.37); a difference of printed enthalpies, 68.84 less 66.42"),
+        _printed("pump_exit_temperature:fuel_stage_1", 47.65, "R", 4, "Table 6.1.1 (printed p.37), interstage"),
+        _printed("pump_exit_temperature:fuel_stage_2", 57.63, "R", 4),
+        _printed("pump_exit_temperature:oxidiser", 178.6, "R", 4),
         _printed("turbine_inlet_pressure", 813.8, "psia", 4),
         _printed("turbine_specific_work", 92.02, "Btu/lb", 4),
         _printed("turbine_exit_temperature", 360.9, "R", 4),

@@ -25,6 +25,7 @@ MODEL, TEST = rl10.RL10A33A_1997, rl10.RL10A33A_TEST_HEAT
     ("in/s", 0.0254, "m/s"), ("Btu/lb", 2326.0, "J/kg"), ("Btu/s", 1055.05585262, "W"),
     ("lb/s", 0.45359237, "kg/s"), ("in^2", 6.4516e-4, "m^2"),
     ("lb/ft^3", 16.018463373960142, "kg/m^3"), ("lbf*in", 0.1129848290276167, "N*m"),
+    ("ft", 0.3048, "m"), ("in", 0.0254, "m"), ("m", 1.0, "m"),
 ])
 def test_the_new_units_have_their_defined_values(unit, expected, canonical):
     value, si, _dimension = to_canonical(1.0, unit)
@@ -32,7 +33,7 @@ def test_the_new_units_have_their_defined_values(unit, expected, canonical):
 
 
 def test_a_torque_is_not_an_energy_and_a_power_is_not_a_flow():
-    assert len({to_canonical(1.0, u)[2] for u in ("lbf*in", "Btu/lb", "Btu/s", "lb/s", "in^2")}) == 5
+    assert len({to_canonical(1.0, u)[2] for u in ("lbf*in", "Btu/lb", "Btu/s", "lb/s", "in^2", "ft")}) == 6
 
 
 # --- the print checks itself ---------------------------------------------------------------------------------------
@@ -54,6 +55,26 @@ def test_each_pump_row_is_one_machine():
         flow = pump.volume_flow * 231.0 / 1728.0 / 60.0 * densities[name]       # lb/s
         shaft = pump.torque / 12.0 * pump.speed * math.pi / 30.0                # ft lbf/s
         assert pump.head * flow / pump.efficiency == pytest.approx(shaft, rel=2e-3), name
+
+
+def test_each_printed_head_is_the_pressure_rise_over_the_inlet_density():
+    """LIQ-16: the printed heads are Δp/ρ at each stage's inlet, to 0.04 %: a constant-density head."""
+    ends = {"fuel_stage_1": (rl10.FUEL["pump_inlet"], rl10.FUEL["interstage"]),
+            "fuel_stage_2": (rl10.FUEL["interstage"], rl10.FUEL["pump_discharge"]),
+            "oxidiser": (rl10.OXIDISER["pump_inlet"], rl10.OXIDISER["pump_discharge"])}
+    for name, (inlet, exit_) in ends.items():
+        rise = (exit_.total_pressure - inlet.total_pressure) * 144.0 / inlet.density     # ft
+        assert rise == pytest.approx(rl10.PUMPS[name].head, rel=4e-4), name
+
+
+def test_the_impellers_belong_to_the_other_point():
+    """Tables 2.2.1 and 2.3.1 are at O/F 5.26: heads and speeds near, not equal to, Table 6.1.1's."""
+    for name, impeller in rl10.IMPELLERS.items():
+        pump = rl10.PUMPS[name]
+        assert impeller.head != pump.head or impeller.speed != pump.speed
+        assert impeller.head == pytest.approx(pump.head, rel=0.01) and impeller.speed == pytest.approx(
+            pump.speed, rel=0.002)
+    assert rl10.IMPELLERS["fuel_stage_1"].diameter == rl10.IMPELLERS["fuel_stage_2"].diameter == 7.07
 
 
 def test_the_jacket_row_is_the_enthalpy_rise_of_its_stations():
@@ -120,6 +141,14 @@ def test_the_case_holds_the_numbers_of_the_tables():
     assert printed["fuel_flow"] == rl10.FUEL["injector_plenum"].flow
     assert printed["oxidiser_flow"] == rl10.OXIDISER["injector_plenum"].flow
     assert printed["throat_area"] == rl10.OVERALL["throat_area_in2"]
+    assert {name: printed[f"pump_head:{name}"] for name in rl10.PUMPS} == {
+        name: pump.head for name, pump in rl10.PUMPS.items()}
+    stations = {"fuel_stage_1": (rl10.FUEL["pump_inlet"], rl10.FUEL["interstage"]),
+                "fuel_stage_2": (rl10.FUEL["interstage"], rl10.FUEL["pump_discharge"]),
+                "oxidiser": (rl10.OXIDISER["pump_inlet"], rl10.OXIDISER["pump_discharge"])}
+    for name, (inlet, exit_) in stations.items():
+        assert printed[f"pump_exit_temperature:{name}"] == exit_.total_temperature
+        assert printed[f"pump_work:{name}"] == pytest.approx(exit_.total_enthalpy - inlet.total_enthalpy, abs=1e-9)
 
 
 def test_the_test_heats_rise_with_mixture_ratio_as_the_text_says():

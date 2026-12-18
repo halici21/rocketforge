@@ -2,12 +2,12 @@
 
 Four steps, kept apart (``docs/engineering/design/VAL1_RL10A33A_COMPARISON.md`` §4):
 
-* **relations** -- each LIQ-8 to LIQ-10 relation on the report's own printed inputs, through the functions the program
-  itself calls, so that no upstream error reaches a row;
+* **relations** -- each LIQ-8 to LIQ-10 and LIQ-16 relation on the report's own printed inputs, through the functions
+  the program itself calls, so that no upstream error reaches a row;
 * **contour** -- LIQ-9's local heat flux summed over the printed contour instead of the LIQ-14 wall;
 * **channel** -- LIQ-15's cooling channel on the report's printed coolant and tubes, once with the tube heights of its
   figure and once with those heights scaled to its printed coolant volume;
-* **record** -- LIQ-2 to LIQ-14 run as the page runs them on one set of stated inputs, and read from the record; then
+* **record** -- LIQ-2 to LIQ-16 run as the page runs them on one set of stated inputs, and read from the record; then
   again with that channel.
 
 One more row set puts LIQ-9's heat beside the five heats inferred from engine tests.
@@ -46,6 +46,7 @@ from rocketforge.engine.requirement import (
     PropellantMode,
     PropellantPreference,
 )
+from rocketforge.engine.turbopump import TurbopumpInputs
 from rocketforge.engineering.chamber_geometry import (
     combustion_pressure_ratio,
     conical_frustum_volume,
@@ -78,6 +79,7 @@ from rocketforge.engineering.nozzle_contour import (
     converging_wall,
 )
 from rocketforge.engineering.power_cycle import (
+    CompressionError,
     Demand,
     ExpansionError,
     LoopError,
@@ -85,6 +87,7 @@ from rocketforge.engineering.power_cycle import (
     PumpBranch,
     PumpStage,
     chamber_enthalpy_gain,
+    fluid_compression,
     fluid_expansion,
     solve_loop,
 )
@@ -168,6 +171,28 @@ def _efficiencies() -> tuple[float, float]:
     return fuel, pumps / (rl10.TURBINE["torque_lbf_in"] * rl10.TURBINE["speed_rpm"])
 
 
+def head_coefficient(name: str) -> float:
+    """psi = g0 H / u^2 of one impeller, at the point of Tables 2.2.1 and 2.3.1 (LIQ-16 §8)."""
+    impeller = rl10.IMPELLERS[name]
+    tip = impeller.speed * math.pi / 30.0 * _si(impeller.diameter, "in") / 2.0
+    return STANDARD_GRAVITY * _si(impeller.head, "ft") / tip ** 2
+
+
+def _turbopump() -> TurbopumpInputs:
+    """Speeds and stages of Table 6.1.1, head coefficients and the turbine's diameter of section 2. No suction
+    limit: the report prints none."""
+    fuel = (head_coefficient("fuel_stage_1") + head_coefficient("fuel_stage_2")) / 2.0   # one diameter, two stages
+    rpm = math.pi / 30.0
+    return TurbopumpInputs(
+        oxidiser_speed=rl10.PUMPS["oxidiser"].speed * rpm, oxidiser_stages=1.0,
+        oxidiser_head_coefficient=head_coefficient("oxidiser"),
+        oxidiser_inlet_temperature=_si(_O["pump_inlet"].total_temperature, "R"),
+        fuel_speed=rl10.PUMPS["fuel_stage_1"].speed * rpm, fuel_stages=2.0, fuel_head_coefficient=fuel,
+        fuel_inlet_temperature=_si(_F["pump_inlet"].total_temperature, "R"),
+        turbine_speed=rl10.TURBINE["speed_rpm"] * rpm,
+        turbine_diameter=_si(rl10.TURBINE["mean_diameter_in"], "in"))
+
+
 def stated_inputs() -> tuple[EngineRequirement, dict[str, Any], ConceptInputs]:
     """Everything step C states: the requirement, the sizing-to-injector settings, the concept inputs (§5)."""
     from .chamber_geometry_service import GeometrySettings
@@ -231,7 +256,8 @@ def stated_inputs() -> tuple[EngineRequirement, dict[str, Any], ConceptInputs]:
         contour=ContourInputs(
             upstream_radius=shape["curvature_ratio"], downstream_radius=0.0,
             initial_angle=math.radians(rl10.NOZZLE["initial_angle_deg"]),
-            exit_angle=math.radians(EXIT_ANGLE)))
+            exit_angle=math.radians(EXIT_ANGLE)),
+        turbopump=_turbopump())
     return requirement, settings, inputs
 
 
@@ -307,6 +333,28 @@ def _pump_torques() -> dict[str, tuple[float, str]]:
                           _si(inlet.density, "lb/ft^3"), rl10.PUMPS[name].efficiency)
         out[f"pump_torque:{name}"] = (
             _torque(pump.chamber_flow * pump.specific_work, rl10.PUMPS[name].speed), "N*m")
+    return out
+
+
+#: Each pump stage's inlet and exit station, and its propellant.
+_STAGES: Final = {"fuel_stage_1": ("pump_inlet", "interstage", "LH2"),
+                  "fuel_stage_2": ("interstage", "pump_discharge", "LH2"),
+                  "oxidiser": ("pump_inlet", "pump_discharge", "LOX")}
+
+
+def _pump_rows(provider: Any) -> dict[str, tuple[float, str]]:
+    """LIQ-16's real propellant through each stage, from that stage's printed inlet to its printed exit pressure."""
+    out = {}
+    for name, (inlet, exit_, propellant) in _STAGES.items():
+        stations = _F if propellant == "LH2" else _O
+        start, end = stations[inlet], stations[exit_]
+        found = fluid_compression(
+            provider, coolant_fluid(propellant), inlet_temperature=_si(start.total_temperature, "R"),
+            inlet_pressure=_si(start.total_pressure, "psia"), discharge_pressure=_si(end.total_pressure, "psia"),
+            efficiency=rl10.PUMPS[name].efficiency)
+        out[f"pump_head:{name}"] = (found.isentropic_work / STANDARD_GRAVITY, "m")
+        out[f"pump_work:{name}"] = (found.specific_work, "J/kg")
+        out[f"pump_exit_temperature:{name}"] = (found.discharge_temperature, "K")
     return out
 
 
@@ -483,8 +531,13 @@ def _recorded(record: ConceptRecord) -> dict[str, ObservedQuantity]:
             "turbine_exit_temperature": "cycle.turbine_exit_temperature",
             "turbine_flow": "cycle.turbine_flow",
             "jacket_pressure_drop": "channel.pressure_loss",
-            "maximum_wall_temperature": "channel.highest_gas_wall"}
-    units = {"m²": "m^2"}
+            "maximum_wall_temperature": "channel.highest_gas_wall",
+            "pump_head:oxidiser": "turbopump.isentropic_head.oxidiser",
+            "pump_exit_temperature:oxidiser": "turbopump.discharge_temperature.oxidiser",
+            "pump_exit_temperature:fuel_stage_2": "turbopump.discharge_temperature.fuel",
+            "pump_torque:oxidiser": "turbopump.pump_torque.oxidiser",
+            "turbine_torque": "turbopump.turbine_torque"}
+    units = {"m²": "m^2", "N·m": "N*m"}
     found = {}
     for key, row_id in rows.items():
         row = record.row(row_id)
@@ -521,6 +574,10 @@ def run_rl10_comparison(*, fluids: Any = None,
             relations |= _fluid_rows(fluids, coolant_fluid("LH2"))
         except (ExpansionError, CoolantError, LoopError, FluidError, InputError) as error:
             refused.append(f"turbine, jacket and loop: {error}")
+        try:
+            relations |= _pump_rows(fluids)
+        except (CompressionError, FluidError, InputError) as error:
+            refused.append(f"pumps of the real propellant: {error}")
 
     requirement, settings, inputs = stated_inputs()
     solve = basis_for or _basis

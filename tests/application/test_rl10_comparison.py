@@ -97,6 +97,63 @@ def test_the_two_fuel_stages_and_the_shaft_keep_the_printed_power():
     assert lox.speed < one.speed
 
 
+def test_the_turbopump_inputs_are_the_printed_machines():
+    """LIQ-16: speeds and stages of Table 6.1.1; ψ = g H / u² of Tables 2.2.1 and 2.3.1, worked in printed units."""
+    pump = val1.stated_inputs()[2].turbopump
+    rpm = math.pi / 30.0
+
+    def psi(diameter_in, head_ft, speed_rpm):                              # 32.174 ft/s² is g0
+        tip = speed_rpm * rpm * diameter_in / 24.0                         # ft/s
+        return 32.17404855643044 * head_ft / tip ** 2
+
+    assert val1.head_coefficient("oxidiser") == pytest.approx(psi(4.20, 1212.0, 12615.0), rel=1e-12)
+    assert pump.fuel_head_coefficient == pytest.approx(
+        (psi(7.07, 16969.0, 31537.0) + psi(7.07, 17989.0, 31537.0)) / 2.0, rel=1e-12)
+    assert (pump.oxidiser_head_coefficient, pump.fuel_head_coefficient) == pytest.approx((0.7296, 0.5942), abs=5e-4)
+    assert (pump.oxidiser_speed, pump.fuel_speed, pump.turbine_speed) == pytest.approx(
+        (12598.0 * rpm, 31494.0 * rpm, 31494.0 * rpm), rel=1e-15)
+    assert (pump.oxidiser_stages, pump.fuel_stages) == (1.0, 2.0)
+    assert (pump.oxidiser_inlet_temperature, pump.fuel_inlet_temperature) == pytest.approx(
+        (174.7 * 5.0 / 9.0, 38.6 * 5.0 / 9.0), rel=1e-15)
+    assert pump.turbine_diameter == pytest.approx(5.90 * 0.0254, rel=1e-15)
+    assert (pump.oxidiser_suction_limit, pump.fuel_suction_limit) == (None, None)     # the report prints none
+    assert pump.issues() == ()
+
+
+class StiffLiquid:
+    """ρ fixed at each pump's printed inlet density, h = cp T + p/ρ: the pump rows then have a closed form."""
+
+    cp = {"PARAHYDROGEN": 9800.0, "OXYGEN": 1700.0}
+    density = {"PARAHYDROGEN": 4.337 * 16.018463373960142, "OXYGEN": 69.07 * 16.018463373960142}
+
+    def evaluate(self, request):
+        name, t, p = request.fluid.name, request.temperature, request.pressure
+        rho = self.density[name]
+        values = {FluidProperty.SPECIFIC_ENTHALPY: self.cp[name] * t + p / rho, FluidProperty.DENSITY: rho,
+                  FluidProperty.SPECIFIC_HEAT_CP: self.cp[name]}
+        return Solution(status=Status.OK, value=FluidState(
+            fluid=request.fluid, temperature=t, pressure=p, phase=FluidPhase.LIQUID,
+            provenance=FluidPropertyProvenance("stiff", "Stiff liquid", library_version="1"), values=values,
+            statuses={q: PropertyStatus.AVAILABLE if q in values else PropertyStatus.NOT_REQUESTED
+                      for q in FluidProperty}))
+
+
+def test_each_pump_stage_is_compressed_from_its_own_printed_station():
+    """LIQ-16: head, work and exit temperature per stage, from that stage's printed inlet and exit."""
+    found = val1._pump_rows(StiffLiquid())
+    stages = {"fuel_stage_1": (27.19, 534.8, 38.6, "PARAHYDROGEN"), "fuel_stage_2": (534.8, 1067.3, 47.65, "PARAHYDROGEN"),
+              "oxidiser": (39.96, 621.1, 174.7, "OXYGEN")}
+    assert set(found) == {f"{kind}:{name}" for name in stages for kind in ("pump_head", "pump_work",
+                                                                            "pump_exit_temperature")}
+    for name, (p_in, p_out, t_in, fluid) in stages.items():
+        ideal = (p_out - p_in) * PSI / StiffLiquid.density[fluid]
+        eta = rl10.PUMPS[name].efficiency
+        assert found[f"pump_head:{name}"] == (pytest.approx(ideal / 9.80665, rel=1e-12), "m")
+        assert found[f"pump_work:{name}"] == (pytest.approx(ideal / eta, rel=1e-12), "J/kg")
+        assert found[f"pump_exit_temperature:{name}"] == (
+            pytest.approx(t_in * 5.0 / 9.0 + ideal * (1.0 / eta - 1.0) / StiffLiquid.cp[fluid], rel=1e-10), "K")
+
+
 def test_every_stated_pressure_leads_back_to_a_printed_station():
     requirement, settings, inputs = val1.stated_inputs()
     chamber = requirement.chamber_pressure.value
@@ -198,7 +255,8 @@ def test_a_fluid_that_refuses_is_reported_and_does_not_raise():
         raise val1._Refused("no chamber")
 
     out = val1.run_rl10_comparison(fluids=Refusing(), basis_for=no_chamber)
-    assert out.refused[0] == "turbine, jacket and loop: outside the envelope"
+    assert out.refused[:2] == ("turbine, jacket and loop: outside the envelope",
+                               "pumps of the real propellant: outside the envelope")
 
 
 def test_the_ideal_fluid_gives_the_closed_form_turbine_jacket_and_loop():
@@ -292,6 +350,14 @@ def test_the_real_comparison_reports_every_step_and_judges_none():
     if "turbine_flow" in missing:
         assert "does not close" in out.concept.row("cycle.turbine_flow").reason
     assert [row.key for row in out.contour.rows] == ["jacket_heat"]
+    # LIQ-16: every pump stage on its printed stations, and both pumps of the record with the real propellants
+    pumps = {f"{kind}:{name}" for name in rl10.PUMPS for kind in ("pump_head", "pump_work", "pump_exit_temperature")}
+    assert pumps <= {row.key for row in out.relations.rows}
+    for record in (out.concept, out.concept_channel):
+        assert record.schema_version == 9
+        for branch in ("oxidiser", "fuel"):
+            assert record.row(f"turbopump.isentropic_head.{branch}").known
+            assert "CoolProp" in record.row(f"turbopump.inlet_density.{branch}").note
     assert len(out.test_heat.rows) == len(rl10.TEST_MIXTURE_RATIOS)
     for step in (out.relations, out.contour, out.channel, out.channel_volume, out.record, out.record_channel,
                  out.test_heat):

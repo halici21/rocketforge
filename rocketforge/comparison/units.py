@@ -37,6 +37,7 @@ CANONICAL_UNIT = {
     "torque": "N*m",
     "mass_flow": "kg/s",
     "area": "m^2",
+    "length": "m",
     "heat_flux": "W/m^2",
     "heat_transfer_coefficient": "W/(m^2*K)",
     "dimensionless": "1",
@@ -87,6 +88,9 @@ _FACTORS: dict[str, tuple[str, float]] = {
     "lbf*in": ("torque", _LB * 9.80665 * 0.0254),
     "kg/s": ("mass_flow", 1.0),
     "lb/s": ("mass_flow", _LB),
+    "m": ("length", 1.0),
+    "ft": ("length", 0.3048),            # a pump head, as an English-unit report prints it
+    "in": ("length", 0.0254),
     "m^2": ("area", 1.0),
     "in^2": ("area", 0.0254 ** 2),
     "W/m^2": ("heat_flux", 1.0),

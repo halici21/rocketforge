@@ -12,8 +12,8 @@ power balances (``LIQ8_POWER_BALANCE.md``, ``LIQ10_CLOSED_CYCLES.md``), the
 regenerative cooling estimate (``LIQ9_REGENERATIVE_COOLING.md``), the engine
 length and envelope (``LIQ11_MASS_ENVELOPE.md``), the energy and pressure at the
 injector (``LIQ13_ENERGY_CLOSURE.md``), the nozzle contour
-(``LIQ14_NOZZLE_CONTOUR.md``) and the cooling channel
-(``LIQ15_COOLING_CHANNEL.md``).
+(``LIQ14_NOZZLE_CONTOUR.md``), the cooling channel
+(``LIQ15_COOLING_CHANNEL.md``) and the turbopump (``LIQ16_TURBOPUMP.md``).
 
 This module holds the shapes: the row, the stated inputs, the cycle table
 that needs no upstream value, and the record with its versioned JSON. The
@@ -39,6 +39,7 @@ from .envelope import EnvelopeInputs
 from .power import CYCLE_FIELDS, PowerInputs
 from .propulsion_system.records import Upstream, fingerprint
 from .requirement import CyclePreference, FeedArchitecture, RequirementFormatError
+from .turbopump import TurbopumpInputs
 
 __all__ = [
     "BARTZ_FACTOR_ROW",
@@ -67,8 +68,11 @@ __all__ = [
     "MassBasis",
     "POWER_GATE",
     "RowState",
+    "TURBOPUMP_GATE",
+    "TURBOPUMP_ROWS",
     "cycle_state",
     "power_balance_applies",
+    "turbine_size_rows",
 ]
 
 CONCEPT_SCHEMA: Final = "rocketforge.engine-concept"
@@ -78,8 +82,9 @@ CONCEPT_SCHEMA: Final = "rocketforge.engine-concept"
 #: version 4 only when it holds rows of a closed cycle (LIQ-10 §6), version 5
 #: only when it holds LIQ-11 rows (LIQ-11 §7), version 6 only when it holds
 #: LIQ-13 rows, which every record made since then does (LIQ-13 §6), version 7
-#: only when it holds LIQ-14 rows (LIQ-14 §6), and version 8 only when it holds
-#: a cooling channel or a factor on Bartz's constant (LIQ-15 §7).
+#: only when it holds LIQ-14 rows (LIQ-14 §6), version 8 only when it holds
+#: a cooling channel or a factor on Bartz's constant (LIQ-15 §7), and version 9
+#: only when it holds turbopump inputs (LIQ-16 §7).
 CONCEPT_SCHEMA_VERSION: Final = 1
 POWER_SCHEMA_VERSION: Final = 2
 COOLING_SCHEMA_VERSION: Final = 3
@@ -88,10 +93,12 @@ ENVELOPE_SCHEMA_VERSION: Final = 5
 CLOSURE_SCHEMA_VERSION: Final = 6
 CONTOUR_SCHEMA_VERSION: Final = 7
 CHANNEL_SCHEMA_VERSION: Final = 8
+TURBOPUMP_SCHEMA_VERSION: Final = 9
 CONCEPT_SCHEMA_VERSIONS: Final = (CONCEPT_SCHEMA_VERSION, POWER_SCHEMA_VERSION,
                                   COOLING_SCHEMA_VERSION, CLOSED_CYCLE_SCHEMA_VERSION,
                                   ENVELOPE_SCHEMA_VERSION, CLOSURE_SCHEMA_VERSION,
-                                  CONTOUR_SCHEMA_VERSION, CHANNEL_SCHEMA_VERSION)
+                                  CONTOUR_SCHEMA_VERSION, CHANNEL_SCHEMA_VERSION,
+                                  TURBOPUMP_SCHEMA_VERSION)
 
 #: The gates a concept reads, in chain order. SYS-5 is optional.
 GATES: Final = ("LIQ-2", "LIQ-3", "LIQ-4", "LIQ-5", "LIQ-6", "SYS-5")
@@ -111,6 +118,8 @@ CLOSURE_GATE: Final = "LIQ-13"
 CONTOUR_GATE: Final = "LIQ-14"
 #: The source of a cooling-channel row (LIQ-15).
 CHANNEL_GATE: Final = "LIQ-15"
+#: The source of a turbopump row (LIQ-16).
+TURBOPUMP_GATE: Final = "LIQ-16"
 
 
 class RowState(StrEnum):
@@ -140,13 +149,14 @@ class FeedState(StrEnum):
 
 #: (key, title). The ledger's groups, in page order (§4.1-§4.6; LIQ-13 §6). A
 #: record made before LIQ-13 has no ``closure`` rows, one without a LIQ-14
-#: input has no ``contour`` rows, and one without a channel route no ``channel``
-#: rows.
+#: input has no ``contour`` rows, one without a channel route no ``channel``
+#: rows, and one without a turbopump input no ``turbopump`` rows.
 GROUPS: Final[tuple[tuple[str, str], ...]] = (
     ("requirement", "Requirement and choice"),
     ("chamber", "Thrust chamber and nozzle"),
     ("injector", "Injector and feed pressure"),
     ("cycle", "Cycle and power"),
+    ("turbopump", "Turbopump"),
     ("contour", "Nozzle contour"),
     ("cooling", "Cooling"),
     ("channel", "Cooling channel"),
@@ -333,6 +343,44 @@ CHANNEL_ROWS: Final[tuple[tuple[str, str, str], ...]] = (
     ("lowest_reynolds", "Lowest coolant Reynolds number", ""),
 )
 
+#: (key, label, SI unit, per branch). Filled by LIQ-16 (LIQ-16 §6), for each pump.
+TURBOPUMP_ROWS: Final[tuple[tuple[str, str, str, bool], ...]] = (
+    ("pump_speed", "Pump shaft speed", "rad/s", True),
+    ("pump_stages", "Pump stages", "", True),
+    ("pump_inlet_temperature", "Pump inlet temperature", "K", True),
+    ("inlet_density", "Density at the pump inlet", "kg/m³", True),
+    ("vapour_pressure", "Vapour pressure at the pump inlet", "Pa", True),
+    ("suction_head", "NPSH available", "m", True),
+    ("volume_flow", "Volume flow at the pump inlet", "m³/s", True),
+    ("isentropic_head", "Pump head of the real propellant, isentropic", "m", True),
+    ("head_ratio", "Real-propellant head / power-balance head", "", True),
+    ("discharge_temperature", "Pump discharge temperature", "K", True),
+    ("stage_head", "Head per stage", "m", True),
+    ("specific_speed", "Specific speed per stage (rpm, gpm, ft)", "", True),
+    ("specific_speed_si", "Specific speed per stage, without units", "", True),
+    ("head_coefficient", "Head coefficient", "", True),
+    ("tip_speed", "Impeller tip speed", "m/s", True),
+    ("impeller_diameter", "Impeller tip diameter", "m", True),
+    ("suction_specific_speed", "Suction specific speed (rpm, gpm, ft)", "", True),
+    ("suction_limit", "Suction specific speed limit (rpm, gpm, ft)", "", True),
+    ("speed_limit", "Highest speed within the suction limit", "rad/s", True),
+    ("pump_torque", "Pump torque", "N·m", True),
+    ("gear_ratio", "Turbine speed / pump speed", "", True),
+)
+
+
+def turbine_size_rows(branched: bool) -> tuple[tuple[str, str, str, bool], ...]:
+    """The turbine's LIQ-16 rows; per branch in the full-flow cycle, which has one turbine a branch."""
+    return (
+        ("turbine_speed", "Turbine speed", "rad/s", branched),
+        ("turbine_diameter", "Turbine mean diameter", "m", branched),
+        ("pitch_line_velocity", "Turbine pitch-line velocity", "m/s", branched),
+        ("spouting_velocity", "Turbine isentropic spouting velocity", "m/s", branched),
+        ("velocity_ratio", "Turbine velocity ratio U/C₀", "", branched),
+        ("turbine_torque", "Turbine torque", "N·m", branched),
+    )
+
+
 #: (key, label, SI unit, per branch). Filled by LIQ-13 (LIQ-13 §6).
 CLOSURE_ROWS: Final[tuple[tuple[str, str, str, bool], ...]] = (
     ("jacket_heat_returned", "Heat the coolant brings to the injector", "W", False),
@@ -422,7 +470,8 @@ class ConceptRow:
         if self.branch not in _BRANCHES:
             raise ValueError(f"{self.key}: unknown branch {self.branch!r}")
         if self.source not in (*GATES, OWN_GATE, POWER_GATE, COOLING_GATE, CLOSED_CYCLE_GATE,
-                               ENVELOPE_GATE, CLOSURE_GATE, CONTOUR_GATE, CHANNEL_GATE):
+                               ENVELOPE_GATE, CLOSURE_GATE, CONTOUR_GATE, CHANNEL_GATE,
+                               TURBOPUMP_GATE):
             raise ValueError(f"{self.key}: unknown source gate {self.source!r}")
         if self.value is not None and not math.isfinite(self.value):
             raise ValueError(f"{self.key}: a value is finite")
@@ -463,7 +512,7 @@ class ConceptRow:
 @dataclass(frozen=True, slots=True)
 class ConceptInputs:
     """What the concept page itself states (§4.6, §5.2; LIQ-8 §2.2; LIQ-9 §2.2; LIQ-11 §2; LIQ-14 §2;
-    LIQ-15 §2).
+    LIQ-15 §2; LIQ-16 §2).
 
     No defaults.
     """
@@ -477,6 +526,7 @@ class ConceptInputs:
     envelope: EnvelopeInputs = EnvelopeInputs() # LIQ-11, any engine
     contour: ContourInputs = ContourInputs()    # LIQ-14, any engine
     channel: ChannelInputs = ChannelInputs()    # LIQ-15, any engine
+    turbopump: TurbopumpInputs = TurbopumpInputs()  # LIQ-16, a pump-fed engine with a modelled cycle
 
     def issues(self) -> tuple[tuple[str, str, str], ...]:
         """``(code, field, message)`` for every input that cannot be recorded."""
@@ -495,7 +545,8 @@ class ConceptInputs:
             if value is not None and not (math.isfinite(value) and 0.0 < value <= 1.0):
                 out.append((code, name, f"{label} must be above 0 and at most 1."))
         return (tuple(out) + self.power.issues() + self.cooling.issues()
-                + self.envelope.issues() + self.contour.issues() + self.channel.issues())
+                + self.envelope.issues() + self.contour.issues() + self.channel.issues()
+                + self.turbopump.issues())
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -512,6 +563,8 @@ class ConceptInputs:
             out["contour"] = self.contour.to_dict()
         if not self.channel.empty:
             out["channel"] = self.channel.to_dict()
+        if not self.turbopump.empty:
+            out["turbopump"] = self.turbopump.to_dict()
         return out
 
     @classmethod
@@ -528,7 +581,8 @@ class ConceptInputs:
                    cooling=CoolingInputs.from_dict(payload.get("cooling") or {}),
                    envelope=EnvelopeInputs.from_dict(payload.get("envelope") or {}),
                    contour=ContourInputs.from_dict(payload.get("contour") or {}),
-                   channel=ChannelInputs.from_dict(payload.get("channel") or {}))
+                   channel=ChannelInputs.from_dict(payload.get("channel") or {}),
+                   turbopump=TurbopumpInputs.from_dict(payload.get("turbopump") or {}))
 
     @property
     def fingerprint(self) -> str:
@@ -606,6 +660,8 @@ class ConceptRecord:
 
     @property
     def schema_version(self) -> int:
+        if not self.inputs.turbopump.empty:
+            return TURBOPUMP_SCHEMA_VERSION
         if not self.inputs.channel.empty or self.inputs.cooling.bartz_factor is not None:
             return CHANNEL_SCHEMA_VERSION
         if not self.inputs.contour.empty:
