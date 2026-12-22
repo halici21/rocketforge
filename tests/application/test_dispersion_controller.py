@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QCoreApplication, QObject, Signal  # noqa: E402
+from PySide6.QtCore import QObject, Signal  # noqa: E402
 
 from rocketforge.application.analysis import dispersion_service  # noqa: E402
 from rocketforge.application.analysis.dispersion_controller import (  # noqa: E402
@@ -47,12 +47,11 @@ class _Vehicles(QObject):
 
 
 @pytest.fixture()
-def chain():
-    app = QCoreApplication.instance() or QCoreApplication([])
+def chain(qt_app):
     vehicles = _Vehicles()
     flight = FlightController(vehicles)
     disp = FlightDispersionController(flight)
-    return app, vehicles, flight, disp
+    return qt_app, vehicles, flight, disp
 
 
 def _drain(app, disp, limit=400):

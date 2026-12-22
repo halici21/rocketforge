@@ -34,6 +34,12 @@ from rocketforge.physics.thermochemistry import (
 
 @pytest.fixture(scope="session")
 def qt_app():
+    """The one application object of the process, always a QGuiApplication.
+
+    ``QGuiApplication.instance()`` also returns a plain ``QCoreApplication``. A test
+    that creates one leaves the whole process without a GUI, and the first QML text
+    item a later test creates is then an access violation. Use this fixture instead.
+    """
     app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
     yield app
 
