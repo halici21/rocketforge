@@ -4,9 +4,11 @@ import "../theme"
 /*
  * RFEquationBlock - a relation shown for reference.
  *
- * The text is static rich text (italic variables, real subscripts and
- * exponents). Nothing here is parsed and nothing is evaluated; this is the
- * surface that the equation/reference module will grow into.
+ * The relation is set in notation: italic variables, real subscripts and
+ * exponents. A caller passes either authored markup (the Equation Library),
+ * which Notation leaves untouched, or a plain relation ("δ_c = K_p e"), which
+ * Notation sets by the rules every label uses. Nothing is evaluated; this is
+ * the surface that the equation/reference module will grow into.
  */
 Rectangle {
     id: root
@@ -33,8 +35,8 @@ Rectangle {
 
         Text {
             width: parent.width
-            text: root.equation
-            textFormat: Text.RichText
+            text: Notation.rich(root.equation)
+            textFormat: Notation.textFormat(root.equation)
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             color: Theme.text
@@ -48,6 +50,8 @@ Rectangle {
             text: Notation.rich(root.caption)
             textFormat: Notation.textFormat(root.caption)
             horizontalAlignment: Text.AlignHCenter
+            // A source is a sentence, and the teaching panels are 420 px wide.
+            wrapMode: Text.Wrap
             color: Theme.textMuted
             font.family: Typography.sans
             font.pixelSize: Typography.meta

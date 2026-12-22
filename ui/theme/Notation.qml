@@ -171,9 +171,24 @@ QtObject {
                         + notation.subscriptDigits(digits) + "</sub>)"
              }],
 
-            // x_sub: a single-letter symbol with a written subscript.
-            [g(B + "(" + L + ")_([A-Za-zα-ω0-9]+(?:,[A-Za-zα-ω0-9]+)*)" + E),
+            // Re_crit: the Reynolds number, the one two-letter symbol in use.
+            [g(B + "Re_([A-Za-z0-9]+)" + E), "$1<i>Re</i><sub>$2</sub>"],
+
+            // x_{n−1}: a subscript that is an expression is written in braces.
+            [g(B + "(" + L + ")_\\{([^{}]+)\\}"),
              function (m, pre, base, sub) { return pre + notation.subscripted(base, sub) }],
+
+            // x_sub: a single-letter symbol with a written subscript, also
+            // after a coefficient (2f_B). C_D•,T and v_b,⊥: a base-drag and a
+            // normal-component mark belong to the subscript.
+            [g(B + "([0-9]*)(" + L + ")_([A-Za-zα-ω0-9•⊥]+(?:,[A-Za-zα-ω0-9•⊥]+)*)" + E),
+             function (m, pre, factor, base, sub) {
+                 return pre + factor + notation.subscripted(base, sub)
+             }],
+
+            // (C_Nα)_1, |α|_trim: a subscript on a bracketed quantity. The
+            // rule above has already set the part inside the brackets.
+            [g("([)|])_([A-Za-zα-ω0-9]+)" + E), "$1<sub>$2</sub>"],
 
             // x₀: a single-letter symbol with a Unicode subscript digit.
             [g(B + "(" + L + ")([₀-₉]+)"),
