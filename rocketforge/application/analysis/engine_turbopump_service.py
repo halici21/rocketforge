@@ -5,7 +5,8 @@ stated speeds, stages and head coefficients, takes each propellant from the
 fluid gateway, and gives the **Turbopump** rows: the real propellant through
 each pump, its suction, each stage's similarity and the turbine's velocity
 ratio (``engineering.turbomachinery``, ``engineering.power_cycle.compression``).
-The power balance is not changed. Nothing has a fallback: a missing input or
+The power balance is not changed here; for hydrogen it takes the same real head
+itself (``T2_REAL_HYDROGEN_PUMP_WORK.md``). Nothing has a fallback: a missing input or
 a refused state leaves the rows that need it Unresolved and says why.
 
 It runs only from the page's Record action, through
@@ -52,6 +53,7 @@ from rocketforge.engineering.turbomachinery import (
 from rocketforge.physics.fluids import FluidError
 
 from .engine_power_service import ConceptWarning, Ledger
+from .engine_pump_work import REAL_HEAD_PROPELLANTS
 
 if TYPE_CHECKING:
     from .engine_concept_service import ConceptBasis
@@ -72,6 +74,7 @@ VELOCITY_RATIO_TYPES = ((0.2, "two-row velocity-compounded"), (0.34, "two-stage 
 SUCTION_NOTE = ("thermodynamic suppression head not modelled: for LH2 and LOX the pump needs less than "
                 "this check assumes (NASA SP-8052 p. 13)")
 HEAD_NOTE = "the power balance keeps its own constant-density head (LIQ-16 §9 T2)"
+REAL_HEAD_NOTE = "the power balance uses this head for liquid hydrogen (T2)"
 SPECIFIC_SPEED_NOTE = "NASA SP-8109 p. 7: flight-proven pumps lie between 450 and 2100"
 TURBOPUMP_NOTE_ROWS = frozenset({"suction_head", "head_ratio", "specific_speed", "velocity_ratio"})
 
@@ -216,7 +219,8 @@ def _pump(ledger: Ledger, basis: "ConceptBasis", pump: TurbopumpInputs, branch: 
     for key, name in (("pump_speed", "speed"), ("pump_stages", "stages"), ("head_coefficient", "head_coefficient"),
                       ("pump_inlet_temperature", "inlet_temperature"), ("suction_limit", "suction_limit")):
         ledger.stated(key, facts.get(name), branch)
-    notes = {"suction_head": SUCTION_NOTE, "head_ratio": HEAD_NOTE, "specific_speed": SPECIFIC_SPEED_NOTE,
+    real = getattr(basis.sizing.definition.point, branch) in REAL_HEAD_PROPELLANTS
+    notes = {"suction_head": SUCTION_NOTE, "head_ratio": REAL_HEAD_NOTE if real else HEAD_NOTE, "specific_speed": SPECIFIC_SPEED_NOTE,
              "inlet_density": model, "discharge_temperature": model,
              "vapour_pressure": f"where the phase of {model} changes (LIQ-16 §3.1)" if model else ""}
     for key, name in (("inlet_density", "inlet_density"), ("vapour_pressure", "vapour_pressure"),

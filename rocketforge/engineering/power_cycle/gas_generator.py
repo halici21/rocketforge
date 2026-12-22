@@ -19,7 +19,8 @@ A denominator at or below zero has no solution: each kilogram of drive gas
 costs the pumps at least what it gives the turbine. That refuses with
 :class:`BalanceError`.
 
-Assumptions: constant density through each pump; an ideal gas with constant
+Assumptions: one density per pump, constant, or the mean along a real
+propellant's compression (``dp`` over its isentropic work); an ideal gas with constant
 cp and gamma through the turbine; the turbine inlet is the gas-generator
 state (no duct loss). The isentropic temperature ratio comes from
 ``physics.compressible``, not from a copy here.
@@ -78,7 +79,7 @@ class PumpBranch:
 
     chamber_flow: float        # kg/s
     pressure_rise: float       # Pa
-    density: float             # kg/m^3
+    density: float             # kg/m^3, constant or the mean along the compression
     efficiency: float
 
     def __post_init__(self) -> None:

@@ -84,6 +84,7 @@ its own design document.
 | **LIQ-16** | Turbopump, first order (roadmap of 2026-12-16, [§11](#11-decision-record) R1) | LIQ-8, LIQ-10, the fluid model | specific speed, impeller tip speed and diameter, NPSH available and suction specific speed per pump; torques; the turbine's velocity ratio; the real propellant's head and discharge temperature set beside the power balance's |
 | **LIQ-17** | Sensitivity (roadmap of 2026-12-16, [§11](#11-decision-record) R1) | LIQ-7…LIQ-16 | for any computed row, the elasticity against each stated input of the concept page, checked at two steps; the row at both ends of a range the designer states; the record itself unchanged |
 | **VAL-3** | The F-1 and the 1973 SSME beside the chain (roadmap of 2026-12-16, [§11](#11-decision-record) R1) | LIQ-8, LIQ-10, LIQ-16 | every printed pump, turbine and loop value beside the program's, step by step, without a verdict ([VAL3](VAL3_F1_SSME_COMPARISON.md)) |
+| **T2** | The real hydrogen head in the power balance (LIQ-16 §9 T2, reopened by the owner on 2026-12-22 after VAL-3) | LIQ-8, LIQ-10, LIQ-16 | every cycle closes by hand on the real work; other propellants keep their rows value for value ([T2](T2_REAL_HYDROGEN_PUMP_WORK.md)) |
 
 LIQ-7 comes first on purpose. It needs no new physics. It shows a complete
 concept at once, with the missing terms marked Unresolved, and every later

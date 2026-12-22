@@ -7,12 +7,16 @@ the discharge of the pumps it drives. Each shaft i balances::
     P_t,i = mdot_i eta_t cp T [1 - (p_out/p_i)^((gamma-1)/gamma)]
     k = mdot/(rho eta_p),   p_d = max over its demands of (c + a p_j)
 
+or, for a pump with a :class:`~.compression.PumpCurve`, mdot w_s(p_d)/eta_p.
+
 Turbine power is concave in its own inlet pressure and pump power is convex in
 all of them, so Newton's method from p = p_out rises monotonically to the
 lowest solution. Below a solution the Jacobian is an M-matrix; when it stops
-being one, no solution exists, and that refuses with :class:`LoopError`.
+being one, no solution exists, and that refuses with :class:`LoopError`. A real
+pump's power is slightly concave; ``T2_REAL_HYDROGEN_PUMP_WORK.md`` §4.2 says
+why one shaft still behaves so, and what is only tested for two.
 
-Assumptions: constant density through each pump, an ideal gas with constant cp
+Assumptions: constant density through each pump without a curve, an ideal gas with constant cp
 and gamma through each turbine, no duct loss around the turbine.
 
 Design record: ``docs/engineering/design/LIQ10_CLOSED_CYCLES.md`` §3, with its
@@ -23,6 +27,8 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+
+from .compression import PumpCurve
 
 __all__ = [
     "Demand",
@@ -115,14 +121,18 @@ class PumpStage:
     """One pump: a flow raised from a fixed suction to the highest of its demands."""
 
     flow: float                # kg/s
-    density: float             # kg/m^3
+    density: float | None      # kg/m^3; None with a curve
     efficiency: float
     suction: float             # Pa
     demands: tuple[Demand, ...]
+    curve: PumpCurve | None = None       # the real propellant's work from this suction
 
     def __post_init__(self) -> None:
         _positive(self.flow, "pump flow")
-        _positive(self.density, "density")
+        if self.curve is None:
+            _positive(math.nan if self.density is None else self.density, "density")
+        elif self.density is not None or self.curve.pump.inlet_pressure != self.suction:
+            raise ValueError("a pump has a density or a curve, and the curve starts at its suction pressure")
         _fraction(self.efficiency, "pump efficiency")
         _positive(self.suction, "pump suction pressure")
         if not self.demands or any(d.factor < 0.0 for d in self.demands):
@@ -130,6 +140,7 @@ class PumpStage:
 
     @property
     def _power_per_pressure(self) -> float:
+        assert self.density is not None
         return self.flow / (self.density * self.efficiency)
 
     def _governing(self, pressures: tuple[float, ...]) -> Demand:
@@ -143,14 +154,19 @@ class PumpStage:
         return max(0.0, self.discharge(pressures) - self.suction)
 
     def power(self, pressures: tuple[float, ...]) -> float:
-        return self._power_per_pressure * self.rise(pressures)
+        rise = self.rise(pressures)
+        if self.curve is None:
+            return self._power_per_pressure * rise
+        return 0.0 if rise <= 0.0 else self.flow * self.curve.work(self.discharge(pressures)) / self.efficiency
 
     def slope(self, pressures: tuple[float, ...], turbine: int) -> float:
         """dP/dp of that turbine's inlet pressure [W/Pa]."""
         governing = self._governing(pressures)
         if governing.turbine != turbine or self.rise(pressures) <= 0.0:
             return 0.0
-        return self._power_per_pressure * governing.factor
+        if self.curve is None:
+            return self._power_per_pressure * governing.factor
+        return self.flow * self.curve.slope(governing.pressure(pressures)) / self.efficiency * governing.factor
 
 
 def _no_solution(turbines: tuple[LoopTurbine, ...], pressures: list[float]) -> LoopError:

@@ -29,6 +29,7 @@ from rocketforge.engine.concept import (
 )
 from rocketforge.engine.power import CYCLE_FIELDS, PowerInputs
 from rocketforge.engine.requirement import CyclePreference
+from rocketforge.engine.turbopump import TurbopumpInputs
 from rocketforge.engineering.power_cycle import (
     BalanceError,
     PumpBranch,
@@ -40,6 +41,7 @@ from rocketforge.engineering.power_cycle import (
     turbine_expansion,
 )
 
+from .engine_pump_work import pump_work
 from .thermochemistry_service import CONDENSED_REPORTING_THRESHOLD
 
 if TYPE_CHECKING:
@@ -243,8 +245,9 @@ def bar_text(value: float) -> str:
     return f"{value / BAR:.6g} bar"
 
 
-def _pump(basis: "ConceptBasis", power: PowerInputs, branch: str, ledger: Ledger,
-          blocked: list[str]) -> tuple[PumpBranch | None, float | None]:
+def _pump(basis: "ConceptBasis", power: PowerInputs, turbopump: TurbopumpInputs, branch: str,
+          ledger: Ledger, blocked: list[str], provenance: dict[str, str]
+          ) -> tuple[PumpBranch | None, float | None]:
     """One pump's rows before the balance; what blocks the balance goes to ``blocked``."""
     inlet = getattr(power, f"{branch}_inlet_pressure")
     efficiency = getattr(power, f"{branch}_pump_efficiency")
@@ -268,27 +271,35 @@ def _pump(basis: "ConceptBasis", power: PowerInputs, branch: str, ledger: Ledger
                        f"({bar_text(discharge)})")
             rise = None
     ledger.computed("pump_pressure_rise", rise, "; ".join(why), branch)
-    if density is None:
-        why.append("no density from LIQ-6")
+    model, mean, source = pump_work(basis, power, turbopump, branch, density), None, ""
+    if rise is not None:
+        mean, reason, source = model.mean_density(inlet, discharge)
+        why += [reason] if reason else []
+    elif model.reason and model.reason not in why:
+        why.append(model.reason)
+    if source:
+        provenance[f"LIQ-8 {branch} pump work"] = f"{source}, real propellant"
     blocked += [f"{branch} {reason}" if reason.startswith("pump") else f"{branch}: {reason}"
                 for reason in why]
-    head = None if rise is None or density is None else pump_head(rise, density)
-    ledger.computed("pump_head", head, "; ".join(why), branch)
+    ledger.computed("pump_head", None if mean is None else pump_head(rise, mean), "; ".join(why), branch,
+                    "" if rise is None else model.head_note(rise, source))
     if efficiency is None:
         blocked.append(f"{branch} pump efficiency not stated")
-    if rise is None or density is None or efficiency is None:
+    if rise is None or mean is None or efficiency is None:
         return None, discharge
     flow = basis.sizing.value(f"{branch}_mass_flow")
-    return PumpBranch(flow, rise, density, efficiency), discharge
+    return PumpBranch(flow, rise, mean, efficiency), discharge
 
 
-def power_rows(basis: "ConceptBasis", power: PowerInputs) -> tuple[list[ConceptRow],
-                                                                  dict[str, str]]:
-    """The gas-generator engine's cycle rows and the provenance of its drive gas."""
+def power_rows(basis: "ConceptBasis", power: PowerInputs,
+               turbopump: TurbopumpInputs = TurbopumpInputs()) -> tuple[list[ConceptRow], dict[str, str]]:
+    """The gas-generator engine's cycle rows, and the provenance of its drive gas and real pumps."""
     ledger, blocked = Ledger(CYCLE_ROWS, "cycle", POWER_GATE), []
+    provenance: dict[str, str] = {}
     pumps, discharges = {}, {}
     for branch in _BRANCHES:
-        pumps[branch], discharges[branch] = _pump(basis, power, branch, ledger, blocked)
+        pumps[branch], discharges[branch] = _pump(basis, power, turbopump, branch, ledger, blocked,
+                                                       provenance)
 
     ledger.stated("mechanical_efficiency", power.mechanical_efficiency)
     ledger.stated("drive_mixture_ratio", power.drive_mixture_ratio)
@@ -376,7 +387,8 @@ def power_rows(basis: "ConceptBasis", power: PowerInputs) -> tuple[list[ConceptR
     ledger.computed("engine_impulse", impulse, why)
     ledger.computed("dumped_exhaust_penalty", None if impulse is None else ideal - impulse, why)
 
-    provenance = {"LIQ-8 turbine-drive gas": gas.source} if gas.state is not U else {}
+    if gas.state is not U:
+        provenance["LIQ-8 turbine-drive gas"] = gas.source
     return ledger.rows(), provenance
 
 

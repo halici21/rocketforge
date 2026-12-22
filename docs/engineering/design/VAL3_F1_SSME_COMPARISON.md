@@ -116,6 +116,7 @@ A step that cannot run says why in `refused` and gives nothing. The step does no
 | Injector drop | pump discharge less chamber | hydrogen: turbine exit less chamber; oxygen: as the F-1 |
 | Preburner drop | — | hydrogen pump discharge less turbine inlet, over turbine inlet |
 | Share through the preburners | — | their hydrogen (§4.2) over the pump's |
+| Hydrogen pump inlet temperature (since T2) | — | that of §4.1; no stages, because the printed efficiency is the whole pump's |
 
 LIQ-10 has one preburner and one turbine; the SSME has two of each. The record therefore gets one mean machine, and §4.3
 is the closer test. The whole pressure loss is put in one term, because the print does not split it, and no compared row
@@ -201,6 +202,19 @@ gas act together. Its hydrogen pump power is 43 % high for the same reason.
    equilibrium, or a sourced table of gas properties, would be a phase of its own.
 3. **The jacket heat matters to a hydrogen preburner.** LIQ-13 already adds it when a jacket is stated; no source here
    prints the SSME's of 1973.
+
+### 7.6 After T2
+
+The owner took finding 1 for hydrogen, and the record's hydrogen pump is now the real one
+([T2_REAL_HYDROGEN_PUMP_WORK.md](T2_REAL_HYDROGEN_PUMP_WORK.md)). §7.4 is the reading before it. The SSME's record after it:
+
+| Row | Before | After |
+|---|---|---|
+| Hydrogen pump power | +43 % | +7.0 % |
+| Turbine power | +28 % | +1.1 % |
+| Turbine inlet pressure, hydrogen pump discharge | +23 %, +23 % | +7.4 %, +7.4 % |
+
+Hydrogen flow and preburner oxygen did not move, and neither did any row of the F-1 or of §7.1 to §7.3.
 
 ## 8. Tests
 

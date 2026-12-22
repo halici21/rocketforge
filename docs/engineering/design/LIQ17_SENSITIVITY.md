@@ -188,7 +188,8 @@ Some elasticities (the study's own numbers, not compared with anything):
 **The LIQ-16 real-fluid head, weighed.** LIQ-16 found the real hydrogen pump work 1.24 % below the constant-density
 one. The fuel pump power has the elasticity −1 against the fuel pump efficiency, so that correction is worth the same
 as a fuel pump efficiency 1.26 % higher: 0.584 in place of 0.577. On the channel record, with the elasticity −0.862 of
-the drive flow, it lowers the turbine-drive flow by about 1.07 % (a linear estimate, not a record).
+the drive flow, it lowers the turbine-drive flow by about 1.07 % (a linear estimate, not a record). T2 later put the real
+work in the balance, and the record's flow fell by 1.07 % (`T2_REAL_HYDROGEN_PUMP_WORK.md` §7).
 
 **Faults.** 46 were planted in `engine/sensitivity.py` and the study service, one at a time. The first run caught 40.
 Four of the six it missed were then caught by new tests: the elasticity scale of the settled test, a derivative that

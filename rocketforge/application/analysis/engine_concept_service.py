@@ -596,10 +596,10 @@ def record_concept(basis: ConceptBasis, inputs: ConceptInputs) -> ConceptRecord:
     if cycle_choice is None:
         cycle, gas_source = _cycle_rows(basis.requirement), {}
     elif cycle_choice is CyclePreference.GAS_GENERATOR:
-        cycle, gas_source = power_rows(basis, inputs.power)
+        cycle, gas_source = power_rows(basis, inputs.power, inputs.turbopump)
     else:                                  # a turbine here reads the cooling rows
         cycle, gas_source = closed_cycle_rows(basis, inputs.power, cooling,
-                                              inputs.cooling.coolant)
+                                              inputs.cooling.coolant, inputs.turbopump)
     closure, expansion_source = closure_rows(basis, inputs.cooling, cooling, cycle)
     rows = (_requirement_rows(basis) + chamber
             + _branch_rows(basis, Branch.OXIDISER) + _branch_rows(basis, Branch.FUEL)
@@ -722,7 +722,8 @@ _STATE_WORDS = {"computed": "Computed", "stated": "Stated", "unresolved": "Unres
                 "not_applicable": "Not applicable"}
 #: Rows whose note is on the page at all times, not in a tooltip.
 _NOTES_SHOWN = (frozenset(GAS_ROWS) | COOLING_NOTE_ROWS | CLOSED_NOTE_ROWS | ENVELOPE_NOTE_ROWS
-                | CLOSURE_NOTE_ROWS | CONTOUR_NOTE_ROWS | CHANNEL_NOTE_ROWS | TURBOPUMP_NOTE_ROWS)
+                | CLOSURE_NOTE_ROWS | CONTOUR_NOTE_ROWS | CHANNEL_NOTE_ROWS | TURBOPUMP_NOTE_ROWS
+                | {"pump_head"})
 _TEXT_KEYS = frozenset({"feed_architecture", "power_cycle", "design_priority", "flow_regime",
                         "gamma_basis", "nozzle_shape"})
 _WORDS = {"pressure_fed": "Pressure-fed", "pump_fed": "Pump-fed",

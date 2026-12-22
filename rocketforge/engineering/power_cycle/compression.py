@@ -14,6 +14,11 @@ comes from Newton steps on the provider's own enthalpy and cp, as
 ``expansion`` does for a turbine. A gas or
 two-phase inlet, a state in the two-phase region and one without data are
 refused. Kinetic energy is neglected. SI.
+
+:class:`RealPump` is one such pump with its inlet and efficiency fixed, and
+:class:`PumpCurve` its isentropic work as a smooth function of the discharge
+pressure, for a pressure loop that needs the work and its slope at every step
+(``docs/engineering/design/T2_REAL_HYDROGEN_PUMP_WORK.md`` §4.1).
 """
 
 from __future__ import annotations
@@ -21,8 +26,10 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from rocketforge.core.errors import InputError
 from rocketforge.physics.fluids import (
     FluidDefinition,
+    FluidError,
     FluidPhase,
     FluidProperty,
     FluidPropertyProvider,
@@ -30,7 +37,7 @@ from rocketforge.physics.fluids import (
     FluidStateRequest,
 )
 
-__all__ = ["CompressionError", "FluidCompression", "fluid_compression"]
+__all__ = ["CompressionError", "FluidCompression", "PumpCurve", "RealPump", "fluid_compression"]
 
 _STEPS = 24
 _NEWTON_STEPS = 40
@@ -124,3 +131,86 @@ def fluid_compression(provider: FluidPropertyProvider, fluid: FluidDefinition, *
         isentropic_work=ideal, specific_work=work, discharge_temperature=discharge,
         inlet_density=inlet.values[FluidProperty.DENSITY],
         model=f"{provenance.provider_label} {provenance.library_version}".strip())
+
+
+@dataclass(frozen=True, slots=True)
+class RealPump:
+    """One pump of a real propellant: everything but its discharge pressure.
+
+    ``efficiency`` is each stage's; with one stage, the whole pump's.
+    """
+
+    provider: FluidPropertyProvider
+    fluid: FluidDefinition
+    inlet_temperature: float             # K
+    inlet_pressure: float                # Pa
+    efficiency: float
+    stages: int = 1
+
+    def compression(self, discharge_pressure: float) -> FluidCompression:
+        """:func:`fluid_compression` to this discharge; every refusal is a :class:`CompressionError`."""
+        try:
+            return fluid_compression(
+                self.provider, self.fluid, inlet_temperature=self.inlet_temperature,
+                inlet_pressure=self.inlet_pressure, discharge_pressure=discharge_pressure,
+                efficiency=self.efficiency, stages=self.stages)
+        except (FluidError, InputError) as error:
+            raise CompressionError(str(error)) from error
+
+
+#: Chebyshev-Lobatto points on [-1, 1]: both ends are nodes, so neighbouring intervals meet.
+_NODES = tuple(math.cos(math.pi * i / 5.0) for i in range(6))
+
+
+class PumpCurve:
+    """A :class:`RealPump`'s isentropic work [J/kg] over discharge pressure, interpolated.
+
+    The interpolated quantity is ``w_s / rise``, the mean specific volume, on
+    intervals over which the rise doubles. An interval is computed when it is
+    first needed; ``first_discharge`` only places them.
+    """
+
+    def __init__(self, pump: RealPump, first_discharge: float) -> None:
+        self.pump = pump
+        rise = first_discharge - pump.inlet_pressure
+        self._base = 0.9 * (rise if rise > 0.0 else pump.inlet_pressure)
+        self._intervals: dict[int, tuple[float, ...]] = {}
+
+    def _at(self, discharge_pressure: float) -> tuple[float, float, float]:
+        """``(rise, mean specific volume, its slope over the rise)``."""
+        rise = discharge_pressure - self.pump.inlet_pressure
+        if not (math.isfinite(rise) and rise > 0.0):
+            raise ValueError("the pump discharge pressure must be above its inlet pressure")
+        index = math.floor(math.log2(rise / self._base))
+        low = self._base * 2.0 ** index                # the interval is [low, 2 low]
+        if index not in self._intervals:
+            self._intervals[index] = self._differences(low)
+        x = 2.0 * (rise - low) / low - 1.0
+        value = slope = 0.0
+        for node, difference in zip(reversed(_NODES), reversed(self._intervals[index])):
+            slope = slope * (x - node) + value
+            value = value * (x - node) + difference
+        return rise, value, slope * 2.0 / low
+
+    def _differences(self, low: float) -> tuple[float, ...]:
+        """Newton's divided differences of the mean specific volume at the nodes."""
+        column = []
+        for node in _NODES:
+            rise = low * (1.5 + 0.5 * node)
+            column.append(self.pump.compression(self.pump.inlet_pressure + rise).isentropic_work / rise)
+        out = [column[0]]
+        for order in range(1, len(_NODES)):
+            column = [(column[i + 1] - column[i]) / (_NODES[i + order] - _NODES[i])
+                      for i in range(len(column) - 1)]
+            out.append(column[0])
+        return tuple(out)
+
+    def work(self, discharge_pressure: float) -> float:
+        """J/kg, before the efficiency."""
+        rise, volume, _slope = self._at(discharge_pressure)
+        return volume * rise
+
+    def slope(self, discharge_pressure: float) -> float:
+        """d(work)/d(discharge pressure) [m^3/kg]."""
+        rise, volume, slope = self._at(discharge_pressure)
+        return volume + rise * slope
