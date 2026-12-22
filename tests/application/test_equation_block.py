@@ -120,7 +120,7 @@ def _strings(node: ast.AST) -> list[str]:
 
 
 def _stated() -> list[tuple[str, str, str]]:
-    """(service, field, text) for each equation and source a service states."""
+    """(service, field, text) for each equation, source and value line a service states."""
     out = []
     for path in sorted(SERVICES.glob("*_service.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -129,12 +129,12 @@ def _stated() -> list[tuple[str, str, str]]:
             fields = {k.value: v for k, v in zip(node.keys, node.values)
                       if isinstance(k, ast.Constant)}
             if "equation" in fields:
-                out += [(path.stem, name, text) for name in ("equation", "source")
+                out += [(path.stem, name, text) for name in ("equation", "source", "substituted")
                         for text in _strings(fields.get(name))]
     return out
 
 
-def test_no_stated_equation_or_source_shows_an_underscore(make_block):
+def test_no_stated_text_shows_an_underscore(make_block):
     stated = _stated()
     assert len({service for service, _, _ in stated}) >= 9
     assert len(stated) > 100
@@ -153,3 +153,14 @@ def test_no_stated_source_is_wider_than_the_teaching_panel(make_block):
             if caption.property("contentWidth") > caption.width():
                 wide.append((service, text))
     assert wide == []
+
+
+def test_every_value_line_is_set_in_notation():
+    """The line under each equation names the same symbols: K_p there, not only above."""
+    pages = {path.name: path.read_text(encoding="utf-8")
+             for path in (UI / "pages").glob("*Page.qml")}
+    showing = {name: text for name, text in pages.items() if "eq.substituted" in text}
+    assert len(showing) >= 10
+    for name, text in showing.items():
+        assert "text: Notation.rich(eq.substituted)" in text, name
+        assert "textFormat: Notation.textFormat(eq.substituted)" in text, name
