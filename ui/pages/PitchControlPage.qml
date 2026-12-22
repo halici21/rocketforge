@@ -776,7 +776,8 @@ Item {
                                     }
                                     Text {
                                         Layout.fillWidth: true
-                                        text: eq.substituted
+                                        text: Notation.rich(eq.substituted)
+                                        textFormat: Notation.textFormat(eq.substituted)
                                         color: Theme.textSecondary
                                         font.family: Typography.mono
                                         font.pixelSize: Typography.meta

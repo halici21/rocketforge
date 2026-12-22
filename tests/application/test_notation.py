@@ -99,6 +99,21 @@ def test_named_and_compound_forms(notation, plain, expected):
 
 
 @pytest.mark.parametrize("plain,expected", [
+    ("2 (C_Nα)_1", "2 (<i>C</i><sub>N<i>α</i></sub>)<sub>1</sub>"),
+    ("|α|_trim", "|<i>α</i>|<sub>trim</sub>"),
+    ("Design hinge moment  |H|_max", "Design hinge moment  |H|<sub>max</sub>"),
+    ("1/(2f_B)", "1/(2<i>f</i><sub>B</sub>)"),
+    ("a₁ x_{n−1}", "<i>a</i><sub>1</sub> <i>x</i><sub>n−1</sub>"),
+    ("above Re_crit", "above <i>Re</i><sub>crit</sub>"),
+    ("C_D•,T", "<i>C</i><sub>D•,T</sub>"),
+    ("|v_b,⊥|", "|<i>v</i><sub>b,⊥</sub>|"),
+])
+def test_a_subscript_the_vehicle_equations_write(notation, plain, expected):
+    """On a bracket, after a coefficient, in braces: no underscore is left."""
+    assert notation("rich", plain) == expected
+
+
+@pytest.mark.parametrize("plain,expected", [
     ("Flow deflection  θ  [deg]", "Flow deflection  <i>θ</i>  [deg]"),
     ("Density  ρ", "Density  <i>ρ</i>"),
     ("Mach number  M", "Mach number  <i>M</i>"),
@@ -117,6 +132,8 @@ def test_a_lone_symbol_is_italic(notation, plain, expected):
 @pytest.mark.parametrize("plain", [
     "Mixture ratio  O/F",          # an abbreviation, not two quantities
     "thrust_coefficient",          # an identifier
+    "mix3f_x",                     # an identifier with a digit inside
+    "vehicle_{name}",
     "Condensed products",
     "Reference / validation case",
 ])

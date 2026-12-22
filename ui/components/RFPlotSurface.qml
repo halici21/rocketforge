@@ -70,14 +70,36 @@ Item {
     // Defaults format from the tick STEP, so a narrow axis does not print
     // five copies of the same rounded number. A caller with a unit-specific
     // format still overrides these.
+    //
+    // The decimals a tick needs to be read back exactly. A step is 1, 2, 2.5
+    // or 5 times a power of ten (niceStep), and a tick is a whole number of
+    // steps. A 2.5 step needs one decimal more than its decade: on a step of
+    // 0.25 the tick at 0.75 must not read "0.8". The tolerance absorbs the
+    // rounding of a step taken as the difference of two large tick values.
     function stepDecimals(ticks) {
         if (!ticks || ticks.length < 2)
             return 1
         var step = Math.abs(ticks[1] - ticks[0])
-        return Math.min(6, Math.max(0, -Math.floor(Math.log(step) / Math.LN10 + 1e-9)))
+        if (!(step > 0))
+            return 1
+        var decade = -Math.floor(Math.log(step) / Math.LN10 + 1e-4)
+        var lead = step * Math.pow(10, decade)
+        var decimals = Math.abs(lead - Math.round(lead)) > 1e-2 ? decade + 1 : decade
+        return Math.max(0, decimals)
     }
-    property var xFormat: function (v) { return v.toFixed(stepDecimals(xTicks)) }
-    property var yFormat: function (v) { return v.toFixed(stepDecimals(yTicks)) }
+    // Past six decimals a fixed-point label no longer fits the gutter, so the
+    // same digits are written with an exponent.
+    function tickLabel(v, ticks) {
+        var decimals = root.stepDecimals(ticks)
+        if (decimals <= 6)
+            return v.toFixed(decimals)
+        if (v === 0)
+            return "0"
+        var magnitude = Math.floor(Math.log(Math.abs(v)) / Math.LN10 + 1e-9)
+        return v.toExponential(Math.max(0, decimals + magnitude))
+    }
+    property var xFormat: function (v) { return root.tickLabel(v, root.xTicks) }
+    property var yFormat: function (v) { return root.tickLabel(v, root.yTicks) }
 
     // The rotated axis title needs its own column to the left of the ticks.
     property real leftGutter: yTitle !== "" ? 66 : 50
