@@ -159,7 +159,11 @@ def _drive() -> dict:
     out["pitch_nav_index"] = nav.indexOfKey("pitchcontrol")
     out["pitch_computations_browsing"] = pitch.computations
     out["pitch_status_before"] = named("pitchStatus").property("text")
-    named("pitchCompute").clicked.emit(); settle(1.5)
+    named("pitchCompute").clicked.emit()
+    end = time.perf_counter() + 90            # it computes in turns (AER-12)
+    while pitch.busy and time.perf_counter() < end:
+        settle(0.05)
+    settle(0.5)
     out["pitch_computations_after_compute"] = pitch.computations
     out["pitch_status_after"] = named("pitchStatus").property("text")
     out["pitch_m_delta"] = named("pitchValue_m_delta").property("text")
