@@ -23,7 +23,8 @@ A route is a comma-separated list of steps:
     preset:<key>    bipropellant mode, apply that liquid preset, calculate()
     theme:<mode>    "light" or "dark"
     size:<w>x<h>    resize the window, e.g. size:1366x768
-    capture:<name>  save the window as <name>.png beside the report
+    capture:<name>  save the window as <name>.png beside the report, once no
+                    transition is running (see running_transitions)
     settings:<open|close>  the Settings menu, which shows the build identity
     view:<2d|3d>    the current page's 2D / 3D view switch, as a click on it
     expect3d:<yes|no>  a Qt Quick 3D scene exists (yes) or none does (no)
@@ -45,10 +46,52 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 
-__all__ = ["NAVIGATION_SMOKE_FLAG", "Route", "run_navigation_smoke"]
+__all__ = ["NAVIGATION_SMOKE_FLAG", "Route", "run_navigation_smoke", "running_transitions"]
 
 NAVIGATION_SMOKE_FLAG = "--selftest-navigation"
+
+#: A capture waits at most this long for the transitions on screen to end.
+SETTLE_LIMIT_S = 20.0
+SETTLE_POLL_MS = 30
+
+
+def running_transitions(window) -> list:
+    """The animations under ``window`` that are running and will end by themselves.
+
+    Qt advances an animation per drawn frame, not by the clock: on a busy
+    machine a 110 ms colour fade is still running 400 ms after it started. An
+    endless animation (``loops: Animation.Infinite``) or a ``FrameAnimation``
+    has no end state to wait for and is not listed.
+
+    The walk follows ``childItems()`` as well as ``children()``: the delegates
+    of a Repeater are not QObject children of the window, so
+    ``findChildren()`` does not see their animations.
+    """
+    from PySide6.QtQuick import QQuickItem
+
+    found, seen, queue = [], {}, [window]
+    while queue:
+        obj = queue.pop()
+        if obj is None or id(obj) in seen:
+            continue
+        seen[id(obj)] = obj         # holds the wrapper, so its id stays its own
+        meta = obj.metaObject()
+        if ("Animation" in meta.className() and meta.indexOfProperty("loops") >= 0
+                and obj.property("running") and obj.property("loops") >= 0):
+            found.append(obj)
+        queue.extend(obj.children())
+        if isinstance(obj, QQuickItem):
+            queue.extend(obj.childItems())
+    return found
+
+
+def _still_running(animation) -> bool:
+    try:
+        return bool(animation.property("running"))
+    except RuntimeError:            # deleted with the page it belonged to
+        return False
 
 
 def _section_page(obj, depth=0):
@@ -291,11 +334,20 @@ class Route:
         from PySide6.QtCore import QTimer
 
         state = {"done": 0, "result": None}
+        waiting = {"for": [], "until": None}
 
         def finish(code, **result):
             state["result"] = {"steps": state["done"], "warnings": list(warnings),
                                **result}
             app.exit(code)
+
+        def settled():
+            """No transition is running. The tree is walked again only when those
+            found by the last walk have ended, because a walk itself costs frames."""
+            waiting["for"] = [a for a in waiting["for"] if _still_running(a)]
+            if not waiting["for"]:
+                waiting["for"] = running_transitions(self.window)
+            return not waiting["for"]
 
         def tick():
             if before_step is not None:
@@ -303,6 +355,24 @@ class Route:
             if state["done"] >= len(self.steps):
                 finish(0, status="ok")
                 return
+            if self.steps[state["done"]][0].startswith("capture:"):
+                waiting["for"], waiting["until"] = [], time.monotonic() + SETTLE_LIMIT_S
+                settle_then_act()
+            else:
+                act()
+
+        def settle_then_act():
+            if settled():
+                act()
+            elif time.monotonic() < waiting["until"]:
+                QTimer.singleShot(SETTLE_POLL_MS, settle_then_act)
+            else:
+                names = sorted({a.metaObject().className() for a in waiting["for"]})
+                finish(4, status="step-failed", step=self.steps[state["done"]][0],
+                       error=f"{len(waiting['for'])} transition(s) still running after "
+                             f"{SETTLE_LIMIT_S:g} s: {', '.join(names)}")
+
+        def act():
             spec, action = self.steps[state["done"]]
             try:
                 action()

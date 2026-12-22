@@ -7,6 +7,10 @@ relation, the Rocket Performance canvas), switches the theme with the page
 open in both directions, and compares each capture with the same page opened
 fresh in that theme. Every pair must match to within text antialiasing.
 
+Panels and bands fade to their new colour. Those fades advance per drawn
+frame, so on a busy machine they outlast any fixed delay: a capture step waits
+until none is running (navsmoke.running_transitions).
+
 A negative control runs in the same process: the Nozzle Lab chart canvases
 are frozen (their signals blocked, so paint() never runs) before a switch,
 and that capture must then differ. Without it a comparison that saw nothing
