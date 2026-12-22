@@ -22,7 +22,7 @@ ratio and not a solved contour.*
 
 ## Workspaces
 
-`master` has 38 workspaces in nine families, and a separate Engine Design mode.
+`master` has 39 workspaces in nine families, and a separate Engine Design mode.
 
 | Family | What you can do |
 | --- | --- |
@@ -33,7 +33,7 @@ ratio and not a solved contour.*
 | **Fluids and Feed** | Fluid properties from CoolProp, and pressure drop in a straight line |
 | **Liquid Engine** | From a thrust requirement to propellant trade, chamber and nozzle sizing, and injector. The engine concept adds first-order estimates of cycle power balance, regenerative cooling, turbopump, length and envelope |
 | **Propulsion System** | Propellant inventory, tank geometry, propellant management, pressurization and feed network |
-| **Vehicle** | Sizing from payload and apogee, static stability, fin flutter, control surfaces, 3-DOF and 6-DOF flight, Monte Carlo dispersion, and pitch, yaw and roll control |
+| **Vehicle** | Sizing from payload and apogee, static stability, fin flutter, control surfaces and their actuators, 3-DOF and 6-DOF flight, Monte Carlo dispersion, and pitch, yaw and roll control |
 | **Reference** | Equation library, propellant database, and 22 historical engine configurations with their sources |
 
 **Engine Design** shows a recorded engine concept as a cycle schematic. A separate sketch mode has
@@ -115,7 +115,7 @@ decision.
 | Fluid properties | Frozen, `rocketforge.physics.fluids` |
 | Line and transport (pressure drop, friction) | Frozen v1.0, `rocketforge.engineering.line` |
 | Chamber and nozzle performance (c\*, Cf, Isp) | Frozen v1.0. Scalar only: no geometry, contour or dimensions |
-| Engine concept (cycle, cooling, turbopump) | First-order estimates, not frozen. Set beside [NASA's RL10A-3-3A model](docs/engineering/design/VAL1_RL10A33A_COMPARISON.md) and [measured heat flux](docs/engineering/design/VAL2_MEASURED_HEAT_FLUX.md), without a pass or fail verdict |
+| Engine concept (cycle, cooling, turbopump) | First-order estimates, not frozen. Set beside [NASA's RL10A-3-3A model](docs/engineering/design/VAL1_RL10A33A_COMPARISON.md), [measured heat flux](docs/engineering/design/VAL2_MEASURED_HEAT_FLUX.md), and [published F-1 and SSME turbopump data](docs/engineering/design/VAL3_F1_SSME_COMPARISON.md), without a pass or fail verdict |
 | Vehicle and flight | Preliminary design, not frozen. Sources and limits: [design documents](docs/engineering/design/VEHICLE_AERO_CONTROL_SCOPE.md) |
 
 ### Known limitations
@@ -172,4 +172,5 @@ package and checks the result by running it. See
 
 To cite RocketForge, use [CITATION.cff](CITATION.cff) and state the commit or release that you used.
 
-[MIT](LICENSE)
+[MIT](LICENSE). Files copied from other projects keep their own licences: see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -6,7 +6,8 @@ through it. One QML file draws them all, so the geometry is tested here.
 
 Three lengths are scaled by a value: the power bars, the O/F bars and the two
 heat arrows (§4.3). The section of chamber, nozzle and envelope is drawn from the
-recorded lengths on one scale for both axes. Everything else is placed for
+recorded lengths on one scale for both axes, along the LIQ-14 wall when the
+record has one. Everything else is placed for
 reading. A length that the record lacks is not filled in: the drawing ends there
 and gives the ledger's reason. Without a record the section is a fixed outline
 and no value is shown.
@@ -20,6 +21,12 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from rocketforge.engine.concept import ConceptRecord
+from rocketforge.engineering.nozzle_contour import (
+    ConvergingWall,
+    DivergingWall,
+    bell_wall,
+    conical_wall,
+)
 
 from . import engine_schematic_service as schematic
 from . import engine_tour_service as tours
@@ -43,6 +50,8 @@ WIDTH: Final = 880.0
 ROW_H, TITLE_H = 16.0, 20.0
 BAR_LENGTH, FLUX_LENGTH, RATIO_LENGTH = 520.0, 78.0, 170.0
 _OTHER: Final = {"oxidiser": "fuel", "fuel": "oxidiser"}
+#: Points on each arc, cone or parabola of a contour.
+WALL_NODES: Final = 24
 Point = tuple[float, float]
 Rows = Iterable[tuple[str, str]]
 
@@ -76,10 +85,34 @@ class Section:
     envelope: float | None = None           # diameter
     cooled_diameter: float | None = None    # where the cooled wall ends, past the throat
     cooled_length: float | None = None
+    ahead: ConvergingWall | None = None     # the recorded contour, None when there is none
+    behind: DivergingWall | None = None
 
     @property
     def face_to_throat(self) -> float:
         return self.cylinder + self.converging
+
+    @property
+    def dashed(self) -> bool:
+        """A bell that has a length and no wall."""
+        return self.bell and self.nozzle is not None and self.behind is None
+
+    def chamber_wall(self) -> list[Point]:
+        """(distance behind the throat plane, radius), from the injector face to the throat."""
+        cells = () if self.ahead is None else reversed(self.ahead.converging_cells(WALL_NODES))
+        return [(-self.face_to_throat, self.chamber / 2), (-self.converging, self.chamber / 2),
+                *_on_wall(cells, self.throat), (0.0, self.throat / 2)]
+
+    def nozzle_wall(self, end: float, diameter: float) -> list[Point]:
+        """The same from the throat to a station: along the contour, or straight without one."""
+        cells = () if self.behind is None else self.behind.cells(
+            1.0, min((diameter / self.throat) ** 2, self.behind.area_ratio), WALL_NODES)
+        return [(0.0, self.throat / 2), *_on_wall(cells, self.throat), (end, diameter / 2)]
+
+
+def _on_wall(cells: Iterable[Any], throat: float) -> list[Point]:
+    """A contour's own stations as points."""
+    return [(cell.x, throat / 2 * math.sqrt(cell.area_ratio)) for cell in cells]
 
 
 #: The fixed outline of a lesson, in throat diameters. No record can reach it.
@@ -93,26 +126,55 @@ def _number(record: ConceptRecord, row_id: str) -> float | None:
     return None if row is None or not row.known else row.value
 
 
+def _contour_ahead(record: ConceptRecord) -> ConvergingWall | None:
+    """The recorded wall from the injector face to the throat (LIQ-14 §3)."""
+    needed = [_number(record, key) for key in (
+        "chamber.throat_diameter", "chamber.contraction_ratio", "chamber.converging_half_angle",
+        "contour.upstream_radius", "contour.cylinder_length", "contour.injector_to_throat_length")]
+    if any(v is None for v in needed):
+        return None
+    return ConvergingWall(needed[0] / 2.0, *needed[1:])
+
+
+def _contour_behind(record: ConceptRecord) -> DivergingWall | None:
+    """The recorded wall from the throat to the exit. The ledger has its area when it exists."""
+    if _number(record, "contour.nozzle_wall_area") is None:
+        return None
+    bell = record.row("mass.nozzle_shape").text == "bell"
+    throat, *stated = (_number(record, key) for key in (
+        "chamber.throat_diameter", "chamber.area_ratio",
+        "mass.bell_fraction" if bell else "mass.nozzle_half_angle", "contour.downstream_radius",
+        *(("contour.initial_angle", "contour.exit_angle") if bell else ())))
+    return (bell_wall if bell else conical_wall)(throat / 2.0, *stated)
+
+
 def section_of(record: ConceptRecord) -> Section | None:
-    """The record's own lengths. None when the chamber has no full geometry."""
+    """The record's own lengths. None when the chamber has no full geometry.
+
+    A LIQ-14 contour has its own cylinder and its own length to the throat, because the
+    rounded edge takes its volume from the cylinder. A half without one is LIQ-5's or LIQ-11's.
+    """
     needed = [_number(record, f"chamber.{k}") for k in (
         "throat_diameter", "chamber_diameter", "cylinder_length", "converging_length",
         "exit_diameter")]
     if any(v is None for v in needed):
         return None
-    throat = needed[0]
+    throat, ahead, behind = needed[0], _contour_ahead(record), _contour_behind(record)
+    if ahead is not None:
+        needed[2:4] = ahead.cylinder_length, ahead.length - ahead.cylinder_length
     ratio, angle = (_number(record, f"cooling.{k}") for k in ("cooled_area_ratio",
                                                               "diverging_half_angle"))
     end = length = None
-    if ratio is not None and ratio > 1.0 and angle:
+    if ratio is not None and ratio > 1.0 and (angle or behind is not None):
         end = throat * math.sqrt(ratio)                     # a circle's diameter from its area
-        length = (end - throat) / (2.0 * math.tan(angle))
+        length = (behind.position(ratio) if behind is not None
+                  else (end - throat) / (2.0 * math.tan(angle)))
     shape = record.row("mass.nozzle_shape")
     return Section(*needed, nozzle=_number(record, "mass.nozzle_length"),
                    bell=shape is not None and shape.text == "bell",
                    forward=_number(record, "mass.forward_length"),
                    envelope=_number(record, "mass.envelope_diameter"),
-                   cooled_diameter=end, cooled_length=length)
+                   cooled_diameter=end, cooled_length=length, ahead=ahead, behind=behind)
 
 
 def _why(record: ConceptRecord | None, *row_ids: str) -> str:
@@ -360,7 +422,7 @@ def _turbopump(s: _Stage) -> Scene:
     turbines = [k for k in wheels if _is_turbine(k)]
     expander = top.cycle == EXPANDER
     s.pick("shaft", "Shaft", "It carries the turbine's power to the pumps. Nothing flows along it, "
-                             "and the model has no shaft speed.",
+                             "and the drawing shows no speed.",
            (("η_m", "cycle.mechanical_efficiency"),), also=wheels)
     s.step("Each pump lifts its propellant",
            "In the drawing a stream climbs through a pump, from the low pressure at the bottom to "
@@ -379,7 +441,7 @@ def _turbopump(s: _Stage) -> Scene:
     _power_bars(s, shafts, bottom + 16.0)
     return s.done("turbopump",
                   "SCHEMATIC — EVERY WHEEL TURNED TO FACE YOU; THE ORDER ON THE SHAFT, THE SIZES "
-                  "AND THE SPEED ARE NOT IN THE MODEL",
+                  "AND THE SPEED CARRY NO MEANING",
                   "Pumps and turbines share a shaft. The pressure grows from the bottom of the "
                   "drawing to its top: a pump lifts its stream, and a turbine lets its stream down.")
 
@@ -653,11 +715,6 @@ def _walls(s: _Stage, part: str, axis: _Axis, points: list[Point], **look: Any) 
     s.shape(part, [axis.at(a, -r) for a, r in points], **look)
 
 
-def _chamber_wall(g: Section) -> list[Point]:
-    return [(-g.face_to_throat, g.chamber / 2), (-g.converging, g.chamber / 2),
-            (0.0, g.throat / 2)]
-
-
 def _centre_line(s: _Stage, axis: _Axis, start: float, end: float) -> None:
     s.shape("", [axis.at(start), axis.at(end)], ink="thin", width=1.0, dashed=True)
 
@@ -730,6 +787,24 @@ def _scale_words(s: _Stage) -> str:
             "ILLUSTRATIVE OUTLINE — NO RECORD, SO THESE ARE NOT THE PROPORTIONS OF AN ENGINE")
 
 
+def _contour_words(g: Section, behind: bool = True) -> str:
+    """Which drawn half is the recorded contour. ``behind``: the scene draws the nozzle wall."""
+    if g.ahead is not None and (g.behind is not None or not behind):
+        return "; THE WALL IS THE RECORDED CONTOUR"
+    if g.ahead is not None:
+        return "; AHEAD OF THE THROAT THE WALL IS THE RECORDED CONTOUR"
+    if g.behind is not None and behind:
+        return ("; BEHIND THE THROAT THE WALL IS THE RECORDED CONTOUR, AHEAD OF IT THE SHARP EDGE "
+                "OF LIQ-5")
+    return ""
+
+
+def _chamber_length(g: Section) -> tuple[tuple[str, str], tuple[str, str]]:
+    """The rows of the cylinder and of the length to the throat, for the wall that is drawn."""
+    group = "chamber" if g.ahead is None else "contour"
+    return (("Lcyl", f"{group}.cylinder_length"), ("Lc", f"{group}.injector_to_throat_length"))
+
+
 def _cooling(s: _Stage) -> Scene:
     branch = s.top.coolant
     if not branch:
@@ -755,9 +830,9 @@ def _cooling(s: _Stage) -> Scene:
     face = -g.face_to_throat
     _centre_line(s, axis, face, behind)
     s.shape("chamber", [axis.at(face, g.chamber / 2), axis.at(face, -g.chamber / 2)])
-    wall = _chamber_wall(g)
+    wall = g.chamber_wall()
     if ends:
-        wall.append((g.cooled_length, g.cooled_diameter / 2))
+        wall += g.nozzle_wall(g.cooled_length, g.cooled_diameter)[1:]
     _walls(s, "wall", axis, wall, ink=branch, width=5.0)
     _gas(s, "chamber", axis, g, face * 0.8, behind)
 
@@ -786,7 +861,8 @@ def _cooling(s: _Stage) -> Scene:
     heat = (("Heat", "cooling.heat_load"), ("Wall area", "cooling.cooled_wall_area"),
             ("Cooled to", "cooling.cooled_area_ratio"))
     flux_rows = (("q cylinder", "cooling.chamber_heat_flux"),
-                 ("q throat", "cooling.throat_heat_flux"), ("T wall", "cooling.wall_temperature"))
+                 ("q throat", "cooling.throat_heat_flux"), ("T wall", "cooling.wall_temperature"),
+                 ("T wall max", "channel.highest_gas_wall"))
     _tables(s, strip + 48.0, (("coolant", "Coolant in", inlet), ("heat", "Heat balance", heat),
                               ("wall", "Heat flux at the wall", flux_rows),
                               ("coolant", "Coolant out", outlet)))
@@ -794,12 +870,13 @@ def _cooling(s: _Stage) -> Scene:
     s.area("wall", left, high, axis.at(behind)[0] - left, widest * axis.scale)
     s.area("coolant", 150.0, strip, 580.0, 34.0)
     s.pick("wall", "Cooled wall", "The wall from the injector face to the end of the cooling. Its "
-           "temperature on the gas side is stated. Its thickness is not in the model.", flux_rows,
+           "temperature on the gas side is stated, or it follows from a cooling channel. Its "
+           "thickness is not drawn.", flux_rows,
            also=("flux.cylinder", "flux.throat", "chamber"))
     s.pick("heat", "Heat into the coolant", "The sum over the whole cooled wall. The coolant takes "
            "up all of it.", heat, also=("wall", "coolant"))
     s.pick("coolant", "Coolant", f"The {branch} goes in cold and comes out warm. The strip is its "
-           "energy balance only: the model does not say which way it runs along the wall.",
+           "energy balance only and does not show which way it runs along the wall.",
            (*inlet, *outlet), also=("heat",))
     s.step("The hot gas heats the wall",
            "The gas gives heat to the wall all the way from the injector face. The heat flux is "
@@ -813,8 +890,8 @@ def _cooling(s: _Stage) -> Scene:
            "The whole heat load goes into the coolant and raises its enthalpy. The coolant goes on "
            "into the engine, so the heat is not lost.", "coolant", "heat",
            relation="h_out = h_in + Q / ṁ_coolant", source="LIQ-9 §3.4")
-    return s.done("cooling", _scale_words(s)
-                  + "; NO CHANNELS, NO WALL THICKNESS, NO COOLANT DIRECTION"
+    return s.done("cooling", _scale_words(s) + _contour_words(g, behind=ends)
+                  + "; CHANNELS, WALL THICKNESS AND COOLANT DIRECTION ARE NOT DRAWN"
                   + ("" if known else "; THE LENGTHS OF THE HEAT ARROWS CARRY NO MEANING"),
                   f"The {branch} cools the chamber wall before it goes on." + (
                       " The two arrows on the wall are in the ratio of the recorded heat fluxes."
@@ -829,7 +906,7 @@ def _chamber(s: _Stage) -> Scene:
     axis = _fit(g.face_to_throat, behind, g.chamber, 250.0, 22.0, 500.0, 190.0)
     face, burned = -g.face_to_throat, -g.face_to_throat * 0.76
     _centre_line(s, axis, face, behind)
-    _walls(s, "chamber", axis, _chamber_wall(g))
+    _walls(s, "chamber", axis, g.chamber_wall())
     (x, top), height = axis.at(face, g.chamber / 2), g.chamber * axis.scale
     s.rect("injector", x - 12.0, top, 12.0, height, fill="part")
     for branch, sign in (("oxidiser", 1.0), ("fuel", -1.0)):
@@ -844,7 +921,13 @@ def _chamber(s: _Stage) -> Scene:
     _dim_v(s, "chamber", axis, -g.converging - g.cylinder * 0.15, g.chamber, "Dc")
     _dim_v(s, "chamber", axis, 0.0, g.throat, "Dt")
     _dim_h(s, "chamber", axis, face, -g.converging, low + 14.0, "Lcyl")
-    _dim_h(s, "chamber", axis, -g.converging, 0.0, low + 14.0, "Lcon")
+    cylinder, whole = _chamber_length(g)
+    if g.ahead is None:
+        _dim_h(s, "chamber", axis, -g.converging, 0.0, low + 14.0, "Lcon")
+        lengths, below = (cylinder, ("Lcon", "chamber.converging_length")), low + 42.0
+    else:                                   # the ledger has no row for the rounded part alone
+        _dim_h(s, "chamber", axis, face, 0.0, low + 38.0, "Lc")
+        lengths, below = (cylinder, whole), low + 66.0
 
     def orifice(b: str) -> tuple[tuple[str, str], ...]:
         return (("Flow", f"chamber.{b}_mass_flow"), ("Δp", f"injector.pressure_drop.{b}"),
@@ -855,12 +938,10 @@ def _chamber(s: _Stage) -> Scene:
            ("O/F", "requirement.oxidiser_fuel_ratio"), ("Flow", "chamber.mass_flow"),
            ("c* ideal", "chamber.characteristic_velocity"))
     size = (("Dc", "chamber.chamber_diameter"), ("Dt", "chamber.throat_diameter"),
-            ("Lcyl", "chamber.cylinder_length"), ("Lcon", "chamber.converging_length"),
-            ("L*", "chamber.characteristic_length"))
-    _tables(s, low + 42.0, (("feed.oxidiser", "Oxidiser orifices", orifice("oxidiser")),
-                            ("feed.fuel", "Fuel orifices", orifice("fuel")),
-                            ("chamber", "Gas in the chamber", gas),
-                            ("chamber", "Chamber size", size)))
+            *lengths, ("L*", "chamber.characteristic_length"))
+    _tables(s, below, (("feed.oxidiser", "Oxidiser orifices", orifice("oxidiser")),
+                    ("feed.fuel", "Fuel orifices", orifice("fuel")),
+                    ("chamber", "Gas in the chamber", gas), ("chamber", "Chamber size", size)))
     s.area("injector", x - 16.0, top, 20.0, height)
     s.area("chamber", x + 4.0, top, axis.at(0.0)[0] - x, height)
     for b in ("oxidiser", "fuel"):
@@ -883,7 +964,8 @@ def _chamber(s: _Stage) -> Scene:
            "The chamber narrows to the throat, where the gas reaches the speed of sound. At a given "
            "chamber pressure the throat area fixes the mass flow.", "chamber",
            relation="ṁ = p_c · A_t / c*", source="LIQ-4")
-    return s.done("chamber", _scale_words(s) + "; NO FLAME POSITION, NO ORIFICE PATTERN",
+    return s.done("chamber", _scale_words(s) + _contour_words(g, behind=False)
+                  + "; NO FLAME POSITION, NO ORIFICE PATTERN",
                   "The injector lets both propellants into the chamber, where they burn. The gas "
                   "leaves through the throat.")
 
@@ -897,7 +979,7 @@ def _nozzle(s: _Stage) -> Scene:
     widest = max(g.exit, g.chamber) if known else g.chamber
     axis = _fit(-start, behind, widest, 90.0, 10.0, 700.0, 190.0)
     _centre_line(s, axis, start, behind)
-    _walls(s, "throat", axis, [(start, g.chamber / 2), *_chamber_wall(g)[1:]])
+    _walls(s, "throat", axis, [(start, g.chamber / 2), *g.chamber_wall()[1:]])
     _gas(s, "throat", axis, g, start, 0.0)
     _dim_v(s, "throat", axis, 0.0, g.throat, "Dt")
     tip, tail = axis.at(start)[0] - 70.0, axis.at(start)[0] - 14.0     # against the gas
@@ -908,7 +990,7 @@ def _nozzle(s: _Stage) -> Scene:
     high, low = axis.y - widest * axis.scale / 2.0, axis.y + widest * axis.scale / 2.0
     y = low + 14.0
     if known:
-        _walls(s, "exit", axis, [(0.0, g.throat / 2), (g.nozzle, g.exit / 2)], dashed=g.bell)
+        _walls(s, "exit", axis, g.nozzle_wall(g.nozzle, g.exit), dashed=g.dashed)
         _gas(s, "exit", axis, g, 0.0, g.nozzle)
         _dim_v(s, "exit", axis, g.nozzle, g.exit, "De")
         _dim_h(s, "exit", axis, 0.0, g.nozzle, y, "Ln")
@@ -920,7 +1002,10 @@ def _nozzle(s: _Stage) -> Scene:
         y += 38.0
     before = (("p1", "requirement.chamber_pressure"), ("T0", "requirement.chamber_temperature"),
               ("Flow", "chamber.mass_flow"))
-    throat = (("Dt", "chamber.throat_diameter"), ("At", "chamber.throat_area"))
+    throat = (("Dt", "chamber.throat_diameter"), ("At", "chamber.throat_area"),
+              ("Ru/Rt", "contour.upstream_radius"), ("Rd/Rt", "contour.downstream_radius"),
+              *((("Initial angle", "contour.initial_angle"), ("Exit angle", "contour.exit_angle"))
+                if g.bell else ()))
     out = (("p exit", "chamber.exit_pressure"), ("T exit", "chamber.exit_temperature"),
            ("Mach", "chamber.exit_mach"), ("De", "chamber.exit_diameter"),
            ("Ae/At", "chamber.area_ratio"), ("Ln", "mass.nozzle_length"))
@@ -935,7 +1020,8 @@ def _nozzle(s: _Stage) -> Scene:
     if known:
         s.area("exit", zero + 14.0, high, axis.at(g.nozzle)[0] - zero - 8.0, low - high)
     s.pick("throat", "Throat", "The smallest area, where the gas reaches the speed of sound. The "
-           "part before it is a cone with a stated angle.", (*before, *throat))
+           "part before it is a cone with a stated angle. A recorded contour rounds the edge on "
+           "both sides with a stated radius.", (*before, *throat))
     s.pick("exit", "Exit", "The gas leaves here. The expansion is ideal and one-dimensional, so one "
            "pressure, one temperature and one Mach number stand for the whole plane.", out)
     s.pick("thrust", "Thrust", "The thrust has a momentum part and a pressure part. The pressure "
@@ -955,9 +1041,10 @@ def _nozzle(s: _Stage) -> Scene:
            relation="F = Cf · p_c · A_t", source="LIQ-4")
     shape = ("THE STRAIGHT WALL IS NO CONTOUR" if s.record is None else
              "NO NOZZLE LENGTH IN THE RECORD" if not known else
-             "DASHED: A BELL HAS A LENGTH HERE BUT NO CONTOUR" if g.bell else
-             "THE STRAIGHT WALL IS THE CONE OF THE MODEL")
-    return s.done("nozzle", f"{_scale_words(s)}; {shape}; NO MACH FIELD, NO PLUME",
+             "DASHED: A BELL HAS A LENGTH HERE BUT NO CONTOUR" if g.dashed else
+             "THE STRAIGHT WALL IS THE CONE OF THE MODEL" if g.behind is None else "")
+    return s.done("nozzle", _scale_words(s) + _contour_words(g) + (f"; {shape}" if shape else "")
+                  + "; NO MACH FIELD, NO PLUME",
                   "The nozzle turns the pressure and the heat of the gas into speed, and the speed "
                   "into thrust.")
 
@@ -967,7 +1054,9 @@ def _envelope(s: _Stage) -> Scene:
     if none is not None:
         return none
     known = g.nozzle is not None
-    complete = known and g.forward is not None and g.envelope is not None
+    # a contour that lacks the radius ahead leaves the ledger without an engine length
+    complete = (known and g.forward is not None and g.envelope is not None
+                and (s.record is None or s.number("mass.engine_length") is not None))
     behind = g.nozzle if known else g.converging * 0.15
     face = -g.face_to_throat
     front = face - (g.forward or 0.0)
@@ -975,10 +1064,10 @@ def _envelope(s: _Stage) -> Scene:
     axis = _fit(-front, behind, widest, 60.0, 10.0, 700.0, 180.0)
     half = widest * axis.scale / 2.0
     _centre_line(s, axis, front, behind)
-    _walls(s, "gas", axis, _chamber_wall(g))
+    _walls(s, "gas", axis, g.chamber_wall())
     s.shape("gas", [axis.at(face, g.chamber / 2), axis.at(face, -g.chamber / 2)])
     if known:
-        _walls(s, "gas", axis, [(0.0, g.throat / 2), (g.nozzle, g.exit / 2)], dashed=g.bell)
+        _walls(s, "gas", axis, g.nozzle_wall(g.nozzle, g.exit), dashed=g.dashed)
     _gas(s, "gas", axis, g, face * 0.8, behind)
     if g.forward:
         x, y = axis.at(front, g.chamber / 2)
@@ -1001,7 +1090,7 @@ def _envelope(s: _Stage) -> Scene:
         s.text("envelope", 12.0, y, WIDTH - 24.0, "No envelope is drawn: "
                + _why(s.record, "mass.engine_length", "mass.envelope_diameter") + ".", lines=2)
         y += 34.0
-    length = (("Lf", "mass.forward_length"), ("Lc", "chamber.injector_to_throat_length"),
+    length = (("Lf", "mass.forward_length"), _chamber_length(g)[1],
               ("Ln", "mass.nozzle_length"), ("L", "mass.engine_length"))
     diameter = (("Hot gas", "mass.hot_gas_diameter"), ("Allowance", "mass.radial_allowance"),
                 ("D", "mass.envelope_diameter"))
@@ -1032,8 +1121,8 @@ def _envelope(s: _Stage) -> Scene:
            "The radial allowance covers the wall, the manifolds, the turbopumps and the lines. It "
            "is stated, because no model gives it.", "envelope", "gas",
            relation="D = D_hot gas + 2 · allowance", source="LIQ-11 §3.3")
-    bell = "; DASHED NOZZLE: A BELL HAS A LENGTH HERE BUT NO CONTOUR" if g.bell and known else ""
-    return s.done("envelope", f"{_scale_words(s)}{bell}; A BOX, NOT A LAYOUT",
+    bell = "; DASHED NOZZLE: A BELL HAS A LENGTH HERE BUT NO CONTOUR" if g.dashed else ""
+    return s.done("envelope", f"{_scale_words(s)}{_contour_words(g)}{bell}; A BOX, NOT A LAYOUT",
                   "The length and the diameter that the engine needs in a vehicle.")
 
 

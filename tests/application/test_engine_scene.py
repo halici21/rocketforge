@@ -9,7 +9,9 @@ from dataclasses import replace
 
 import pytest
 
-import test_engine_envelope as envelope_tests  # noqa: E402  (same directory)
+import test_engine_channel as channel_tests  # noqa: E402  (same directory)
+import test_engine_contour as contour_tests  # noqa: E402
+import test_engine_envelope as envelope_tests  # noqa: E402
 from test_engine_envelope import engine  # noqa: E402, F401  (fixtures)
 from test_engine_schematic import (  # noqa: E402, F401
     every_record,
@@ -22,9 +24,12 @@ from test_engine_schematic import (  # noqa: E402, F401
 from test_engine_tour import DESIGN, LESSONS, everything  # noqa: E402
 
 from rocketforge.application.analysis import engine_concept_service as service
+from rocketforge.application.analysis import engine_animation_controller as controller
 from rocketforge.application.analysis import engine_scene_service as scenes
 from rocketforge.application.analysis import engine_schematic_service as schematic
 from rocketforge.engine.concept import ConceptRecord, RowState
+from rocketforge.engine.contour import ContourInputs
+from rocketforge.engineering.nozzle_contour import bell_wall, conical_wall
 
 KEYS = [key for key, _title in scenes.SCENES]
 NO_TURBINE = (schematic.PRESSURE_FED, schematic.OPEN)
@@ -40,8 +45,31 @@ def scene_of(record: ConceptRecord, key: str) -> scenes.Scene:
 
 
 @pytest.fixture()
-def recorded_scenes(every_record, engine):
-    records = {**every_record, "bell": envelope_tests.recorded(engine, envelope_tests.BELL),
+def contours(engine):
+    """Records with a LIQ-14 contour: whole, sharp, one half, and refused."""
+    c = contour_tests
+    allowed = {"radial_allowance": 0.1}
+    bell, cone = replace(c.BELL, **allowed), replace(c.CONE, **allowed)
+    return {
+        "contour bell": c.recorded(engine, envelope=bell),
+        "contour cone": c.recorded(engine, envelope=cone),
+        "contour sharp cone": c.recorded(engine, c.SHARP, cone),
+        "contour behind": c.recorded(engine, replace(c.CONTOUR, upstream_radius=None), bell),
+        "contour ahead": c.recorded(engine, ContourInputs(upstream_radius=1.0), bell),
+        "contour refused": c.recorded(engine, replace(c.CONTOUR, exit_angle=29.0 * c.DEG), bell),
+    }
+
+
+@pytest.fixture()
+def channelled(stub_gateway):
+    return channel_tests.recorded(channel_tests.concept_tests.chain(
+        with_feed=False, fuel=channel_tests.with_jacket(channel_tests.concept_tests.FUEL)))
+
+
+@pytest.fixture()
+def recorded_scenes(every_record, engine, contours, channelled):
+    records = {**every_record, **contours, "channel": channelled,
+               "bell": envelope_tests.recorded(engine, envelope_tests.BELL),
                "cone": envelope_tests.recorded(engine, envelope_tests.CONE)}
     return [(f"{name}/{key}", record, scene_of(record, key))
             for name, record in records.items() for key in KEYS]
@@ -391,6 +419,154 @@ def test_the_cooled_wall_ends_at_the_cooled_area_ratio(every_record):
             scale * tall, abs=0.05)
         checked += 1
     assert checked >= 4
+
+
+# ===========================================================================
+# the recorded contour (LIQ-14)
+# ===========================================================================
+
+def points(path: str) -> list[tuple[float, float]]:
+    return [(float(x), float(y)) for x, y in re.findall(r"[ML] (-?[\d.]+) (-?[\d.]+)", path)]
+
+
+def walls(s: scenes.Scene, part: str) -> list[list[tuple[float, float]]]:
+    """The upper half of each drawn wall of a part."""
+    found = [points(x["shapePath"]) for x in s.plan["shapes"]
+             if x["partKey"] == part and x["shapeInk"] != "thin" and not x["shapeFill"]
+             and "Z" not in x["shapePath"]]
+    return [w for w in found if len(w) > 2 or w[0][0] != w[-1][0]][::2]
+
+
+def dimension(s: scenes.Scene, name: str) -> float:
+    """The drawn length of a horizontal dimension line, found by its letter."""
+    text = next(t for t in s.plan["texts"] if t["textRole"] == "symbol" and t["textLabel"] == name)
+    middle, y = text["tx"] + text["tw"] / 2, text["ty"] - 3.0
+    line, = [x for x in s.plan["shapes"] if x["shapeInk"] == "thin" and not x["shapeDashed"]
+             and (e := extent(x["shapePath"])) and abs((e[0] + e[2]) / 2 - middle) < 0.02
+             and abs((e[1] + e[3]) / 2 - y) < 0.02]
+    left, _t, right, _b = extent(line["shapePath"])
+    return right - left
+
+
+def test_the_drawn_wall_is_the_recorded_contour(contours):
+    """Every point of the wall, read back from the pixels, lies on the wall made by hand."""
+    deg = math.pi / 180.0
+    for name, make in (
+            ("contour bell", lambda rt, e: bell_wall(rt, e, 0.8, 0.4, 30.0 * deg, 8.5 * deg)),
+            ("contour behind", lambda rt, e: bell_wall(rt, e, 0.8, 0.4, 30.0 * deg, 8.5 * deg)),
+            ("contour cone", lambda rt, e: conical_wall(rt, e, 15.0 * deg, 0.4)),
+            ("contour sharp cone", lambda rt, e: conical_wall(rt, e, 15.0 * deg, 0.0))):
+        r = contours[name]
+        s = scene_of(r, "nozzle")
+        wall = make(value(r, "chamber.throat_diameter") / 2, value(r, "chamber.area_ratio"))
+        assert wall.wall_area() == pytest.approx(value(r, "contour.nozzle_wall_area"))
+        drawn, = walls(s, "exit")
+        (x0, y0), (x1, y1) = drawn[0], drawn[-1]
+        scale = (x1 - x0) / wall.length
+        axis = y0 + scale * wall.throat_radius
+        assert axis - y1 == pytest.approx(scale * value(r, "chamber.exit_diameter") / 2, abs=0.05)
+        assert len(drawn) > 20
+        for x, y in drawn:
+            assert axis - y == pytest.approx(
+                scale * wall.radius(min((x - x0) / scale, wall.length)), abs=0.05), (name, x)
+        # between two points the straight piece leaves the wall by less than a fifth of a pixel
+        for (xa, ya), (xb, yb) in zip(drawn, drawn[1:]):
+            middle = scale * wall.radius(((xa + xb) / 2 - x0) / scale)
+            assert abs(axis - (ya + yb) / 2 - middle) < 0.2, (name, xa)
+        assert not shapes(s, "exit", shapeDashed=True), name
+        assert "NO CONTOUR" not in s.honesty and "RECORDED CONTOUR" in s.honesty, name
+
+
+def test_the_rounded_throat_is_drawn_ahead_of_it(contours):
+    r = contours["contour bell"]
+    rt, beta = value(r, "chamber.throat_diameter") / 2, value(r, "chamber.converging_half_angle")
+    drawn, = walls(scene_of(r, "chamber"), "chamber")
+    (face, top), (corner, _), throat = drawn[0], drawn[1], drawn[-1]
+    scale = (throat[0] - face) / value(r, "contour.injector_to_throat_length")
+    assert corner - face == pytest.approx(scale * value(r, "contour.cylinder_length"), abs=0.05)
+    axis = top + scale * value(r, "chamber.chamber_diameter") / 2
+    checked = 0
+    for x, y in drawn[2:]:
+        back = (throat[0] - x) / scale / rt                       # R_u = R_t: one unit circle
+        if back <= math.sin(beta):
+            assert (axis - y) / scale / rt == pytest.approx(2.0 - math.sqrt(1.0 - back ** 2),
+                                                            abs=2e-3)
+            checked += 1
+    assert checked > 10
+    # without the radius ahead the chamber is LIQ-5's, and the label says which half is which
+    assert len(walls(scene_of(contours["contour behind"], "chamber"), "chamber")[0]) == 3
+    assert "BEHIND THE THROAT" in scene_of(contours["contour behind"], "nozzle").honesty
+    assert "AHEAD OF THE THROAT" in scene_of(contours["contour ahead"], "nozzle").honesty
+
+
+def test_the_lengths_of_the_envelope_add_up(contours, engine):
+    """Lf + Lc + Ln = L, in the values shown and in the lines drawn."""
+    records = {**contours, "cone": envelope_tests.recorded(engine, envelope_tests.CONE)}
+    checked = 0
+    for name, r in records.items():
+        s = scene_of(r, "envelope")
+        shown = {t["textLabel"]: t["rowId"] for t in s.plan["texts"] if t["rowId"]}
+        if not r.row("mass.engine_length").known:
+            assert "L" not in {t["textLabel"] for t in s.plan["texts"] if t["textRole"] == "symbol"}
+            continue
+        total = value(r, shown["L"])
+        assert sum(value(r, shown[k]) for k in ("Lf", "Lc", "Ln")) == pytest.approx(total), name
+        scale = dimension(s, "L") / total
+        for k in ("Lf", "Lc", "Ln"):
+            assert dimension(s, k) == pytest.approx(scale * value(r, shown[k]), abs=0.05), (name, k)
+        checked += 1
+    assert checked >= 4
+
+
+def test_a_chamber_dimension_is_the_value_beside_it(contours, engine):
+    for r in (*contours.values(), envelope_tests.recorded(engine, envelope_tests.CONE)):
+        s = scene_of(r, "chamber")
+        rows = {t["textLabel"]: t["rowId"] for t in s.plan["texts"] if t["rowId"]}
+        drawn, = walls(s, "chamber")
+        scale = (drawn[1][0] - drawn[0][0]) / value(r, rows["Lcyl"])
+        letters = {t["textLabel"] for t in s.plan["texts"] if t["textRole"] == "symbol"}
+        assert len(letters & {"Lcyl", "Lcon", "Lc"}) == 2
+        for name in letters & {"Lcyl", "Lcon", "Lc"}:
+            assert dimension(s, name) == pytest.approx(scale * value(r, rows[name]), abs=0.05), name
+
+
+def test_the_cooled_wall_follows_the_contour(contours, channelled):
+    for r in (contours["contour bell"], contours["contour cone"], channelled):
+        g, s = scenes.section_of(r), scene_of(r, "cooling")
+        drawn, = walls(s, "wall")
+        # the scale from the two radii, then the throat plane from the recorded length
+        low = max(y for _x, y in drawn)
+        scale = (low - drawn[0][1]) / ((g.chamber - g.throat) / 2)
+        throat = drawn[0][0] + scale * value(r, "contour.injector_to_throat_length")
+        ratio = value(r, "cooling.cooled_area_ratio")
+        axis = low + scale * g.throat / 2
+        assert (axis - drawn[-1][1]) / scale == pytest.approx(g.throat / 2 * math.sqrt(ratio),
+                                                              rel=1e-3)
+        assert (drawn[-1][0] - throat) / scale == pytest.approx(g.cooled_length, rel=1e-3)
+        assert g.behind.radius(g.cooled_length) == pytest.approx(g.throat / 2 * math.sqrt(ratio))
+
+
+def test_a_refused_contour_leaves_the_dashed_line(contours):
+    for name in ("contour refused", "contour ahead"):
+        s = scene_of(contours[name], "nozzle")
+        assert len(shapes(s, "exit", shapeDashed=True, shapeInk="wall")) == 2, name
+        assert "DASHED: A BELL HAS A LENGTH HERE BUT NO CONTOUR" in s.honesty, name
+
+
+def test_no_word_denies_what_a_record_can_hold(all_scenes, channelled):
+    """LIQ-14 to LIQ-16 gave the model a contour, channels, a wall thickness, speeds and sizes."""
+    denial = re.compile(r"not in the model|the model (does not|has no)|; NO CHANNELS|"
+                        r"has no pump speed|without a wall contour", re.I)
+    assert not denial.search(controller.WHEEL_LABEL)
+    allowed = ("the model has no place where the burning ends", "the model has no exhaust duct")
+    for name, s in all_scenes:
+        stops = (s.tour.whole, *s.tour.steps, *s.tour.picks.values())
+        for words in (s.honesty, *(x.text for x in stops)):
+            for one in allowed:
+                words = words.replace(one, "")
+            assert not denial.search(words), (name, words)
+    s = scene_of(channelled, "cooling")
+    assert "channel.highest_gas_wall" in {t["rowId"] for t in s.plan["texts"]}
 
 
 def test_the_gas_marks_stay_inside_the_throat(all_scenes):

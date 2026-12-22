@@ -18,6 +18,8 @@ from __future__ import annotations
 import math
 from typing import Final
 
+from rocketforge.core._scimeta import scientific_method, source
+
 __all__ = ["REFERENCE_CONE_HALF_ANGLE", "bell_nozzle_length", "conical_nozzle_length"]
 
 #: The cone a percent bell refers to (NASA SP-8120, p. 12).
@@ -35,6 +37,8 @@ def conical_nozzle_length(throat_radius: float, area_ratio: float, half_angle: f
     return throat_radius * (math.sqrt(area_ratio) - 1.0) / math.tan(half_angle)
 
 
+@scientific_method("rocketforge.nozzle.bell_length", operation="nozzle.length")
+@source("REF-NASA-SP-8120", where="p. 12, section 2.1.2", review="equation_read")
 def bell_nozzle_length(throat_radius: float, area_ratio: float, fraction: float) -> float:
     """``fraction`` of the 15 degree cone with the same throat and area ratio, m."""
     if not (math.isfinite(fraction) and fraction > 0.0):

@@ -42,6 +42,7 @@ __all__ = [
     "vehicle_to_dict",
     "vehicle_from_dict",
     "vehicle_fingerprint",
+    "EXAMPLE_ACTUATORS",
     "EXAMPLE_AUTOPILOT",
     "EXAMPLE_VEHICLES",
     "EXAMPLE_CONTROL",
@@ -290,6 +291,30 @@ EXAMPLE_THREE_AXIS = {
               "roll": (0.01, 0.03, 0.0), "roll_limit": math.radians(5.0)},
     "large": {"law": "pid_scheduled", "wind_from": math.radians(90.0),
               "cant": 0.0, "roll_inertia": 27.0, "roll": None, "roll_limit": None},
+}
+
+#: Illustrative fin actuators for the AER-10 Actuators page, by example key
+#: (SI, angles in radians). Neither describes a product: the numbers are of
+#: the order a hobby servo, a small and a mid-size hybrid stepper and an
+#: electromechanical servo state on their sheets, in RocketForge's own values.
+#: The servo is stated at its output shaft: supply V, stall torque N m,
+#: no-load speed rad/s, efficiency, rotor and gears referred to the output
+#: kg m^2, Kp per rad, Kd s, deadband rad, current limit A. The stepper: full
+#: steps per turn, microsteps, holding torque N m, drive current A, phase R ohm
+#: and L H, supply V, rotor inertia kg m^2, gear ratio, gear efficiency,
+#: damping N m s/rad, step rate full steps/s, step acceleration full steps/s^2.
+#: The step is the command both motors take.
+EXAMPLE_ACTUATORS = {
+    "small": {"step": math.radians(10.0),
+              "servo": (6.0, 1.2, math.radians(60.0) / 0.12, 0.6, 2.5e-3, 10.0, 0.01,
+                        math.radians(0.2), 3.0),
+              "stepper": (200, 8, 0.12, 0.8, 6.0, 8.0e-3, 12.0, 1.2e-6, 5.0, 0.8, 1.0e-4,
+                          1500.0, 30000.0)},
+    "large": {"step": math.radians(10.0),
+              "servo": (28.0, 45.0, math.radians(120.0), 0.7, 0.05, 40.0, 0.0,
+                        math.radians(0.1), 15.0),
+              "stepper": (200, 8, 1.9, 2.8, 0.9, 3.6e-3, 48.0, 4.8e-5, 10.0, 0.75, 2.0e-3,
+                          3000.0, 40000.0)},
 }
 
 #: Illustrative launch conditions for the AER-6a Flight Simulation page, by

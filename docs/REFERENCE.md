@@ -66,6 +66,8 @@ spacing, motion) live in `ui/theme/`, and the component library in
     and the flutter screen of NACA TN 4197. It is never a clearance.
   - *Control Surfaces and Pitch Control:* control power, trim, hinge moment,
     and PID and LQR loops with actuator limits at one instant of the flight.
+  - *Actuators:* a DC servo and a stepper motor against the hinge load of one
+    control panel.
   - *Flight Simulation and Flight Dispersion:* a flight from the pad to apogee
     in three or six degrees of freedom, and the same flight repeated with
     stated input spreads.
@@ -540,8 +542,8 @@ engine from a cycle template.
   Stale or Not run per step), and a page blocked by an upstream result links
   to it; neither solves anything
 * Vehicle — Vehicle Sizing, Vehicle Stability, Fin Sizing & Flutter, Control
-  Surfaces, Pitch Control, Flight Simulation, Flight Dispersion, Controlled
-  Flight, Three-Axis Control
+  Surfaces, Actuators, Pitch Control, Flight Simulation, Flight Dispersion,
+  Controlled Flight, Three-Axis Control
 * Equation Library — reference relations as static rich text
 * Propulsion Database — the shipped propellant-formulation records,
   read-only, with Open in Thermochemistry

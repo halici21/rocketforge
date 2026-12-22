@@ -300,14 +300,14 @@ def component_text(top: Topology, key: str) -> str:
         return ("A small pump after the main one. It raises only the part that the preburner "
                 "needs, to the preburner's feed pressure.")
     if kind == "pump":
-        return (f"It raises the pressure of the whole {branch} branch. The model takes one density "
-                "through the pump. It has no pump speed, so a turning wheel here means only that "
-                "this part turns.")
+        return (f"It raises the pressure of the whole {branch} branch. The power balance takes one "
+                "density through the pump. A turning wheel here means only that this part turns: "
+                "it does not show a speed.")
     if kind == "turbine":
         what = "The warm coolant" if top.cycle == EXPANDER else "The drive gas"
         return (f"{what} expands through it, and the shaft carries the power to "
                 + (f"the {branch} pump." if branch else "the pumps.")
-                + " The model has no turbine speed and no stages.")
+                + " The drawing shows no speed and no stages.")
     if kind == "burner":
         rich = f" It is rich in {branch or top.drive}." if branch or top.drive else ""
         if top.cycle == GAS_GENERATOR:
@@ -316,8 +316,8 @@ def component_text(top: Topology, key: str) -> str:
         return ("It burns propellant before the main chamber and makes the gas for the turbine."
                 + rich + " Its pressure is an output of the balance.")
     if kind == "jacket":
-        return ("The coolant takes up the heat that crosses the chamber wall. The wall temperature "
-                "is stated, and the model has no channels and no flow direction along the wall.")
+        return ("The coolant takes up the heat that crosses the chamber wall. The drawing shows "
+                "no channels and no flow direction along the wall.")
     if kind == "injector":
         return ("It lets both propellants into the chamber through a stated pressure drop. The "
                 "drop sets the orifice area and the velocity of each branch.")
@@ -326,7 +326,7 @@ def component_text(top: Topology, key: str) -> str:
                 "equilibrium, not a flame: the model has no place where the burning ends.")
     if kind == "nozzle":
         return ("The gas reaches the speed of sound at the throat and expands to the exit. The "
-                "expansion is ideal and one-dimensional, without a wall contour.")
+                "expansion is ideal and one-dimensional: the shape of the wall does not change it.")
     return ("The spent drive gas leaves the engine here. It is a boundary of the concept: the "
             "model has no exhaust duct.")
 

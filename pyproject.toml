@@ -1,0 +1,8 @@
+# Developer-tool settings only: RocketForge is not an installable package.
+# YKN reads this table (docs/engineering/SOURCE_METADATA.md).
+
+[tool.ykn]
+roots = ["rocketforge"]
+decorator-modules = ["rocketforge.core._scimeta"]
+references = ["docs/references.json"]
+policy = "development"

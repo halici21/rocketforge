@@ -1,0 +1,78 @@
+# Source metadata of engineering functions
+
+Some functions carry a machine-readable link to the source they implement. The decorators come from
+[YKN](https://github.com/ayberkdt/YKN), an evidence and citation tool. They attach metadata and return
+the same function object, so signatures, results and run time do not change.
+
+```python
+from rocketforge.core._scimeta import scientific_method, source
+
+
+@scientific_method("rocketforge.turbopump.specific_speed", operation="pump.specific_speed")
+@source("REF-NASA-SP-8109", where="p. 6, eq. (1)", review="equation_read")
+def specific_speed(speed: float, volume_flow: float, head: float) -> float: ...
+```
+
+## What is in the repository
+
+| File | Content |
+| --- | --- |
+| `rocketforge/core/_scimeta.py` | YKN's decorator file at commit `b19c44a` (2026-12-21), copied without a change |
+| `docs/references.json` | the sources that the decorators name, in YKN's reference format |
+| `pyproject.toml` | the `[tool.ykn]` table; RocketForge is still not an installable package |
+| `tests/core/test_source_metadata.py` | the gate: known source, stated place, unique identifier, unchanged copy |
+| `LICENSES/YKN.txt` | YKN's BSD 3-Clause licence; the package carries it too |
+
+RocketForge does not depend on YKN. This is YKN's integration mode M1, one copied file.
+
+## Marked functions
+
+State of 2026-12-22. Each printed equation was opened again and compared with the code.
+
+| Function | Source | Place |
+| --- | --- | --- |
+| `similarity.specific_speed` | NASA SP-8109 | p. 6, Eq. (1) |
+| `similarity.tip_speed` | NASA SP-8109 | p. 8, Eq. (7) |
+| `similarity.suction_specific_speed` | NASA SP-8109 | p. 11, Eq. (8) |
+| `similarity.net_positive_suction_head` | NASA SP-8109 | p. 88, NPSH |
+| `similarity.spouting_velocity` | NASA SP-8107 | p. 111, Eq. (24), denominator |
+| `bartz.property_correction` | JPL TR 32-387 | p. 30, Eq. (49) |
+| `bartz.heat_transfer_coefficient` | JPL TR 32-387 | p. 30, Eq. (50) |
+| `bartz.adiabatic_wall_temperature` | JPL TR 32-387 | p. 39, Eq. (65) |
+| `channel.colburn_coefficient` | NASA TM-107318 | pp. 120-121, without the curvature factor (`adapts`) |
+| `nozzle_length.bell_nozzle_length` | NASA SP-8120 | p. 12, section 2.1.2 |
+| `wall.bell_wall` | NASA SP-8120 | p. 15, Fig. 5(a), which prints no equation (`adapts`) |
+
+## Mark another function
+
+1. Open the source and compare its equation with the code.
+2. Add the source to `docs/references.json` if it is not there.
+3. Write the page and equation in `where`. If you did not open the source, write `where=None` and leave
+   `review` out; the link is then `pending`, and the test refuses it.
+4. Add a row to the table above.
+
+`equation_read` means that the author of the change, or a coding assistant, read the equation.
+`mapping_reviewed` needs a second person. No link has it yet. A link says where an equation comes from.
+It is not evidence that the code is correct; the tests are.
+
+**Do not mark a file under a freeze manifest.** A decorator changes its digest.
+
+## Run YKN
+
+YKN is an optional developer tool. With a checkout of commit `b19c44a` at `path\to\YKN`:
+
+```powershell
+$env:PYTHONPATH = "path\to\YKN\src"
+.venv\Scripts\python.exe -m ykn catalog build
+.venv\Scripts\python.exe -m ykn doctor
+```
+
+`catalog build` writes `.science/catalog.json`, which is not tracked. On 2026-12-22 `doctor` passed: 11
+methods, 5 references, 0 errors, and the copied file reported as `current`. 3703 public symbols are not
+classified; under the `development` policy that is not an error.
+
+## Update the copy
+
+1. Copy `src/ykn/citations/scimeta.py` over `rocketforge/core/_scimeta.py`.
+2. Put the new SHA-256 in the test, and the new commit here and in `THIRD_PARTY_NOTICES.md`.
+3. Run the test and `ykn doctor`.
