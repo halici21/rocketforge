@@ -209,20 +209,57 @@ Item {
 
     // A tick label, formatted from the STEP between ticks rather than the
     // value magnitude, so adjacent labels always differ and never carry
-    // decimals the step cannot justify.
+    // decimals the step cannot justify. The label reads back as its tick, in
+    // fixed point or with an exponent: the step sets the last digit in both.
     function tickLabel(v, step) {
         if (v === 0)
             return "0"
         var av = Math.abs(v)
-        if (av >= 100000 || av < 0.001)
-            return v.toExponential(av >= 100000 ? 0 : 1)
-        var dec = Math.max(0, -Math.floor(Math.log(step) / Math.LN10 + 1e-9))
-        // A 2.5 step needs one decimal more than its decade: 2.5 must not
-        // read "3" beside a 5 that reads "5".
-        var scaled = step * Math.pow(10, dec)
-        if (Math.abs(scaled - Math.round(scaled)) > 1e-6)
+        // Decimals of the step; negative for a step of 10 or more. A 2.5 step
+        // needs one decimal more than its decade: 2.5 must not read "3"
+        // beside a 5 that reads "5". The tolerances absorb the rounding of a
+        // step taken as the difference of two large tick values.
+        var dec = -Math.floor(Math.log(step) / Math.LN10 + 1e-4)
+        var lead = step * Math.pow(10, dec)
+        if (Math.abs(lead - Math.round(lead)) > 1e-2)
             dec += 1
-        return v.toFixed(Math.min(6, dec))
+        // The large-number switch looks at the step, not the value, so an
+        // axis from 0 to 300000 does not change notation half way up.
+        var exponent = av < 0.001 * (1 - 1e-9) || step > 99999 || av >= 1e9
+        if (exponent)
+            dec += Math.floor(Math.log(av) / Math.LN10 + 1e-9)
+        dec = Math.min(20, Math.max(0, dec))
+        // The left gutter holds ten characters and a sign. Only a deep zoom
+        // far from zero needs more; it loses last digits here, because a
+        // label cut at the edge of the chart would lose its first ones.
+        var text = exponent ? v.toExponential(dec) : v.toFixed(dec)
+        while (text.length > (v < 0 ? 11 : 10) && dec > 0) {
+            dec -= 1
+            text = exponent ? v.toExponential(dec) : v.toFixed(dec)
+        }
+        return text
+    }
+
+    // The step a tick is labelled with. On a linear axis it is the tick
+    // spacing. On a log axis a 1, 2 or 5 times a decade is its own step.
+    // What is left has no step of its own -- the two ends of a log view too
+    // narrow to hold two such ticks, or the one tick of a constant -- and is
+    // resolved to a hundredth of the view, or a thousandth of the value.
+    function labelStep(v, ticks, logAxis) {
+        if (ticks.length < 2)
+            return root.niceStep(Math.abs(v) / 1000)
+        var spacing = Math.abs(ticks[1] - ticks[0])
+        if (!logAxis)
+            return spacing
+        var lead = v / Math.pow(10, Math.floor(Math.log(v) / Math.LN10 + 1e-9))
+        var readable = [1, 2, 5].some(function (m) { return Math.abs(lead - m) < 1e-6 })
+        return readable ? v : root.niceStep(spacing / 100)
+    }
+
+    // Label every nth x tick when the widest label would touch its neighbour;
+    // every gridline is still drawn.
+    function labelStride(widest, spacing) {
+        return spacing > 0 ? Math.max(1, Math.ceil((widest + 4) / spacing)) : 1
     }
 
     onShowPointsChanged: plot.requestPaint()
@@ -594,8 +631,6 @@ Item {
             var yTicks = useLog ? root.niceLogTicks(ymin, ymax)
                                 : root.niceTicks(ymin, ymax, 5)
             var xTicks = root.niceTicks(xmin, xmax, 6)
-            var yStep = yTicks.length > 1 ? Math.abs(yTicks[1] - yTicks[0]) : (ymax - ymin)
-            var xStep = xTicks.length > 1 ? Math.abs(xTicks[1] - xTicks[0]) : (xmax - xmin)
 
             ctx.strokeStyle = Theme.gridLine
             ctx.lineWidth = 1
@@ -612,16 +647,25 @@ Item {
                     continue
                 ctx.beginPath(); ctx.moveTo(x0, py); ctx.lineTo(x1, py); ctx.stroke()
                 ctx.textAlign = "right"
-                ctx.fillText(root.tickLabel(yTicks[ti], useLog ? yTicks[ti] : yStep),
+                ctx.fillText(root.tickLabel(yTicks[ti], root.labelStep(yTicks[ti], yTicks, useLog)),
                              x0 - 10, py + 4)
             }
+            var xLabels = xTicks.map(function (v) {
+                return root.tickLabel(v, root.labelStep(v, xTicks, false))
+            })
+            var xWidths = xLabels.map(function (t) { return ctx.measureText(t).width })
+            var stride = xTicks.length > 1
+                         ? root.labelStride(Math.max.apply(null, xWidths), tx(xTicks[1]) - tx(xTicks[0])) : 1
             for (ti = 0; ti < xTicks.length; ++ti) {
                 var px = tx(xTicks[ti])
                 if (px < x0 - 0.5 || px > x1 + 0.5)
                     continue
                 ctx.beginPath(); ctx.moveTo(px, y0); ctx.lineTo(px, y1); ctx.stroke()
+                if (ti % stride !== 0)
+                    continue
                 ctx.textAlign = "center"
-                ctx.fillText(root.tickLabel(xTicks[ti], xStep), px, y1 + 18)
+                // a wide label on the last tick moves in, not off the canvas
+                ctx.fillText(xLabels[ti], Math.min(px, width - xWidths[ti] / 2), y1 + 18)
             }
 
             // axes
