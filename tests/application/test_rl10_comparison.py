@@ -205,7 +205,7 @@ def test_the_printed_energy_is_the_jacket_heat_less_the_shaft_loss():
 def test_the_chamber_with_the_printed_energy_and_the_pressure_it_loses(stub_gateway):
     """The stub's gas is 3000 + 100 O/F + dh/cp and its c* 1800 + dh/10^4 (``conftest.py``)."""
     requirement, settings, _inputs = val1.stated_inputs()
-    found = val1._injected_rows(val1._basis(requirement, settings), GAS)
+    found = val1._injected_rows(val1.chain_basis(requirement, settings), GAS)
     gain = val1.printed_enthalpy_gain()
     assert found["chamber_temperature"] == (pytest.approx(3505.5 + gain / 2050.55, rel=1e-12), "K")
     assert found["characteristic_velocity"] == (pytest.approx(1800.0 + 1e-4 * gain, rel=1e-12), "m/s")
@@ -237,7 +237,7 @@ def test_with_no_fluid_and_no_chamber_only_the_pumps_are_compared(monkeypatch):
     monkeypatch.setattr(fluids, "availability", lambda: absent)
 
     def no_chamber(*_args):
-        raise val1._Refused("NASA CEA is not installed.")
+        raise val1.ChainRefused("NASA CEA is not installed.")
 
     out = val1.run_rl10_comparison(basis_for=no_chamber)
     assert {row.key for row in out.relations.rows} == {f"pump_torque:{name}" for name in rl10.PUMPS}
@@ -252,7 +252,7 @@ def test_a_fluid_that_refuses_is_reported_and_does_not_raise():
             raise InputError("outside the envelope")
 
     def no_chamber(*_args):
-        raise val1._Refused("no chamber")
+        raise val1.ChainRefused("no chamber")
 
     out = val1.run_rl10_comparison(fluids=Refusing(), basis_for=no_chamber)
     assert out.refused[:2] == ("turbine, jacket and loop: outside the envelope",

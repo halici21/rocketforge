@@ -143,7 +143,7 @@ def test_with_liquid_hydrogen_it_is_exactly_the_gas_of_liq_9_in_cea():
 
 def _same_gas_as_the_concept() -> None:
     requirement, settings, _inputs = val1.stated_inputs()
-    expected, why = hot_gas(val1._basis(requirement, settings))
+    expected, why = hot_gas(val1.chain_basis(requirement, settings))
     assert expected is not None, why
     assert val2.burned_gas(requirement.chamber_pressure.value, requirement.mixture_ratio.value,
                            propellant_named("LH2").definition) == expected
