@@ -15,9 +15,15 @@ import threading
 
 import pytest
 from PySide6.QtCore import Q_ARG, Q_RETURN_ARG, QMetaObject, Qt, QUrl
+from PySide6.QtGui import QFontDatabase
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 
 UI = pathlib.Path(__file__).resolve().parents[2] / "ui"
+
+#: Characters the left gutter holds, a minus sign not counted. Labels are
+#: checked against this and not in pixels: a CI machine may have no font at
+#: all. test_the_gutter_holds_the_label_budget ties the count to the pixels.
+BUDGET = 10
 
 
 @pytest.fixture(scope="module")
@@ -37,44 +43,55 @@ RFLineChart {
     function labelled(ticks, logAxis) {
         return JSON.stringify(ticks.map(function (v) {
             var label = c.tickLabel(v, c.labelStep(v, ticks, logAxis))
-            tm.text = label
-            // 10 px separate a label from the axis, as the paint pass draws it
-            return [v, label, tm.advanceWidth <= c.padLeft - 10]
+            return [v, label]
         }))
+    }
+    // the width of n digits, and what the gutter leaves beside the 10 px
+    // the paint pass keeps between a label and the axis
+    function gutter(n) {
+        tm.text = "0".repeat(n)
+        return JSON.stringify([[tm.advanceWidth, String(c.padLeft - 10)]])
     }
     function yAxis(lo, hi) { return c.labelled(c.niceTicks(lo, hi, 5), false) }
     function xAxis(lo, hi) { return c.labelled(c.niceTicks(lo, hi, 6), false) }
     function stride(widest, spacing) {
         var n = c.labelStride(widest, spacing)
-        return JSON.stringify([[n, String(n), true]])
+        return JSON.stringify([[n, String(n)]])
     }
     function log(lo, hi) { return c.labelled(c.niceLogTicks(lo, hi), true) }
 }''', QUrl.fromLocalFile(str(UI / "_line_ticks_probe.qml")))
     item = component.create()
     assert item is not None, component.errorString()
 
-    def call(axis, lo, hi):
-        """[(tick value, label), ...], every label checked against the gutter"""
+    def call(axis, *args):
+        """[(tick value, label), ...], every label checked against the budget"""
         # a loop that never ends is stopped and fails, instead of hanging the run
         guard = threading.Timer(5, lambda: engine.setInterrupted(True))
         guard.start()
         try:
             out = QMetaObject.invokeMethod(
                 item, axis, Qt.DirectConnection, Q_RETURN_ARG("QVariant"),
-                Q_ARG("QVariant", float(lo)), Q_ARG("QVariant", float(hi)))
+                *(Q_ARG("QVariant", float(arg)) for arg in args))
         finally:
             guard.cancel()
             stopped = engine.isInterrupted()
             engine.setInterrupted(False)
-        assert not stopped, f"{axis}({lo!r}, {hi!r}) did not return"
+        assert not stopped, f"{axis}{args!r} did not return"
         assert warnings == []
-        out = json.loads(out)
-        assert all(fits for _, _, fits in out), out
-        return [(value, label) for value, label, _ in out]
+        out = [(value, label) for value, label in json.loads(out)]
+        assert all(len(label.lstrip("-")) <= BUDGET for _, label in out), out
+        return out
 
     yield call
     item.deleteLater()
     engine.deleteLater()
+
+
+def test_the_gutter_holds_the_label_budget(chart):
+    if not QFontDatabase.families():
+        pytest.skip("no font is installed, so a text width means nothing")
+    width, room = chart("gutter", BUDGET)[0]
+    assert width <= float(room)
 
 
 def labels(ticks):
@@ -144,7 +161,7 @@ def test_a_constant_keeps_its_value(chart, value, expected):
 
 @pytest.mark.parametrize("lo,span", [(1.0e6, 6e-4), (300.0, 1e-9), (-1.0e12, 1e4), (0.5, 1e-12)])
 def test_a_deep_zoom_loses_last_digits_and_never_the_first(chart, lo, span):
-    """More digits than the gutter holds. The fixture checks the width."""
+    """More digits than the gutter holds. The fixture checks the length."""
     for value, label in chart("yAxis", lo, lo + span):
         assert float(label) == pytest.approx(value, rel=1e-3), label
 
