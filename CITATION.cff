@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "Please cite the software and state the commit or release that you used."
+type: software
+title: "RocketForge: rocket preliminary design workstation"
+authors:
+  - family-names: Halıcı
+    given-names: Cemil Eray
+repository-code: "https://github.com/halici21/rocketforge"
+license: MIT
+version: "0.1.0"
+date-released: "2026-09-14"
