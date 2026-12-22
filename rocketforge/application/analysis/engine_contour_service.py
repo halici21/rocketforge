@@ -49,7 +49,7 @@ if TYPE_CHECKING:
     from .engine_concept_service import ConceptBasis
 
 __all__ = ["CONTOUR_FIELD_DISPLAY", "CONTOUR_NOTE_ROWS", "Contour", "build_contour",
-           "contour_field_display", "contour_rows", "contour_warnings"]
+           "contour_field_display", "contour_rows", "contour_warnings", "nozzle_flow"]
 
 S, C, U, NA = RowState.STATED, RowState.COMPUTED, RowState.UNRESOLVED, RowState.NOT_APPLICABLE
 _TABLE = tuple((key, label, unit, False) for key, label, unit in CONTOUR_ROWS)
@@ -155,15 +155,20 @@ def build_contour(basis: "ConceptBasis", inputs: ConceptInputs) -> Contour | Non
     return Contour(ahead, behind, ahead_why, behind_why, ahead_refusal, behind_refusal)
 
 
+def nozzle_flow(gamma: float, wall: DivergingWall) -> AxisymmetricFlow:
+    """The two-dimensional flow along this wall, in throat radii. Raises ``FlowError``."""
+    scale = wall.throat_radius
+    return march_nozzle(PerfectGas(gamma), lambda x: wall.radius(x * scale) / scale,
+                        lambda x: wall.slope(x * scale), wall.length / scale)
+
+
 def _flow(basis: "ConceptBasis", wall: DivergingWall) -> tuple[AxisymmetricFlow | None, str]:
     """The flow at LIQ-4's γ, in throat radii."""
     gamma = basis.candidate.metrics.get(f"gamma_{basis.sizing.definition.point.gamma_basis}")
     if gamma is None:
         return None, "no γ from LIQ-3"
-    scale = wall.throat_radius
     try:
-        return march_nozzle(PerfectGas(gamma), lambda x: wall.radius(x * scale) / scale,
-                            lambda x: wall.slope(x * scale), wall.length / scale), ""
+        return nozzle_flow(gamma, wall), ""
     except FlowError as error:
         return None, str(error)
 

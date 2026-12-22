@@ -1,4 +1,4 @@
-"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-17).
+"""The QObject the Engine Concept page binds to (LIQ-7 to LIQ-18).
 
 It reads the trade, sizing, geometry, injector and feed-network controllers,
 holds the inputs the concept page states (engine mass and its basis, η_c*,
@@ -27,6 +27,7 @@ from rocketforge.engine.sensitivity import range_issue
 
 from ..rowmodel import RowListModel
 from . import engine_concept_service as service
+from . import engine_package_service as packages
 from . import engine_schematic_service as schematic
 from . import engine_sensitivity_service as sensitivity
 from .engine_channel_service import (
@@ -969,6 +970,29 @@ class EngineConceptController(QObject):
         if self._record is None or clipboard is None:
             return False
         clipboard.setText(self._record.to_json())
+        return True
+
+    @Slot(str, result=bool)
+    def exportPackage(self, location: str) -> bool:
+        """The analysis package (LIQ-18) as one new folder inside this one. The record does not change."""
+        if self._record is None:
+            return False
+        url = QUrl(str(location))
+        parent = pathlib.Path(url.toLocalFile() if url.isLocalFile() else str(location))
+        program = f"RocketForge {QGuiApplication.applicationVersion()}".strip()
+        try:
+            package = packages.build_package(self._record, program)
+            folder = packages.write_package(package, parent)
+        except OSError as error:
+            self._message = f"Not exported: {error}"
+            self.resultChanged.emit()
+            return False
+        count = len(package.tables)
+        self._message = (f"Exported to {folder}: {count} table{'' if count == 1 else 's'}. "
+                         f"{packages.MANIFEST_FILE} names what is absent and why."
+                         + (" The record is stale: the package is the record's, not this page's."
+                            if self.resultStale else ""))
+        self.resultChanged.emit()
         return True
 
     @Slot(str, result=bool)

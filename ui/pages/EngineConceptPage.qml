@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import RocketForge 1.0
 import "../theme"
@@ -13,7 +14,8 @@ import "engineconcept"
  * regenerative-cooling estimate (LIQ-9), the engine length and envelope (LIQ-11),
  * the nozzle contour (LIQ-14) and the cooling channel (LIQ-15). The recorded
  * concept has its ledger, its cycle schematic (LIQ-12) and, when it has a solved
- * channel, that channel's profile.
+ * channel, that channel's profile. Export writes it as files for other programs
+ * (LIQ-18).
  *
  * Nothing is recorded until Record concept is pressed. Opening the page,
  * editing an input, expanding the database context and changes upstream only
@@ -46,6 +48,15 @@ Item {
                                          channel: ["Channel", "Cooling channel"],
                                          sensitivity: ["Sensitivity", "Sensitivity"] })
     readonly property string resultView: viewNames.indexOf(chosenView) >= 0 ? chosenView : "ledger"
+
+    // LIQ-18: the user picks the folder; the package becomes a new folder inside it.
+    FolderDialog {
+        id: exportDialog
+        objectName: "conceptExportDialog"
+        title: "Choose where the analysis package's folder goes"
+        acceptLabel: "Export here"
+        onAccepted: EngineConcept.exportPackage(selectedFolder)
+    }
 
     component Note: Text {
         Layout.fillWidth: true
@@ -483,7 +494,7 @@ Item {
                                                                                              : "above and under")
                           + " the inputs."
                 }
-                Note { objectName: "conceptMessage"; text: EngineConcept.message }
+                Note { objectName: "conceptMessage"; text: EngineConcept.message; wrapMode: Text.Wrap }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Metrics.spacing.s
@@ -493,6 +504,16 @@ Item {
                         variant: "quiet"
                         enabled: EngineConcept.hasResult
                         onClicked: EngineConcept.copyRecord()
+                    }
+                    RFButton {
+                        objectName: "conceptExport"
+                        text: "Export…"
+                        variant: "quiet"
+                        enabled: EngineConcept.hasResult
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Export analysis package"
+                        Accessible.description: "Write the recorded concept as files for CFD and other programs"
+                        onClicked: exportDialog.open()
                     }
                     Item { Layout.fillWidth: true }
                     RFButton {

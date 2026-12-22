@@ -9,6 +9,10 @@ is not feature-complete, so a 1.0.0 would overstate it — see
 ## [Unreleased]
 
 ### Added
+- Engine Concept, **Export…**: a recorded concept as files for CFD and other programs. The wall (points and exact curves), the
+  conditions on its edges, the gas, the nozzle wall pressure and the cooling channel, as CSV and JSON in one new folder. Every
+  rebuilt table is checked against the record, and the manifest names what is absent and why. See
+  [docs/engineering/design/LIQ18_ANALYSIS_PACKAGE.md](docs/engineering/design/LIQ18_ANALYSIS_PACKAGE.md).
 - Source metadata: eleven engineering functions name the page and equation they implement, with the decorators of
   [YKN](https://github.com/ayberkdt/YKN) (one copied file, no dependency). No computed value changes. See
   [docs/engineering/SOURCE_METADATA.md](docs/engineering/SOURCE_METADATA.md).

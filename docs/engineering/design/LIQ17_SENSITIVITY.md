@@ -215,7 +215,7 @@ Faults: see §10's last paragraph.
 
 ## 12. Left for others
 
-- **LIQ-18** exports the study with the record's analysis package, if the owner wants it there.
+- **LIQ-18** exports the record. It leaves the study out, because the study is not in the record (LIQ-18 §8 A6).
 - **Joint variation and probability** (§6) need a σ for each input. Nobody states one at the concept stage; AER-6c is
   the pattern when somebody does.
 - **The upstream inputs** stay with their own pages; the Trade Study sweeps the chamber's own variables.
