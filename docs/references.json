@@ -1,0 +1,121 @@
+[
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-JPL-TR-32-387",
+    "aliases": [
+      "NASA-CR-62615"
+    ],
+    "kind": "report",
+    "title": "Turbulent boundary-layer heat transfer from rapidly accelerating flow of rocket combustion gases and of heated air",
+    "authors": [
+      "Bartz, D. R."
+    ],
+    "year": 1963,
+    "edition": null,
+    "identifiers": {
+      "url": "https://ntrs.nasa.gov/citations/19650013685"
+    },
+    "license": null,
+    "bibliographic_check": {
+      "status": "confirmed",
+      "checked_at": "2026-12-22",
+      "source": "NASA Technical Reports Server record"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-NASA-SP-8107",
+    "aliases": [
+      "NASA SP-8107"
+    ],
+    "kind": "report",
+    "title": "Turbopump systems for liquid rocket engines",
+    "authors": [
+      "Sobin, A. J.",
+      "Bissell, W. R."
+    ],
+    "year": 1974,
+    "edition": null,
+    "identifiers": {
+      "url": "https://ntrs.nasa.gov/citations/19750012398"
+    },
+    "license": null,
+    "bibliographic_check": {
+      "status": "confirmed",
+      "checked_at": "2026-12-22",
+      "source": "NASA Technical Reports Server record"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-NASA-SP-8109",
+    "aliases": [
+      "NASA SP-8109"
+    ],
+    "kind": "report",
+    "title": "Liquid rocket engine centrifugal flow turbopumps",
+    "authors": [
+      "Furst, R. B."
+    ],
+    "year": 1973,
+    "edition": null,
+    "identifiers": {
+      "url": "https://ntrs.nasa.gov/citations/19740020848"
+    },
+    "license": null,
+    "bibliographic_check": {
+      "status": "confirmed",
+      "checked_at": "2026-12-22",
+      "source": "NASA Technical Reports Server record"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-NASA-SP-8120",
+    "aliases": [
+      "NASA SP-8120"
+    ],
+    "kind": "report",
+    "title": "Liquid rocket engine nozzles",
+    "authors": [
+      "Hyde, J. C.",
+      "Gill, G. S."
+    ],
+    "year": 1976,
+    "edition": null,
+    "identifiers": {
+      "url": "https://ntrs.nasa.gov/citations/19770009165"
+    },
+    "license": null,
+    "bibliographic_check": {
+      "status": "confirmed",
+      "checked_at": "2026-12-22",
+      "source": "NASA Technical Reports Server record"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-NASA-TM-107318",
+    "aliases": [
+      "NASA TM-107318"
+    ],
+    "kind": "report",
+    "title": "RL10A-3-3A Rocket Engine Modeling Project",
+    "authors": [
+      "Binder, M.",
+      "Tomsik, T.",
+      "Veres, J. P."
+    ],
+    "year": 1997,
+    "edition": null,
+    "identifiers": {
+      "url": "https://ntrs.nasa.gov/citations/19970010379"
+    },
+    "license": null,
+    "bibliographic_check": {
+      "status": "confirmed",
+      "checked_at": "2026-12-22",
+      "source": "NASA Technical Reports Server record"
+    }
+  }
+]

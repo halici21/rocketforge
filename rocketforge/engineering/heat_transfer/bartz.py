@@ -27,6 +27,7 @@ from typing import Final
 
 import numpy as np
 
+from rocketforge.core._scimeta import scientific_method, source
 from rocketforge.physics.compressible import FlowBranch, PerfectGas
 from rocketforge.physics.compressible.isentropic import area_ratio, mach_from_area_ratio
 
@@ -97,6 +98,8 @@ def _x(mach: float, gamma: float) -> float:
     return 1.0 + 0.5 * (gamma - 1.0) * mach * mach
 
 
+@scientific_method("rocketforge.heat_transfer.bartz_sigma", operation="gas_side.property_correction")
+@source("REF-JPL-TR-32-387", where="p. 30, eq. (49)", review="equation_read")
 def property_correction(mach: float, gas: HotGas, wall_temperature: float) -> float:
     """sigma, Eq. (49): the properties at the mean of wall and free-stream temperature."""
     x = _x(mach, gas.gamma)
@@ -105,6 +108,8 @@ def property_correction(mach: float, gas: HotGas, wall_temperature: float) -> fl
     return mean ** -(0.8 - m / 5.0) * x ** -(m / 5.0)
 
 
+@scientific_method("rocketforge.heat_transfer.adiabatic_wall_temperature", operation="gas_side.recovery_temperature")
+@source("REF-JPL-TR-32-387", where="p. 39, eq. (65)", review="equation_read")
 def adiabatic_wall_temperature(mach: float, gas: HotGas) -> float:
     """The temperature an insulated wall would take, K."""
     recovery = gas.prandtl ** (1.0 / 3.0)
@@ -119,6 +124,8 @@ def _throat_coefficient(gas: HotGas, throat: Throat) -> float:
             * (throat.diameter / throat.curvature_radius) ** 0.1)
 
 
+@scientific_method("rocketforge.heat_transfer.bartz_coefficient", operation="gas_side.heat_transfer_coefficient")
+@source("REF-JPL-TR-32-387", where="p. 30, eq. (50)", review="equation_read")
 def heat_transfer_coefficient(mach: float, gas: HotGas, throat: Throat,
                               wall_temperature: float) -> float:
     """h_g at the station with this Mach number, W/(m^2 K)."""

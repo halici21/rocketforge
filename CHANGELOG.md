@@ -9,6 +9,9 @@ is not feature-complete, so a 1.0.0 would overstate it — see
 ## [Unreleased]
 
 ### Added
+- Source metadata: eleven engineering functions name the page and equation they implement, with the decorators of
+  [YKN](https://github.com/ayberkdt/YKN) (one copied file, no dependency). No computed value changes. See
+  [docs/engineering/SOURCE_METADATA.md](docs/engineering/SOURCE_METADATA.md).
 - Reference Cases workspace (Reference family): DB-4C's four 1985 TDK points, each with its printout, run
   inputs, step A (the printout beside NASA CEA) and step B (RocketForge's constant-gamma reduction beside CEA) in
   separate panels, one point at a time, with every declaration visible. It computes only on an explicit Run.

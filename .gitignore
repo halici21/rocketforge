@@ -30,6 +30,9 @@ line_smoke/
 fluid_smoke/
 coupling_smoke/
 
+# YKN catalog, rebuilt by `python -m ykn catalog build`.
+/.science/
+
 # Graphify knowledge graph (graph.json is ~16 MB). Rebuilt locally by the git
 # post-commit/post-checkout hooks or `graphify update .`; see CLAUDE.md.
 graphify-out/

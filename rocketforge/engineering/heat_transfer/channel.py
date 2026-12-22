@@ -26,6 +26,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final, Protocol
 
+from rocketforge.core._scimeta import scientific_method, source
 from rocketforge.core.numerics.roots import brent
 from rocketforge.engineering.line.friction import colebrook_darcy_friction_factor
 from rocketforge.engineering.line.types import (
@@ -245,6 +246,9 @@ def fin_efficiency(coefficient: float, depth: float, wall: ChannelWall) -> float
     return math.tanh(md) / md
 
 
+@scientific_method("rocketforge.heat_transfer.colburn_coefficient", operation="coolant_side.heat_transfer_coefficient")
+@source("REF-NASA-TM-107318", where="pp. 120-121, section D.3.2", review="equation_read", relation="adapts",
+        note="without the curvature factor")
 def colburn_coefficient(film: CoolantState, mass_flux: float, diameter: float) -> float:
     """h_c, W/(m^2 K), with properties at the film temperature."""
     return (COLBURN_CONSTANT * film.conductivity / diameter
