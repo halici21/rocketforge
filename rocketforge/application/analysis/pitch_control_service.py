@@ -8,6 +8,7 @@ module only formats it. Labels use plain underscore notation for
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from rocketforge.core.result import Severity, Solution
@@ -17,10 +18,9 @@ from rocketforge.engineering.vehicle import (
     ServoSpec,
     StepperSpec,
     Vehicle,
-    analyse_pitch,
     bryson_weights,
 )
-from rocketforge.engineering.vehicle.pitch_control import mode_of
+from rocketforge.engineering.vehicle.pitch_control import mode_of, pitch_steps
 
 from . import control_surface_service
 from .motor_choice import motor_note
@@ -32,6 +32,7 @@ __all__ = [
     "assumptions",
     "burn_curves",
     "compute",
+    "compute_steps",
     "controller_rows",
     "diagnostics",
     "drawing",
@@ -77,14 +78,25 @@ class PitchResult:
 
 def compute(vehicle: Vehicle, control_result, inputs: PitchInputs,
             question: tuple) -> PitchResult:
+    steps = compute_steps(vehicle, control_result, inputs, question)
+    while True:
+        try:
+            next(steps)
+        except StopIteration as end:
+            return end.value
+
+
+def compute_steps(vehicle: Vehicle, control_result, inputs: PitchInputs,
+                  question: tuple) -> Iterator[None]:
+    """:func:`compute` with pauses, for a caller that keeps the page alive meanwhile."""
     control = control_result.solution.value
     actuator = control_result.inputs.actuator
     weights = bryson_weights(inputs.theta_max if inputs.theta_max else math.inf,
                              inputs.alpha_max, inputs.rate_max,
                              inputs.delta_max if inputs.delta_max else math.inf)
-    solution = analyse_pitch(vehicle, control, actuator, inputs.effector, inputs.time,
-                             inputs.pid, weights, inputs.step, inputs.gust, inputs.jet_damping,
-                             inputs.motor)
+    solution = yield from pitch_steps(
+        vehicle, control, actuator, inputs.effector, inputs.time, inputs.pid, weights,
+        inputs.step, inputs.gust, inputs.jet_damping, inputs.motor)
     return PitchResult(question, inputs, solution)
 
 

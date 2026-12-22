@@ -378,7 +378,7 @@ def test_pitch_page_computes_only_on_compute(run):
 
 
 def test_flight_page_computes_only_on_compute(run):
-    assert run["flight_nav_index"] == run["family"][0][6]
+    assert run["flight_nav_index"] == run["family"][0][7]
     assert run["flight_computations_browsing"] == 0
     assert run["flight_status_before"] == "Not computed"
     assert run["flight_computations_after_compute"] == 1
@@ -395,7 +395,7 @@ def test_flight_page_computes_only_on_compute(run):
 
 
 def test_dispersion_page_runs_only_on_run(run):
-    assert run["disp_nav_index"] == run["family"][0][9]
+    assert run["disp_nav_index"] == run["family"][0][10]
     assert run["disp_started_browsing"] == 0
     assert run["disp_status_before"] == "Not run"
     assert run["disp_has_nominal"]

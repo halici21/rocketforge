@@ -232,10 +232,10 @@ Item {
             RFButton {
                 objectName: "pitchCompute"
                 Layout.alignment: Qt.AlignBottom
-                text: "Compute"
+                text: PitchControl.busy ? "Computing…" : "Compute"
                 variant: "primary"
                 enabled: PitchControl.canCompute
-                onClicked: PitchControl.compute()
+                onClicked: PitchControl.start()
             }
         }
         RowLayout {
@@ -245,6 +245,12 @@ Item {
             Input { key: "kp"; label: "PID  K_p"; unit: "°/°"; step: 0.1; decimals: 2 }
             Input { key: "ki"; label: "PID  K_i"; unit: "1/s"; step: 0.1; decimals: 2 }
             Input { key: "kd"; label: "PID  K_d"; unit: "s"; step: 0.01; decimals: 3 }
+            RFButton {
+                objectName: "pitchToDesign"
+                Layout.alignment: Qt.AlignBottom
+                text: "Design PID"
+                onClicked: page.workspaceRequested(Navigation.indexOfKey("piddesign"))
+            }
             Input { key: "theta_max_deg"; label: "LQR  θ_max"; unit: "°"; step: 0.5; decimals: 1 }
             Input { key: "alpha_max_deg"; label: "LQR  α_max"; unit: "°"; step: 0.5; decimals: 1 }
             Input { key: "rate_max_deg"; label: "LQR  ω_max"; unit: "°/s"; step: 5; decimals: 0 }
