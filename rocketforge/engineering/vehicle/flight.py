@@ -369,6 +369,10 @@ class _Model:
     def tidy(self, y) -> None:
         pass
 
+    def step(self, t: float, y: list[float], h: float, k1, on_rail: bool) -> list[float]:
+        """The state one step later; AER-11 moves its motor in shorter steps of its own."""
+        return _rk4(self, t, y, h, k1, on_rail)
+
     def stop(self, s: FlightSample) -> str | None:
         """A reason to end the flight at this sample (AER-8 K8); AER-6 has none."""
         return None
@@ -577,7 +581,7 @@ def _integrate(vehicle: Vehicle, inputs: FlightInputs, model, drag) -> Solution[
     def attempt(h: float, k1, rail: bool):
         """``(state, None)`` after a step of ``h``, or ``(None, reason)`` out of domain."""
         try:
-            return _rk4(model, t, y, h, k1, rail), None
+            return model.step(t, y, h, k1, rail), None
         except _OutOfDomain as stop:
             return None, stop.args[0]
 

@@ -7,6 +7,9 @@ fresh results of Control Surfaces and Pitch Control. :meth:`run` flies the
 airframe alone and then the four controllers, one flight per event-loop turn
 on a zero-interval timer (the AER-6c pattern): serial and cancellable between
 flights. The player reads stored frames and computes nothing.
+
+With a motor of Actuators chosen, the four controllers fly once more with it
+(AER-11). The page then shows one of the two sets at a time.
 """
 
 from __future__ import annotations
@@ -25,12 +28,15 @@ from rocketforge.engineering.vehicle.controlled_flight import (
 
 from ..rowmodel import RowListModel
 from . import controlled_flight_service as service
+from .motor_choice import MOTOR_NAMES, MotorChoice
 
 __all__ = ["ControlledFlightController"]
 
 ROW_ROLES = ("key", "label", "rowValue", "unit", "note")
 COMPARISON_ROLES = ("runKey", "runLabel", "outcome", "tone", "apogee", "maxError",
                     "burnoutError", "qAlpha", "peakDeflection", "travel", "limited")
+MOTOR_ROLES = ("runKey", "runLabel", "statedOutcome", "motorOutcome", "tone", "statedError",
+               "motorError", "statedTravel", "motorTravel", "motorNote")
 MARKER_ROLES = ("runKey", "mx", "mz", "theta", "thrusting")
 
 # Inputs as the page states them (degrees in the application layer only).
@@ -63,12 +69,14 @@ class ControlledFlightController(QObject):
     frameChanged = Signal()
 
     def __init__(self, vehicle_source, flight_source, control_source, pitch_source,
-                 parent: QObject | None = None) -> None:
+                 parent: QObject | None = None, actuator_source=None) -> None:
         QObject.__init__(self, parent)
         self._vehicle_source = vehicle_source
         self._flight = flight_source
         self._control = control_source
         self._pitch = pitch_source
+        self._motor = MotorChoice(actuator_source)
+        self._show_motor = True
         self._values: dict[str, float | None] = dict.fromkeys(FIELDS)
         self._seeded_for: str | None = None
         self._case: service.ControlledCase | None = None
@@ -85,6 +93,7 @@ class ControlledFlightController(QObject):
         self._timer.setInterval(0)
         self._timer.timeout.connect(self._advance)
         self._comparison = RowListModel(COMPARISON_ROLES, self)
+        self._motor_rows = RowListModel(MOTOR_ROLES, self)
         self._rows = RowListModel(ROW_ROLES, self)
         self._diagnostics = RowListModel(("code", "message", "tone"), self)
         self._equations = RowListModel(("title", "equation", "source", "substituted"), self)
@@ -99,6 +108,8 @@ class ControlledFlightController(QObject):
         flight_source.inputsChanged.connect(self._announce)
         control_source.resultChanged.connect(self._announce)
         pitch_source.resultChanged.connect(self._announce)
+        if actuator_source is not None:
+            actuator_source.inputsChanged.connect(self._on_motor_stated)
 
     # -- upstream --------------------------------------------------------------
 
@@ -113,6 +124,10 @@ class ControlledFlightController(QObject):
                 "final_deg": math.degrees(e["final"]), "schedule_limit": e["schedule_limit"],
                 "tracking_gain": e["tracking_gain"]}
         self._announce()
+
+    def _on_motor_stated(self) -> None:
+        if self._motor.wanted:
+            self._announce()
 
     def _announce(self) -> None:
         self.inputsChanged.emit()
@@ -216,7 +231,31 @@ class ControlledFlightController(QObject):
         if not self.ready:
             return None
         return (self._flight.stated_case().question, self._pitch.result().question,
-                tuple(self._values[k] for k in FIELDS))
+                tuple(self._values[k] for k in FIELDS), self._motor.kind, self._motor_spec()[0])
+
+    def _motor_spec(self):
+        r = self._fresh(self._pitch)
+        return self._motor.spec("fins" if r is None else r.solution.value.model.effector)
+
+    @Slot(int)
+    def setMotor(self, index: int) -> None:
+        """Choose the motor of the extra flights: 0 none, 1 the servo, 2 the stepper."""
+        if not self._busy and self._motor.choose(index):
+            self._message = ""
+            self._announce()
+
+    @Property("QVariantList", constant=True)
+    def motorNames(self):
+        return list(MOTOR_NAMES)
+
+    @Property(int, notify=inputsChanged)
+    def motorIndex(self) -> int:
+        return self._motor.index
+
+    @Property(str, notify=inputsChanged)
+    def motorHint(self) -> str:
+        """Why the chosen motor cannot fly; empty when it can."""
+        return self._motor_spec()[1]
 
     @Slot(str, str)
     def setInput(self, key: str, text: str) -> None:
@@ -244,7 +283,7 @@ class ControlledFlightController(QObject):
         errors = check_autopilot(launch.vehicle, launch.inputs,
                                  self._control.result().solution.value,
                                  self._pitch.result().solution.value, autopilot)
-        return " ".join(e.message for e in errors)
+        return " ".join([e.message for e in errors] + ([self.motorHint] if self.motorHint else []))
 
     @Property(str, notify=inputsChanged)
     def effectorLabel(self) -> str:
@@ -271,7 +310,7 @@ class ControlledFlightController(QObject):
         self.started += 1
         self._case = service.ControlledCase(
             self._question(), launch.vehicle, launch.inputs, self._control.result(),
-            self._pitch.result(), self._autopilot())
+            self._pitch.result(), self._autopilot(), self._motor_spec()[0])
         self._views, self._frame = [], 0
         self._steps = service.fly(self._case)
         self._busy, self._cancelled, self._message, self._refused = True, False, "", ""
@@ -292,7 +331,7 @@ class ControlledFlightController(QObject):
             self._refused = str(refused)
             self._finish()
             return
-        if len(self._views) == len(CONTROLLERS):
+        if len(self._views) == self.runsPlanned:
             self._finish()
         else:
             self._publish()
@@ -311,8 +350,16 @@ class ControlledFlightController(QObject):
             self._cancelled = True
             self._finish()
 
+    def _shown(self) -> list[service.RunView]:
+        """The set of flights on the page; the motor's own only once all have landed."""
+        moved = [v for v in self._views if v.run.motor is not None]
+        if self._show_motor and moved and not self._busy:
+            return [v for v in self._views if v.key == UNCONTROLLED] + moved
+        return [v for v in self._views if v.run.motor is None]
+
     def _publish(self) -> None:
-        views = self._views
+        views = self._shown()
+        self._motor_rows.set_rows(service.motor_rows(self._views))
         self._comparison.set_rows(service.comparison_rows(views))
         self._curves = service.curves(views)
         self._guides = service.guides(views)
@@ -340,9 +387,32 @@ class ControlledFlightController(QObject):
     def runsDone(self) -> int:
         return len(self._views)
 
-    @Property(int, constant=True)
+    @Property(int, notify=progressChanged)
     def runsPlanned(self) -> int:
-        return len(CONTROLLERS)
+        """Five flights, and four more when the case has a motor."""
+        moved = self._case is not None and self._case.motor is not None
+        return len(CONTROLLERS) + (len(CONTROLLERS) - 1 if moved else 0)
+
+    @Property(bool, notify=resultChanged)
+    def hasMotorFlights(self) -> bool:
+        return not self._busy and any(v.run.motor is not None for v in self._views)
+
+    @Property(bool, notify=resultChanged)
+    def showMotor(self) -> bool:
+        return self.hasMotorFlights and self._show_motor
+
+    @Slot(bool)
+    def setShowMotor(self, on: bool) -> None:
+        """Show the flights with the motor, or those with the stated actuator. Flies nothing."""
+        if on != self._show_motor:
+            self._show_motor = on
+            self._publish()
+
+    @Property(str, notify=resultChanged)
+    def motorLabel(self) -> str:
+        """The motor of the landed flights, not the one chosen since."""
+        kinds = [v.run.motor.kind for v in self._views if v.run.motor is not None]
+        return "" if not kinds else MOTOR_NAMES[1 if kinds[0] == "servo" else 2]
 
     @Property(bool, notify=resultChanged)
     def hasResult(self) -> bool:
@@ -356,7 +426,7 @@ class ControlledFlightController(QObject):
     @Property(str, notify=progressChanged)
     def statusLabel(self) -> str:
         if self._busy:
-            return f"Flying {len(self._views) + 1} of {len(CONTROLLERS)}"
+            return f"Flying {len(self._views) + 1} of {self.runsPlanned}"
         if self._refused:
             return "Refused"
         if not self._views:
@@ -364,7 +434,7 @@ class ControlledFlightController(QObject):
         if self.resultStale:
             return "Stale — fly again"
         if self._cancelled:
-            return f"Cancelled after {len(self._views)} of {len(CONTROLLERS)}"
+            return f"Cancelled after {len(self._views)} of {self.runsPlanned}"
         # The airframe alone is the comparison: losing it is a result, not a warning.
         tones = [service.outcome(v.run)[1] for v in self._views if v.key != UNCONTROLLED]
         return "Flown" if all(t == "success" for t in tones) else "Flown, with warnings"
@@ -393,6 +463,10 @@ class ControlledFlightController(QObject):
     @Property(QObject, constant=True)
     def comparisonModel(self):
         return self._comparison
+
+    @Property(QObject, constant=True)
+    def motorModel(self):
+        return self._motor_rows
 
     @Property(QObject, constant=True)
     def runRowModel(self):
@@ -458,8 +532,9 @@ class ControlledFlightController(QObject):
 
     def _view(self) -> service.RunView | None:
         """The selected flight, or the last one that landed until it does."""
-        chosen = next((v for v in self._views if v.key == self._selected), None)
-        return chosen or (self._views[-1] if self._views else None)
+        shown = self._shown()
+        chosen = next((v for v in shown if v.key == self._selected), None)
+        return chosen or (shown[-1] if shown else None)
 
     @Property(str, notify=selectionChanged)
     def selectedKey(self) -> str:
@@ -490,7 +565,7 @@ class ControlledFlightController(QObject):
 
     @Property(float, notify=resultChanged)
     def duration(self) -> float:
-        return service.duration(self._views)
+        return service.duration(self._shown())
 
     @Property(int, notify=resultChanged)
     def frameCount(self) -> int:
@@ -507,7 +582,7 @@ class ControlledFlightController(QObject):
         """Every vehicle at the shown time; a flight that has ended stays where it ended."""
         t = self._time()
         rows = []
-        for v in self._views:
+        for v in self._shown():
             f = service.frame_at(v, t)
             if f is not None:
                 rows.append({"runKey": v.key, "mx": f["x"], "mz": f["z"], "theta": f["theta"],
@@ -529,6 +604,12 @@ class ControlledFlightController(QObject):
         """The shown frame of the selected flight: positions m, angles rad, shares in [-1, 1]."""
         v = self._view()
         return {} if v is None else service.frame_at(v, self._time()) or {}
+
+    @Property(str, notify=frameChanged)
+    def frameMotor(self) -> str:
+        """The motor's current or load angle in this frame; empty without a motor."""
+        v = self._view()
+        return service.motor_text(v, None if v is None else service.frame_at(v, self._time()))
 
     @Property(str, notify=frameChanged)
     def frameLabel(self) -> str:

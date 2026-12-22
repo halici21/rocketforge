@@ -32,7 +32,7 @@ Item {
     property int section: 0
 
     readonly property var view: PitchControl.drawing
-    readonly property bool stepRun: PitchControl.runIndex < 3
+    readonly property bool stepRun: PitchControl.stepRun
     readonly property real pxPerM: view.length === undefined ? 0
         : Math.min((sideView.width - 200) / view.length, (sideView.height - 60) / (2 * view.halfHeight))
     readonly property real cgX: sideView.width / 2
@@ -220,6 +220,14 @@ Item {
             Input { key: "step_deg"; label: "Attitude step  θ_c"; unit: "°"; step: 0.5; decimals: 1 }
             Input { key: "gust"; label: "Crosswind gust  w"; unit: "m/s"; step: 1; decimals: 1 }
             Input { key: "jet_damping"; label: "Thrust damping  C_da"; unit: "N·m·s"; step: 0.1; decimals: 3 }
+            // what moves the panel: the three stated numbers, or a motor of Actuators
+            RFSegmentedControl {
+                objectName: "pitchMotor"
+                Layout.preferredWidth: 320
+                model: PitchControl.motorNames
+                currentIndex: PitchControl.motorIndex
+                onSelected: function (index) { PitchControl.setMotor(index) }
+            }
             Item { Layout.fillWidth: true }
             RFButton {
                 objectName: "pitchCompute"
@@ -242,7 +250,10 @@ Item {
             Input { key: "rate_max_deg"; label: "LQR  ω_max"; unit: "°/s"; step: 5; decimals: 0 }
             Input { key: "delta_max_deg"; label: "LQR  δ_max"; unit: "°"; step: 1; decimals: 1 }
             Note {
-                text: PitchControl.message !== "" ? PitchControl.message
+                objectName: "pitchHint"
+                color: PitchControl.motorHint !== "" ? Theme.warning : Theme.textMuted
+                text: PitchControl.motorHint !== "" ? PitchControl.motorHint
+                      : PitchControl.message !== "" ? PitchControl.message
                       : "Example gains are illustrative. LQR weights are 1/(maximum)²; leave α_max or ω_max "
                         + "empty for no weight, C_da empty for aerodynamic damping only."
             }
@@ -810,13 +821,18 @@ Item {
     // Series colours by controller; the data stay as the controller published them.
     function colored(list) {
         var out = []
+        var moved = list.some(function (s) { return s.motor })
         for (var i = 0; i < list.length; ++i) {
             var s = list[i]
             var c = s.label.indexOf("LQR") === 0 ? Theme.success
                     : (s.label.indexOf("open") === 0 ? Theme.textSecondary : Theme.accent)
-            out.push({ points: s.points, label: s.label, dashed: s.dashed, color: c })
+            // a motor's lines are heavy and pale, under the thin ones of the stated actuator
+            if (s.motor) c = Qt.rgba(c.r, c.g, c.b, 0.4)
+            out.push({ points: s.points, label: s.label, dashed: s.dashed, color: c,
+                       width: s.motor ? 3 : (moved ? 1.2 : 2) })
         }
-        return out
+        return !moved ? out : out.filter(function (s) { return s.width === 3 })
+                                 .concat(out.filter(function (s) { return s.width !== 3 }))
     }
     function burnSeries(list) {
         var colors = [Theme.textSecondary, Theme.accent, Theme.warning, Theme.success]

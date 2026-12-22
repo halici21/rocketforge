@@ -51,6 +51,7 @@ __all__ = [
     "StepperResult",
     "StepperSpec",
     "analyse_actuators",
+    "check_motors",
     "panel_inertia",
     "panel_load",
     "servo_bandwidth",
@@ -558,6 +559,12 @@ def _check(load: PanelLoad, step: float, servo: ServoSpec | None,
             "ACTUATOR_INPUT_INVALID",
             f"State a step above 0° and up to the {math.degrees(load.max_deflection):.4g}° "
             "deflection limit.", "step"))
+    return errors + check_motors(servo, stepper)
+
+
+def check_motors(servo: ServoSpec | None, stepper: StepperSpec | None) -> list[Diagnostic]:
+    """Every stated field outside its range, whatever the load (AER-11 asks this alone)."""
+    errors = []
     if servo is not None:
         positive = (("supply_voltage", "supply voltage"), ("stall_torque", "stall torque"),
                     ("no_load_speed", "no-load speed"), ("output_inertia", "output inertia"),

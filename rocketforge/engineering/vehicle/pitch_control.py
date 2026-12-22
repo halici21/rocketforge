@@ -45,15 +45,18 @@ import numpy as np
 
 from rocketforge.core.result import Diagnostic, Severity, Solution, Status
 
+from .actuator import ServoSpec, StepperSpec, check_motors, panel_inertia
 from .control import Actuator, ControlAnalysis
 from .fin_design import LINEAR_ANGLE_LIMIT
 from .mass import STANDARD_GRAVITY, mass_properties
+from .motor_drive import MOTOR_LABELS, SERVO, MotorFacts, make_drive
 from .stability import analyse_vehicle
 
 __all__ = [
     "EFFECTORS",
     "DIVERGENCE_ALPHA",
     "LqrWeights",
+    "MotorLoop",
     "PidGains",
     "PitchAnalysis",
     "PitchModel",
@@ -61,15 +64,19 @@ __all__ = [
     "Response",
     "analyse_pitch",
     "bryson_weights",
+    "check_motor_for",
     "closed_loop_matrix",
     "linear_model",
     "lqr_gain",
     "mode_of",
     "pitch_model",
+    "servo_loop_matrix",
 ]
 
 EFFECTORS = ("fins", "tvc")
 SAMPLES = 400                          # stored samples per response
+#: Airframe steps per actuator lag with a motor in the loop (AER-11 M3).
+MOTOR_LAG_STEPS = 5.0
 DIVERGENCE_ALPHA = math.radians(30.0)  # a response stops here: the linear model is meaningless
 SETTLING_BAND = 0.02                   # 2 % of the commanded step
 LIGHT_DAMPING = 0.2                    # a closed-loop mode below this damping ratio is reported
@@ -159,6 +166,22 @@ class Response:
     peak_load_factor: float
     limited_fraction: float  # share of steps at the rate or deflection limit
     stopped_at: float | None  # |alpha| passed DIVERGENCE_ALPHA
+    motor: MotorFacts | None = None  # with a motor of AER-10 in the loop (AER-11)
+
+
+@dataclass(frozen=True, slots=True)
+class MotorLoop:
+    """The motor in the loop, and what its small-signal loop says (AER-11 M7)."""
+
+    kind: str                        # motor_drive.SERVO or STEPPER
+    spec: ServoSpec | StepperSpec
+    inertia: float                   # kg m^2 at its shaft: output (servo) or motor (stepper)
+    hinge_alpha: float               # N m/rad, one panel, at the stated condition
+    hinge_delta: float               # N m/rad
+    torque: float                    # N m at the panel, the largest
+    resolution: float                # rad, deadband (servo) or one microstep (stepper)
+    pid_poles: tuple[complex, ...]   # servo only
+    lqr_poles: tuple[complex, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,8 +209,9 @@ class PitchAnalysis:
     duration: float
     step: float                      # rad
     gust_alpha: float                # rad
-    responses: tuple[Response, ...]
+    responses: tuple[Response, ...]   # the six of AER-5, then four with the motor
     poles: tuple[PoleFrame, ...]
+    motor: MotorLoop | None = None
 
 
 def _error(code: str, message: str, field: str) -> Diagnostic:
@@ -314,6 +338,37 @@ def closed_loop_matrix(model: PitchModel, lag: float, pid: PidGains | None = Non
     return m
 
 
+def servo_loop_matrix(model: PitchModel, spec: ServoSpec, inertia: float, load,
+                      pid: PidGains | None = None, k=None, scale: float = 1.0) -> np.ndarray:
+    """The linear closed loop with the servo's own dynamics, no limits, no deadband (M7).
+
+    States ``[theta, alpha, omega, delta, delta', integral e]``; an LQR has no
+    integral. ``load`` is ``(H_alpha, H_delta)``, the hinge moment per radian::
+
+        J delta'' = T_s [Kp (delta_c - delta) - (Kd + 1/omega_0) delta']
+                    - H_alpha alpha - H_delta delta
+    """
+    a, b = model.matrices()
+    n = 6 if pid is not None else 5
+    m = np.zeros((n, n))
+    m[:3, :3] = a
+    m[:3, 3] = b
+    m[3, 4] = 1.0
+    gain = spec.stall_torque * spec.kp / inertia
+    m[4, 1] = -load[0] / inertia
+    m[4, 3] = -gain - load[1] / inertia
+    m[4, 4] = -spec.stall_torque * (spec.kd + 1.0 / spec.no_load_speed) / inertia
+    if pid is not None:
+        g = math.copysign(gain, model.m_delta) * scale
+        m[4, 0] -= g * pid.kp
+        m[4, 2] -= g * pid.kd
+        m[4, 5] += g * pid.ki
+        m[5, 0] = -1.0
+    else:
+        m[4, :4] -= gain * np.asarray(k, dtype=float)
+    return m
+
+
 def _simulate(model: PitchModel, controller: str, scenario: str, pid: PidGains,
               k: np.ndarray, lag: float, rate_limit: float, limit: float,
               duration: float, step: float, gust_alpha: float,
@@ -380,6 +435,13 @@ def _simulate(model: PitchModel, controller: str, scenario: str, pid: PidGains,
             stopped = i * dt
             break
 
+    return _response(model, controller, scenario, step, ts, th_s, al_s, om_s, de_s,
+                     hits / max(1, i), stopped)
+
+
+def _response(model: PitchModel, controller: str, scenario: str, step: float, ts, th_s, al_s,
+              om_s, de_s, limited: float, stopped: float | None,
+              motor: MotorFacts | None = None) -> Response:
     overshoot = settling = None
     if scenario == "step" and step != 0.0 and stopped is None:
         overshoot = max(0.0, max(v / step for v in th_s) - 1.0)
@@ -395,7 +457,85 @@ def _simulate(model: PitchModel, controller: str, scenario: str, pid: PidGains,
     return Response(controller, scenario, tuple(ts), tuple(th_s), tuple(al_s), tuple(om_s),
                     tuple(de_s), overshoot, settling, max(abs(v) for v in th_s),
                     max(abs(v) for v in al_s), max(abs(v) for v in de_s), max(loads),
-                    hits / max(1, i), stopped)
+                    limited, stopped, motor)
+
+
+def _simulate_motor(model: PitchModel, controller: str, scenario: str, pid: PidGains | None,
+                    k, drive, hinge, duration: float, step: float, gust_alpha: float,
+                    dt_target: float) -> Response:
+    """The same loop with an AER-10 motor moving the panel (AER-11 M3).
+
+    One step of the airframe: the command and the hinge load are predicted at
+    its end as if the panel stood still, the drive moves the panel through it
+    and adds what that motion does to the command, and RK4 takes the airframe
+    through it with that motion known.
+    """
+    a21, a22 = model.a[1][1], model.a[2][1]
+    a33 = model.a[2][2]
+    b2, b3 = model.b[1], model.b[2]
+    sign = math.copysign(1.0, model.m_delta)
+    command = step if scenario == "step" else 0.0
+    h_alpha, h_delta = hinge
+    limit = drive.limit
+    if pid is None:
+        k0, k1, k2, k3 = (float(v) for v in k)
+        feedback = (k3, b3 * k2, b3 * (k0 + k1))
+
+        def slow(x):
+            return -(k0 * (x[0] - command) + k1 * x[1] + k2 * x[2])
+    else:
+        feedback = (0.0, sign * b3 * pid.kd, sign * b3 * pid.kp)
+
+        def slow(x):
+            return sign * (pid.kp * (command - x[0]) + pid.ki * x[3] - pid.kd * x[2])
+
+    def deriv(x, de):
+        th, al, om, _ = x
+        return (om, a21 * al + om + b2 * de, a22 * al + a33 * om + b3 * de, command - th)
+
+    steps = max(1, math.ceil(duration / dt_target))
+    dt = duration / steps
+    every = max(1, steps // SAMPLES)
+    x = [0.0, gust_alpha if scenario == "gust" else 0.0, 0.0, 0.0]
+    state = drive.initial()
+    ts, th_s, al_s, om_s, de_s = [0.0], [x[0]], [x[1]], [x[2]], [0.0]
+    hits, squares, stopped, i = 0, 0.0, None, 0
+    for i in range(1, steps + 1):
+        c0 = slow(x)
+        wanted = max(-limit, min(limit, c0 - feedback[0] * drive.seen(state)))
+        reading, hit = drive.reading(state, wanted)
+        hits += hit
+        squares += reading * reading
+        d1 = deriv(x, state[0])
+        ahead = [v + dt * r for v, r in zip(x, d1)]
+        ahead[0] += 0.5 * dt * dt * d1[2]
+        middle, end = drive.advance(state, dt, c0, slow(ahead), feedback,
+                                  (h_alpha * x[1], h_delta), (h_alpha * ahead[1], h_delta))
+        d2 = deriv([v + 0.5 * dt * r for v, r in zip(x, d1)], middle)
+        d3 = deriv([v + 0.5 * dt * r for v, r in zip(x, d2)], middle)
+        d4 = deriv([v + dt * r for v, r in zip(x, d3)], end[0])
+        x = [v + dt / 6.0 * (r1 + 2.0 * r2 + 2.0 * r3 + r4)
+             for v, r1, r2, r3, r4 in zip(x, d1, d2, d3, d4)]
+        state = end
+        # a panel held at a wrong angle can turn the vehicle on with a small alpha
+        diverged = max(abs(x[1]), abs(x[0] - command)) > DIVERGENCE_ALPHA
+        if i % every == 0 or i == steps or diverged:
+            ts.append(i * dt)
+            th_s.append(x[0])
+            al_s.append(x[1])
+            om_s.append(x[2])
+            de_s.append(state[0])
+        if diverged:
+            stopped = i * dt
+            break
+    if drive.kind == SERVO:
+        facts = MotorFacts(SERVO, peak_current=state[-1], rms_current=math.sqrt(squares / i))
+    else:
+        lost, angle = drive.lost(drive.load_angle(state))
+        facts = MotorFacts(drive.kind, peak_load_angle=state[-1], lost_steps=lost,
+                           lost_angle=angle)
+    return _response(model, controller, scenario, step, ts, th_s, al_s, om_s, de_s, hits / i,
+                     stopped, facts)
 
 
 def _duration(model: PitchModel, open_poles, closed_poles) -> float:
@@ -411,11 +551,77 @@ def _duration(model: PitchModel, open_poles, closed_poles) -> float:
     return min(40.0, max(2.0, longest))
 
 
+def _motor_loop(vehicle, control: ControlAnalysis, model: PitchModel, spec, pid: PidGains, k):
+    """The drive of one panel and its loop at the stated condition: ``(MotorLoop, drive)``.
+
+    The hinge arm is the one at the stated Mach, where the control force of the
+    pitch model acts; AER-10 sizes the motor to the larger of two arms (M4).
+    """
+    surface, power = control.surface, control.power
+    drive = make_drive(spec, panel_inertia(vehicle, surface.fin_index,
+                                           surface.hinge_from_root_le), surface.max_deflection)
+    per_radian = (control.state.dynamic_pressure * control.reference_area
+                  * power.single_fin_cn_alpha * control.hinge.arm)
+    load = (per_radian * power.panel_alpha, per_radian * power.panel_deflection)
+    pid_poles = lqr_poles = ()
+    if drive.kind == SERVO:
+        pid_poles, lqr_poles = (
+            tuple(complex(v) for v in np.linalg.eigvals(
+                servo_loop_matrix(model, spec, drive.inertia, load, **law)))
+            for law in ({"pid": pid}, {"k": k}))
+        resolution = spec.deadband
+    else:
+        resolution = drive.micro / spec.gear_ratio
+    return MotorLoop(drive.kind, spec, drive.inertia, *load, drive.torque, resolution,
+                     pid_poles, lqr_poles), drive
+
+
+def _motor_notes(loop: MotorLoop, runs) -> list[Diagnostic]:
+    """What the motor adds to the advisories (AER-11 section 4)."""
+    notes = []
+    for law, poles in (("PID", loop.pid_poles), ("LQR", loop.lqr_poles)):
+        if any(p.real > 1e-9 for p in poles):
+            notes.append(Diagnostic(
+                "MOTOR_LOOP_UNSTABLE", Severity.WARNING,
+                f"With the servo's own dynamics the {law} loop is unstable (linear poles, before "
+                "any limit), although its gains were chosen with the stated actuator.", "motor"))
+    for r in runs:
+        if r.motor.lost_steps:
+            notes.append(Diagnostic(
+                "MOTOR_STEPS_LOST", Severity.WARNING,
+                f"{r.controller}, {r.scenario}: the rotor lost {abs(r.motor.lost_steps)} full "
+                f"steps, {math.degrees(abs(r.motor.lost_angle)):.3g}° at the panel. The step "
+                "count does not show it; only the attitude error does.", "motor"))
+        if r.limited_fraction > 0.0:
+            what = ("the servo's duty or current is at its limit" if loop.kind == SERVO
+                    else "the stepper runs at its largest step rate, or against its stop,")
+            notes.append(Diagnostic(
+                "MOTOR_SATURATES", Severity.INFO,
+                f"{r.controller}, {r.scenario}: {what} for "
+                f"{100 * r.limited_fraction:.2g} % of the run.", "motor"))
+    return notes
+
+
+def check_motor_for(effector: str, motor: ServoSpec | StepperSpec) -> list[Diagnostic]:
+    """Why this motor cannot be put in the loop, or nothing (AER-11 M2)."""
+    if effector == "tvc":
+        return [_error("MOTOR_NEEDS_FINS",
+                       "The motors of the Actuators page turn a fin panel. The load of a gimbal "
+                       "is not modelled, so a thrust vector keeps the stated actuator.",
+                       "effector")]
+    servo = isinstance(motor, ServoSpec)
+    return check_motors(motor if servo else None, None if servo else motor)
+
+
 def analyse_pitch(vehicle, control: ControlAnalysis, actuator: Actuator, effector: str,
                   t: float, pid: PidGains, weights: LqrWeights, step: float,
-                  gust_speed: float, jet_damping: float | None = None
-                  ) -> Solution[PitchAnalysis]:
-    """Open-loop model, PID / scheduled PID / LQR, and their step and gust responses."""
+                  gust_speed: float, jet_damping: float | None = None,
+                  motor: ServoSpec | StepperSpec | None = None) -> Solution[PitchAnalysis]:
+    """Open-loop model, PID / scheduled PID / LQR, and their step and gust responses.
+
+    ``motor`` adds the four closed-loop responses again with that AER-10 motor
+    on the panel in place of the stated lag; the gains stay (AER-11).
+    """
     errors = []
     if effector not in EFFECTORS:
         errors.append(_error("PITCH_INPUT_INVALID", "Choose fins or thrust-vector control.",
@@ -446,6 +652,8 @@ def analyse_pitch(vehicle, control: ControlAnalysis, actuator: Actuator, effecto
     if jet_damping is not None and not (math.isfinite(jet_damping) and jet_damping >= 0.0):
         errors.append(_error("PITCH_INPUT_INVALID", "A thrust damping coefficient is >= 0.",
                              "jet_damping"))
+    if motor is not None:
+        errors += check_motor_for(effector, motor)
     if errors:
         return Solution(None, Status.NO_SOLUTION, tuple(errors))
 
@@ -499,23 +707,37 @@ def analyse_pitch(vehicle, control: ControlAnalysis, actuator: Actuator, effecto
 
     runs = (run("PID", "step"), run("LQR", "step"), run("PID, ideal actuator", "step", False),
             run("open loop", "gust"), run("PID", "gust"), run("LQR", "gust"))
+    loop = None
+    if motor is not None:
+        loop, drive = _motor_loop(vehicle, control, model, motor, pid, k)
+        name = MOTOR_LABELS[loop.kind]
+        dt = min(duration / 2000.0, lag / MOTOR_LAG_STEPS)
+        runs += tuple(
+            _simulate_motor(model, f"{law}, {name}", scenario, pid if law == "PID" else None, k,
+                            drive, (loop.hinge_alpha, loop.hinge_delta), duration, step,
+                            gust_alpha, dt)
+            for scenario in ("step", "gust") for law in ("PID", "LQR"))
+        notes += _motor_notes(loop, runs[6:])
     for r in runs:
         if r.stopped_at is not None:
             notes.append(Diagnostic(
                 "RESPONSE_DIVERGED", Severity.WARNING,
-                f"{r.controller}, {r.scenario}: |alpha| passes 30 deg at {r.stopped_at:.3g} s; "
+                f"{r.controller}, {r.scenario}: |alpha| "
+                + ("" if r.motor is None else "or the attitude error ")
+                + f"passes 30 deg at {r.stopped_at:.3g} s; "
                 "the run stops there.", "responses"))
         elif r.peak_alpha + (r.peak_delta if effector == "fins" else 0.0) > LINEAR_ANGLE_LIMIT:
             notes.append(Diagnostic(
                 "RESPONSE_ABOVE_LINEAR", Severity.INFO,
                 f"{r.controller}, {r.scenario}: the angles pass the 10 deg linear range; the "
                 "coefficients are not valid there.", "responses"))
-        if r.limited_fraction > 0.0 and r.controller != "PID, ideal actuator":
+        if (r.limited_fraction > 0.0 and r.motor is None
+                and r.controller != "PID, ideal actuator"):
             notes.append(Diagnostic(
                 "ACTUATOR_SATURATES", Severity.INFO,
                 f"{r.controller}, {r.scenario}: the actuator is at its rate or deflection "
                 f"limit for {100 * r.limited_fraction:.1f} % of the run.", "actuator"))
-    for r in runs[:2]:
+    for r in runs[:2] + runs[6:8]:
         if r.stopped_at is None and r.settling_time is None:
             notes.append(Diagnostic(
                 "STEP_NOT_SETTLED", Severity.WARNING,
@@ -549,7 +771,7 @@ def analyse_pitch(vehicle, control: ControlAnalysis, actuator: Actuator, effecto
 
     result = PitchAnalysis(model, open_poles, pid_poles, lqr_poles, pid, weights,
                            tuple(float(v) for v in k), lag, actuator.rate, limit, duration,
-                           step, gust_alpha, runs, tuple(poles))
+                           step, gust_alpha, runs, tuple(poles), loop)
     status = Status.OK_WITH_WARNINGS if any(n.severity is Severity.WARNING for n in notes) \
         else Status.OK
     return Solution(result, status, tuple(notes))

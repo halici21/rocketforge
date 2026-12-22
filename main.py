@@ -520,7 +520,7 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
 
     # Pitch Control (AER-5): the linear pitch-plane model, PID and LQR with
     # the actuator Control Surfaces states; computes only from its Compute action.
-    pitch_control = PitchControlController(vehicle_stability, control_surface, parent)
+    pitch_control = PitchControlController(vehicle_stability, control_surface, parent, actuators)
     qmlRegisterSingletonInstance(PitchControlController, QML_URI, 1, 0, "PitchControl",
                                  pitch_control)
 
@@ -531,7 +531,7 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     # Controlled Flight (AER-8): the controllers of Pitch Control inside that
     # flight, beside the airframe alone; flies only from its Fly action.
     controlled_flight = ControlledFlightController(vehicle_stability, flight, control_surface,
-                                                   pitch_control, parent)
+                                                   pitch_control, parent, actuators)
     qmlRegisterSingletonInstance(ControlledFlightController, QML_URI, 1, 0, "ControlledFlight",
                                  controlled_flight)
     # Three-Axis Control (AER-9): the same controllers in pitch and yaw, and a

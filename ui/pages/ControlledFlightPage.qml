@@ -15,7 +15,9 @@ import "../data"
  *
  * Nothing flies until Fly is pressed; the five flights land one per
  * event-loop turn and Cancel keeps what has landed. Every number comes from
- * the ControlledFlight controller.
+ * the ControlledFlight controller. With a motor of Actuators chosen (AER-11)
+ * the four controllers fly once more with it, and a switch shows one of the
+ * two sets everywhere on the page.
  *
  * Motion (scene graph, no timers in Canvas):
  *  - the path view moves all vehicles along their stored paths at one time;
@@ -310,6 +312,26 @@ Item {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            visible: ControlledFlight.ready || ControlledFlight.hasResult
+            spacing: Metrics.spacing.m
+            Caption { text: "Panel moved by" }
+            RFSegmentedControl {
+                objectName: "ctrlMotor"
+                Layout.preferredWidth: 320
+                enabled: !ControlledFlight.busy
+                model: ControlledFlight.motorNames
+                currentIndex: ControlledFlight.motorIndex
+                onSelected: function (index) { ControlledFlight.setMotor(index) }
+            }
+            Note {
+                text: ControlledFlight.motorIndex === 0
+                      ? "The stated actuator is the first-order lag of Control Surfaces. A motor is the one stated on Actuators."
+                      : "Flies the four controllers twice: with the stated actuator, then with the motor. The gains stay the same."
+            }
+        }
+
         RFEmptyState {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -340,7 +362,7 @@ Item {
                 ColumnLayout {
                     id: leftColumn
                     width: leftScroll.width - Metrics.spacing.m
-                    height: Math.max(leftScroll.height, 1160)
+                    height: Math.max(leftScroll.height, ControlledFlight.hasMotorFlights ? 1370 : 1160)
                     spacing: Metrics.spacing.m
 
                     RFPanel {
@@ -350,13 +372,25 @@ Item {
                         Layout.minimumHeight: 380
                         title: "The flights together, and " + ControlledFlight.selectedLabel + " from close up"
 
-                        RFSegmentedControl {
-                            objectName: "ctrlSelect"
+                        RowLayout {
                             Layout.fillWidth: true
-                            Layout.maximumWidth: 640
-                            model: ["Airframe alone", "PID", "PID, scheduled", "LQR", "LQR, gain table"]
-                            currentIndex: page.controllerKeys.indexOf(page.selected)
-                            onSelected: function (index) { ControlledFlight.select(page.controllerKeys[index]) }
+                            spacing: Metrics.spacing.m
+                            RFSegmentedControl {
+                                objectName: "ctrlSelect"
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: 640
+                                model: ["Airframe alone", "PID", "PID, scheduled", "LQR", "LQR, gain table"]
+                                currentIndex: page.controllerKeys.indexOf(page.selected)
+                                onSelected: function (index) { ControlledFlight.select(page.controllerKeys[index]) }
+                            }
+                            RFSegmentedControl {   // which set of flights the page shows
+                                objectName: "ctrlShowMotor"
+                                visible: ControlledFlight.hasMotorFlights
+                                Layout.preferredWidth: 240
+                                model: ["Stated actuator", ControlledFlight.motorLabel]
+                                currentIndex: ControlledFlight.showMotor ? 1 : 0
+                                onSelected: function (index) { ControlledFlight.setShowMotor(index === 1) }
+                            }
                         }
 
                         RowLayout {
@@ -759,6 +793,15 @@ Item {
                                     color: page.frame.limited ? Theme.warning : Theme.textSecondary
                                 }
                                 Caption {
+                                    objectName: "ctrlMotorLabel"
+                                    x: 8; y: 24
+                                    width: parent.width - 16
+                                    text: ControlledFlight.frameMotor
+                                    font.family: Typography.mono
+                                    color: text.indexOf("slipped") === 0 ? Theme.error : Theme.textSecondary
+                                    wrapMode: Text.WordWrap
+                                }
+                                Caption {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     horizontalAlignment: Text.AlignHCenter
@@ -820,7 +863,9 @@ Item {
                     // ---- the flights side by side -----------------------------
                     RFPanel {
                         Layout.fillWidth: true
-                        title: "Side by side · errors and loads inside the control window"
+                        title: "Side by side" + (ControlledFlight.hasMotorFlights
+                               ? " · " + (ControlledFlight.showMotor ? ControlledFlight.motorLabel : "stated actuator") : "")
+                               + " · errors and loads inside the control window"
                         ColumnLayout {
                             id: table
                             objectName: "ctrlTable"
@@ -925,6 +970,93 @@ Item {
                                                    : crow.tone === "warning" ? Theme.warning : Theme.textSecondary
                                             elide: Text.ElideRight
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ---- the same gains, two actuators ------------------------
+                    RFPanel {
+                        Layout.fillWidth: true
+                        visible: ControlledFlight.hasMotorFlights
+                        title: "What the motor changes · stated actuator → " + ControlledFlight.motorLabel
+                        ColumnLayout {
+                            objectName: "ctrlMotorTable"
+                            Layout.fillWidth: true
+                            spacing: 0
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Metrics.spacing.s
+                                Item { Layout.preferredWidth: 150 }
+                                Repeater {
+                                    model: ["Peak error  [°]", "Travel  [°]", "Ended", "The motor"]
+                                    delegate: Caption {
+                                        required property string modelData
+                                        required property int index
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: index < 2 ? 10 : 18
+                                        horizontalAlignment: index < 2 ? Text.AlignRight : Text.AlignLeft
+                                        leftPadding: index < 2 ? 0 : Metrics.spacing.m
+                                        text: modelData
+                                        color: Theme.textMuted
+                                    }
+                                }
+                            }
+                            Repeater {
+                                model: ControlledFlight.motorModel
+                                delegate: RowLayout {
+                                    id: mrow
+                                    required property string runKey
+                                    required property string runLabel
+                                    required property string statedOutcome
+                                    required property string motorOutcome
+                                    required property string tone
+                                    required property string statedError
+                                    required property string motorError
+                                    required property string statedTravel
+                                    required property string motorTravel
+                                    required property string motorNote
+                                    objectName: "ctrlMotorRun_" + runKey
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 24
+                                    spacing: Metrics.spacing.s
+                                    Caption {
+                                        Layout.preferredWidth: 150
+                                        leftPadding: 36
+                                        text: mrow.runLabel
+                                        color: Theme.text
+                                    }
+                                    Repeater {
+                                        model: [mrow.statedError + " → " + mrow.motorError,
+                                                mrow.statedTravel + " → " + mrow.motorTravel]
+                                        delegate: Text {
+                                            required property string modelData
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 10
+                                            horizontalAlignment: Text.AlignRight
+                                            text: modelData
+                                            color: Theme.text
+                                            font.family: Typography.mono
+                                            font.pixelSize: Typography.meta
+                                        }
+                                    }
+                                    Caption {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 18
+                                        leftPadding: Metrics.spacing.m
+                                        text: mrow.statedOutcome === mrow.motorOutcome ? mrow.motorOutcome
+                                              : mrow.statedOutcome + " → " + mrow.motorOutcome
+                                        color: mrow.tone === "error" ? Theme.error
+                                               : mrow.tone === "warning" ? Theme.warning : Theme.textSecondary
+                                        elide: Text.ElideRight
+                                    }
+                                    Caption {
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 18
+                                        leftPadding: Metrics.spacing.m
+                                        text: mrow.motorNote
+                                        elide: Text.ElideRight
                                     }
                                 }
                             }

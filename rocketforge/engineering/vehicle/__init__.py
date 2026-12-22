@@ -1,4 +1,4 @@
-"""The vehicle around the engine (AER-1..AER-10): geometry, mass, stability, fins,
+"""The vehicle around the engine (AER-1..AER-11): geometry, mass, stability, fins,
 control surfaces, pitch control, drag, flight, controlled flight and sizing.
 
 Pure, Qt-free, SI. Positions are measured aft from the nose tip.
@@ -15,6 +15,7 @@ from .actuator import (
     StepperResult,
     StepperSpec,
     analyse_actuators,
+    check_motors,
     panel_inertia,
     panel_load,
     servo_bandwidth,
@@ -82,8 +83,10 @@ from .flight import (
     simulate_flight,
 )
 from .flight6 import MAX_CANT, roll_damping_moment_of_area, simulate_flight_6dof
+from .motor_drive import MotorFacts
 from .pitch_control import (
     LqrWeights,
+    MotorLoop,
     PidGains,
     PitchAnalysis,
     PitchModel,
@@ -162,6 +165,9 @@ __all__ = [
     "StepperResult",
     "StepperSpec",
     "analyse_actuators",
+    "check_motors",
+    "MotorFacts",
+    "MotorLoop",
     "panel_inertia",
     "panel_load",
     "servo_bandwidth",
