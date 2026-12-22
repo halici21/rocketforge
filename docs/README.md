@@ -27,6 +27,7 @@ reference for the API/contract it defines — not superseded just because a
 later phase shipped.
 
 * [01_engineering_architecture.md](engineering/01_engineering_architecture.md) — the seven-layer architecture (`core → physics → engineering → engine → providers → application → ui`) and why SciPy/pandas are excluded
+* [SOURCE_METADATA.md](engineering/SOURCE_METADATA.md) — which functions carry a machine-readable link to their source, and how to add one
 * [02_data_model_and_api_contracts.md](engineering/02_data_model_and_api_contracts.md), [04_numerical_methods_and_domain_policy.md](engineering/04_numerical_methods_and_domain_policy.md) — core data types and numerical policy
 * [03_compressible_flow_specification.md](engineering/03_compressible_flow_specification.md) → [COMPRESSIBLE_FLOW_API_V1.md](engineering/COMPRESSIBLE_FLOW_API_V1.md), [COMPRESSIBLE_VALIDATION_MATRIX.md](engineering/COMPRESSIBLE_VALIDATION_MATRIX.md) — classic gas dynamics, frozen
 * [08_thermochemistry_architecture.md](engineering/08_thermochemistry_architecture.md) → [10_thermochemistry_provider_strategy.md](engineering/10_thermochemistry_provider_strategy.md), [THERMOCHEMISTRY_API_V1.md](engineering/THERMOCHEMISTRY_API_V1.md), [CEA_PROVIDER_CONTRACT.md](engineering/CEA_PROVIDER_CONTRACT.md), [REACTANT_ENTHALPY_COUPLING_CONTRACT.md](engineering/REACTANT_ENTHALPY_COUPLING_CONTRACT.md) — thermochemistry provider architecture and its frozen contracts

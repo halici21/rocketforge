@@ -251,4 +251,5 @@ Build identity, launch paths and verification are covered in
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE). Files copied from other projects keep their own licences: see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

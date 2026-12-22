@@ -28,6 +28,7 @@ from typing import Final, NamedTuple
 
 import numpy as np
 
+from rocketforge.core._scimeta import scientific_method, source
 from rocketforge.engineering.chamber_geometry.nozzle_length import bell_nozzle_length
 from rocketforge.engineering.chamber_geometry.relations import conical_frustum_volume
 
@@ -246,6 +247,9 @@ def conical_wall(throat_radius: float, area_ratio: float, half_angle: float,
                          throat_radius * length)
 
 
+@scientific_method("rocketforge.nozzle.canted_parabola", operation="nozzle.contour")
+@source("REF-NASA-SP-8120", where="p. 15, section 2.1.2.1.2, fig. 5(a)", review="equation_read", relation="adapts",
+        note="the figure prints no equation")
 def bell_wall(throat_radius: float, area_ratio: float, fraction: float, downstream_radius: float,
               initial_angle: float, exit_angle: float) -> DivergingWall:
     """The arc, then the canted parabola. ``fraction`` is of the 15 degree cone."""

@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 from typing import Final
 
+from rocketforge.core._scimeta import scientific_method, source
 from rocketforge.core.constants import STANDARD_GRAVITY
 
 __all__ = [
@@ -49,6 +50,8 @@ def _positive(value: float, name: str) -> float:
     return float(value)
 
 
+@scientific_method("rocketforge.turbopump.net_positive_suction_head", operation="pump.suction_head")
+@source("REF-NASA-SP-8109", where="p. 88, NPSH", review="equation_read")
 def net_positive_suction_head(inlet_pressure: float, vapour_pressure: float, density: float) -> float:
     """``(p_in − p_v)/(ρ g₀)`` [m], SP-8109 p. 88. Refuses an inlet at or below its vapour pressure."""
     p, rho = _positive(inlet_pressure, "inlet pressure"), _positive(density, "density")
@@ -67,6 +70,8 @@ def _us(speed: float, volume_flow: float, head: float) -> float:
     return n * math.sqrt(q) / (_positive(head, "head") / FOOT) ** 0.75
 
 
+@scientific_method("rocketforge.turbopump.specific_speed", operation="pump.specific_speed")
+@source("REF-NASA-SP-8109", where="p. 6, eq. (1)", review="equation_read")
 def specific_speed(speed: float, volume_flow: float, head: float) -> float:
     """SP-8109 Eq. (1) in rpm, gpm, ft. ``speed`` rad/s, ``volume_flow`` m³/s, ``head`` m of one stage."""
     return _us(speed, volume_flow, head)
@@ -78,6 +83,8 @@ def specific_speed_si(speed: float, volume_flow: float, head: float) -> float:
             / (STANDARD_GRAVITY * _positive(head, "head")) ** 0.75)
 
 
+@scientific_method("rocketforge.turbopump.suction_specific_speed", operation="pump.suction_specific_speed")
+@source("REF-NASA-SP-8109", where="p. 11, eq. (8)", review="equation_read")
 def suction_specific_speed(speed: float, volume_flow: float, suction_head: float) -> float:
     """SP-8109 Eq. (8) in rpm, gpm, ft. ``suction_head`` is the NPSH, m."""
     return _us(speed, volume_flow, suction_head)
@@ -90,6 +97,8 @@ def speed_at_suction_limit(limit: float, volume_flow: float, suction_head: float
     return _positive(limit, "suction specific speed limit") * nss / math.sqrt(q) * RPM
 
 
+@scientific_method("rocketforge.turbopump.tip_speed", operation="pump.tip_speed")
+@source("REF-NASA-SP-8109", where="p. 8, eq. (7)", review="equation_read")
 def tip_speed(head: float, head_coefficient: float) -> float:
     """``u_t2 = (g₀ H / ψ)^½`` [m/s], SP-8109 Eq. (7). ``head`` is one stage's, m."""
     return math.sqrt(STANDARD_GRAVITY * _positive(head, "head")
@@ -106,6 +115,8 @@ def pitch_line_velocity(speed: float, mean_diameter: float) -> float:
     return _positive(speed, "speed") * _positive(mean_diameter, "mean diameter") / 2.0
 
 
+@scientific_method("rocketforge.turbopump.spouting_velocity", operation="turbine.spouting_velocity")
+@source("REF-NASA-SP-8107", where="p. 111, eq. (24), denominator", review="equation_read")
 def spouting_velocity(isentropic_drop: float) -> float:
     """``C₀ = (2 Δh_s)^½`` [m/s], the denominator of SP-8107 Eq. (24). ``isentropic_drop`` J/kg."""
     return math.sqrt(2.0 * _positive(isentropic_drop, "isentropic enthalpy drop"))
