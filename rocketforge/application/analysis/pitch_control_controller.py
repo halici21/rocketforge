@@ -3,7 +3,8 @@
 It reads the vehicle that Vehicle Stability holds (``vehicle_source``) and
 the control analysis and actuator that Control Surfaces last computed
 (``control_source``), both duck-typed. It holds the stated controller inputs
-and computes **only** from :meth:`compute`. A change of vehicle, of the
+and computes **only** from :meth:`compute`, or in short turns of the event
+loop from :meth:`start`. A change of vehicle, of the
 Control Surfaces result or of an input re-announces state; a result whose
 question has moved is reported stale. The response player reads stored
 frames and computes nothing.
@@ -16,7 +17,7 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 from rocketforge.engine.vehicle import EXAMPLE_PITCH, vehicle_fingerprint
 from rocketforge.engineering.vehicle import PidGains
@@ -80,6 +81,11 @@ class PitchControlController(QObject):
         self._burn: list = []
         self._message = ""
         self.computations = 0
+        self._steps = None
+        self._pending = None
+        self._timer = QTimer(self)
+        self._timer.setInterval(0)
+        self._timer.timeout.connect(self._advance)
         self._model_rows = RowListModel(ROW_ROLES, self)
         self._controller_rows = RowListModel(ROW_ROLES, self)
         self._response_rows = RowListModel(ROW_ROLES, self)
@@ -221,21 +227,89 @@ class PitchControlController(QObject):
 
     @Property(bool, notify=inputsChanged)
     def canCompute(self) -> bool:
-        return (self._question() is not None and self._inputs() is not None
-                and self.motorHint == "")
+        return (self._steps is None and self._question() is not None
+                and self._inputs() is not None and self.motorHint == "")
+
+    # -- for the PID design page (AER-12) ---------------------------------------
+
+    def design_case(self) -> dict | None:
+        """What a design needs, as stated here; gains and weights may be missing (None)."""
+        vehicle, control, v = self._vehicle(), self._control_result(), self._values
+        if vehicle is None or control is None or v["time"] is None or not v["step_deg"]:
+            return None
+        gains = [v[k] for k in ("kp", "ki", "kd")]
+        maxima = [_rad(v[k]) for k in ("theta_max_deg", "alpha_max_deg", "rate_max_deg",
+                                       "delta_max_deg")]
+        return {
+            "vehicle": vehicle, "control": control, "effector": self._effector,
+            "time": v["time"], "step": _rad(v["step_deg"]), "jet_damping": v["jet_damping"],
+            "stated": None if None in gains else PidGains(*gains),
+            "maxima": tuple(maxima) if maxima[0] and maxima[3] else None,
+            "motor": self._motor.spec(self._effector)[0], "motor_kind": self._motor.kind,
+            "question": (vehicle_fingerprint(vehicle), control.question, self._effector,
+                         tuple(v[k] for k in ("time", "step_deg", "jet_damping", "kp", "ki", "kd",
+                                              "theta_max_deg", "alpha_max_deg", "rate_max_deg",
+                                              "delta_max_deg")),
+                         self._motor.kind, self._motor.spec(self._effector)[0])}
+
+    def use_gains(self, gains: PidGains) -> None:
+        """State these PID gains in place of the ones here; the result goes stale."""
+        self._values.update(kp=gains.kp, ki=gains.ki, kd=gains.kd)
+        self._on_upstream_changed()
 
     # -- computing -------------------------------------------------------------
 
     @Slot()
     def compute(self) -> None:
-        """The only entry point that computes."""
-        if not self.canCompute:
-            self._message = self.upstreamMessage or self.motorHint or (
-                "State the burn instant, the PID gains, θ_max and δ_max, the step and the gust.")
-            self.resultChanged.emit()
+        """Compute now; the caller waits (a motor on a large vehicle takes some seconds)."""
+        if self._steps is not None:
+            self._stop()
+            self.inputsChanged.emit()
+        if self._ready():
+            vehicle, control = self._vehicle(), self._control_result()
+            self._publish(vehicle, control, service.compute(
+                vehicle, control, self._inputs(), self._question()))
+
+    @Slot()
+    def start(self) -> None:
+        """Compute in short turns of the event loop; the page stays alive meanwhile."""
+        if self._steps is not None or not self._ready():
             return
         vehicle, control = self._vehicle(), self._control_result()
-        r = service.compute(vehicle, control, self._inputs(), self._question())
+        self._pending = (vehicle, control)
+        self._steps = service.compute_steps(vehicle, control, self._inputs(), self._question())
+        self._message = ""
+        self.inputsChanged.emit()
+        self.resultChanged.emit()
+        self._timer.start()
+
+    def _ready(self) -> bool:
+        if self.canCompute:
+            return True
+        self._message = self.upstreamMessage or self.motorHint or (
+            "State the burn instant, the PID gains, θ_max and δ_max, the step and the gust.")
+        self.resultChanged.emit()
+        return False
+
+    def _advance(self) -> None:
+        try:
+            next(self._steps)
+        except StopIteration as end:
+            vehicle, control = self._pending
+            self._stop()
+            self._publish(vehicle, control, end.value)
+            self.inputsChanged.emit()
+
+    def _stop(self) -> None:
+        """Drop a computation that is under way."""
+        self._timer.stop()
+        self._steps = self._pending = None
+
+    @Property(bool, notify=inputsChanged)
+    def busy(self) -> bool:
+        return self._steps is not None
+
+    def _publish(self, vehicle, control, r: service.PitchResult) -> None:
         self.computations += 1
         self._result = r
         if self._run >= len(service.run_labels(r)):
@@ -278,6 +352,8 @@ class PitchControlController(QObject):
 
     @Property(str, notify=resultChanged)
     def statusLabel(self) -> str:
+        if self._steps is not None:
+            return "Computing"
         if self._result is None:
             return "Not computed"
         if self.resultStale:
@@ -290,7 +366,8 @@ class PitchControlController(QObject):
 
     @Property(str, notify=resultChanged)
     def statusTone(self) -> str:
-        return {"Not computed": "neutral", "Computed": "success",
+        return {"Not computed": "neutral", "Computing": "neutral",
+                "Computed": "success",
                 "Refused": "error"}.get(self.statusLabel, "warning")
 
     @Property(str, notify=resultChanged)

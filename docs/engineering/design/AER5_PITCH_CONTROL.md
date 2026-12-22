@@ -154,6 +154,6 @@ pitch inertia.
 ## 7. Not in AER-5
 
 Yaw and roll; coupled pitch–yaw; gravity turn and trajectory (AER-6);
-time-varying q; gain and phase margins and frequency response (AER-5b);
+time-varying q; gain and phase margins and frequency response (built in AER-12);
 anti-windup; sensor noise and delay; flexible modes; thrust-damping formula
 (no source read); canard–tail vortex interference (AER-4b).

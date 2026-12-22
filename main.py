@@ -53,6 +53,7 @@ from rocketforge.application.analysis.vehicle_sizing_controller import VehicleSi
 from rocketforge.application.analysis.control_surface_controller import (
     ControlSurfaceController,
 )
+from rocketforge.application.analysis.pid_design_controller import PidDesignController
 from rocketforge.application.analysis.pitch_control_controller import (
     PitchControlController,
 )
@@ -523,6 +524,11 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     pitch_control = PitchControlController(vehicle_stability, control_surface, parent, actuators)
     qmlRegisterSingletonInstance(PitchControlController, QML_URI, 1, 0, "PitchControl",
                                  pitch_control)
+
+    # PID Design (AER-12): the gains Pitch Control could state, from the loop's
+    # distance to instability; computes only from its Design action.
+    pid_design = PidDesignController(vehicle_stability, pitch_control, parent)
+    qmlRegisterSingletonInstance(PidDesignController, QML_URI, 1, 0, "PidDesign", pid_design)
 
     # Flight Simulation (AER-6a): the 3-DOF pad-to-apogee flight of the same
     # vehicle; computes only from its Compute action.

@@ -304,6 +304,7 @@ CONTROLLER_SINGLETONS = {
     "EngineAnimation",
     "PropellantInventory", "PropellantTanks", "PropellantManagement", "TankPressurization", "FeedNetwork",
     "ReferenceEngines", "ReferenceCases", "VehicleStability", "FinDesign", "ControlSurface", "Actuators", "PitchControl",
+    "PidDesign",
     "FlightSimulation",
     "ControlledFlight", "ThreeAxisControl", "FlightDispersion", "VehicleSizing",
 }

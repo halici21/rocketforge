@@ -39,6 +39,7 @@ Pure, Qt-free, SI, angles in radians.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import numpy as np
@@ -69,12 +70,16 @@ __all__ = [
     "linear_model",
     "lqr_gain",
     "mode_of",
+    "panel_drive",
     "pitch_model",
+    "pitch_steps",
     "servo_loop_matrix",
 ]
 
 EFFECTORS = ("fins", "tvc")
 SAMPLES = 400                          # stored samples per response
+#: Airframe steps with a motor between two pauses of :func:`pitch_steps` (some 20 ms of work).
+PAUSE_STEPS = 400
 #: Airframe steps per actuator lag with a motor in the loop (AER-11 M3).
 MOTOR_LAG_STEPS = 5.0
 DIVERGENCE_ALPHA = math.radians(30.0)  # a response stops here: the linear model is meaningless
@@ -462,13 +467,14 @@ def _response(model: PitchModel, controller: str, scenario: str, step: float, ts
 
 def _simulate_motor(model: PitchModel, controller: str, scenario: str, pid: PidGains | None,
                     k, drive, hinge, duration: float, step: float, gust_alpha: float,
-                    dt_target: float) -> Response:
+                    dt_target: float) -> Iterator[None]:
     """The same loop with an AER-10 motor moving the panel (AER-11 M3).
 
     One step of the airframe: the command and the hinge load are predicted at
     its end as if the panel stood still, the drive moves the panel through it
     and adds what that motion does to the command, and RK4 takes the airframe
-    through it with that motion known.
+    through it with that motion known. A generator that pauses now and then and
+    returns the :class:`Response`.
     """
     a21, a22 = model.a[1][1], model.a[2][1]
     a33 = model.a[2][2]
@@ -501,6 +507,8 @@ def _simulate_motor(model: PitchModel, controller: str, scenario: str, pid: PidG
     ts, th_s, al_s, om_s, de_s = [0.0], [x[0]], [x[1]], [x[2]], [0.0]
     hits, squares, stopped, i = 0, 0.0, None, 0
     for i in range(1, steps + 1):
+        if i % PAUSE_STEPS == 0:
+            yield
         c0 = slow(x)
         wanted = max(-limit, min(limit, c0 - feedback[0] * drive.seen(state)))
         reading, hit = drive.reading(state, wanted)
@@ -551,8 +559,8 @@ def _duration(model: PitchModel, open_poles, closed_poles) -> float:
     return min(40.0, max(2.0, longest))
 
 
-def _motor_loop(vehicle, control: ControlAnalysis, model: PitchModel, spec, pid: PidGains, k):
-    """The drive of one panel and its loop at the stated condition: ``(MotorLoop, drive)``.
+def panel_drive(vehicle, control: ControlAnalysis, spec: ServoSpec | StepperSpec):
+    """The drive of one panel and its hinge load ``(H_alpha, H_delta)`` at the stated condition.
 
     The hinge arm is the one at the stated Mach, where the control force of the
     pitch model acts; AER-10 sizes the motor to the larger of two arms (M4).
@@ -562,7 +570,12 @@ def _motor_loop(vehicle, control: ControlAnalysis, model: PitchModel, spec, pid:
                                            surface.hinge_from_root_le), surface.max_deflection)
     per_radian = (control.state.dynamic_pressure * control.reference_area
                   * power.single_fin_cn_alpha * control.hinge.arm)
-    load = (per_radian * power.panel_alpha, per_radian * power.panel_deflection)
+    return drive, (per_radian * power.panel_alpha, per_radian * power.panel_deflection)
+
+
+def _motor_loop(vehicle, control: ControlAnalysis, model: PitchModel, spec, pid: PidGains, k):
+    """One panel's drive and its loop at the stated condition: ``(MotorLoop, drive)``."""
+    drive, load = panel_drive(vehicle, control, spec)
     pid_poles = lqr_poles = ()
     if drive.kind == SERVO:
         pid_poles, lqr_poles = (
@@ -622,6 +635,21 @@ def analyse_pitch(vehicle, control: ControlAnalysis, actuator: Actuator, effecto
     ``motor`` adds the four closed-loop responses again with that AER-10 motor
     on the panel in place of the stated lag; the gains stay (AER-11).
     """
+    steps = pitch_steps(vehicle, control, actuator, effector, t, pid, weights, step,
+                        gust_speed, jet_damping, motor)
+    while True:
+        try:
+            next(steps)
+        except StopIteration as end:
+            return end.value
+
+
+def pitch_steps(vehicle, control: ControlAnalysis, actuator: Actuator, effector: str,
+                t: float, pid: PidGains, weights: LqrWeights, step: float,
+                gust_speed: float, jet_damping: float | None = None,
+                motor: ServoSpec | StepperSpec | None = None) -> Iterator[None]:
+    """:func:`analyse_pitch` as a generator that pauses while a motor's responses are
+    integrated, so that a caller can redraw; its return value is the solution."""
     errors = []
     if effector not in EFFECTORS:
         errors.append(_error("PITCH_INPUT_INVALID", "Choose fins or thrust-vector control.",
@@ -712,11 +740,13 @@ def analyse_pitch(vehicle, control: ControlAnalysis, actuator: Actuator, effecto
         loop, drive = _motor_loop(vehicle, control, model, motor, pid, k)
         name = MOTOR_LABELS[loop.kind]
         dt = min(duration / 2000.0, lag / MOTOR_LAG_STEPS)
-        runs += tuple(
-            _simulate_motor(model, f"{law}, {name}", scenario, pid if law == "PID" else None, k,
-                            drive, (loop.hinge_alpha, loop.hinge_delta), duration, step,
-                            gust_alpha, dt)
-            for scenario in ("step", "gust") for law in ("PID", "LQR"))
+        for scenario in ("step", "gust"):
+            for law in ("PID", "LQR"):
+                yield
+                runs += ((yield from _simulate_motor(
+                    model, f"{law}, {name}", scenario, pid if law == "PID" else None, k,
+                    drive, (loop.hinge_alpha, loop.hinge_delta), duration, step,
+                    gust_alpha, dt)),)
         notes += _motor_notes(loop, runs[6:])
     for r in runs:
         if r.stopped_at is not None:

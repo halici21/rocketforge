@@ -176,6 +176,11 @@ QtObject {
         { key: "pitchcontrol", label: "Pitch Control", page: "PitchControlPage.qml",
           computed: true, solverNote: "RocketForge pitch dynamics · Box, Bishop & Hunt 2011; LQR (NumPy)",
           computedNote: "Linear pitch plane, frozen q, rigid body; PID and LQR with actuator limits" },
+        // PID Design (AER-12): the gain map of the Pitch Control loop, and the
+        // gains the M_s rule picks on it. Computes on Design.
+        { key: "piddesign", label: "PID Design", page: "PidDesignPage.qml",
+          computed: true, solverNote: "RocketForge loop design · Åström & Murray margins; Åström & Hägglund integral gain under a sensitivity limit",
+          computedNote: "Linear loop at one flight condition; actuator limits are left to Pitch Control and Controlled Flight" },
         // Flight Simulation (AER-6a): 3-DOF pad-to-apogee flight with the drag
         // build-up, wind and turbulence. Computes on Compute.
         { key: "flightsimulation", label: "Flight Simulation", page: "FlightSimulationPage.qml",
@@ -264,7 +269,7 @@ QtObject {
             // in later AER phases, control (VEHICLE_AERO_CONTROL_SCOPE.md).
             key: "vehicle", label: "Vehicle", short: "VEH", icon: "rocket",
             hasStatus: false,
-            groups: [ { label: "", items: keys(["vehiclesizing", "vehiclestability", "findesign", "controlsurface", "actuators", "pitchcontrol",
+            groups: [ { label: "", items: keys(["vehiclesizing", "vehiclestability", "findesign", "controlsurface", "actuators", "pitchcontrol", "piddesign",
                                                        "flightsimulation", "controlledflight", "threeaxiscontrol", "flightdispersion"]) } ]
         },
         {
