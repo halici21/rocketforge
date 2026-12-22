@@ -106,6 +106,9 @@ def _drive() -> dict:
     settle(0.2)
     out["pitch_stale"] = named("pitchStatus").property("text")
     named("pitchCompute").clicked.emit()
+    end = time.perf_counter() + 90            # it computes in turns (AER-12)
+    while p.property("busy") and time.perf_counter() < end:
+        settle(0.05)
     settle(0.4)
     out["pitch_runs"] = len(p.property("runNames"))
     p.setRun(8)
