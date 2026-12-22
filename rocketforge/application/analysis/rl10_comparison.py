@@ -95,7 +95,7 @@ from rocketforge.physics.compressible import FlowBranch, PerfectGas
 from rocketforge.physics.compressible.isentropic import mach_from_area_ratio
 from rocketforge.physics.fluids import FluidError, FluidProperty, FluidStateRequest
 
-__all__ = ["PAIR", "Rl10Outcome", "run_rl10_comparison", "stated_inputs"]
+__all__ = ["PAIR", "ChainRefused", "Rl10Outcome", "chain_basis", "run_rl10_comparison", "stated_inputs"]
 
 PAIR: Final = "sutton-o2-h2"
 #: LIQ-2 asks for a burn time. No compared row reads it.
@@ -403,8 +403,8 @@ def _fluid_rows(provider: Any, hydrogen: Any) -> dict[str, tuple[float, str]]:
 # the program's own chain, and the jacket heat on the printed throat
 # =============================================================================
 
-def _basis(requirement: EngineRequirement, settings: Mapping[str, Any]) -> Any:
-    """LIQ-2 to LIQ-6, as the pages run them. Raises ``_Refused`` with the first reason."""
+def chain_basis(requirement: EngineRequirement, settings: Mapping[str, Any], pair: str = PAIR) -> Any:
+    """LIQ-2 to LIQ-6, as the pages run them. Raises ``ChainRefused`` with the first reason."""
     from . import chamber_geometry_service as geometry
     from . import chamber_sizing_service as sizing
     from . import engine_concept_service as concept
@@ -413,18 +413,18 @@ def _basis(requirement: EngineRequirement, settings: Mapping[str, Any]) -> Any:
 
     def need(value: Any, issues: Any) -> Any:
         if value is None:
-            raise _Refused("; ".join(i.message for i in issues) or "no result")
+            raise ChainRefused("; ".join(i.message for i in issues) or "no result")
         return value
 
     definition = need(*trade.build_definition(requirement, settings["trade"]))
-    candidate = trade.evaluate_candidate(definition, PAIR)
+    candidate = trade.evaluate_candidate(definition, pair)
     if not candidate.metrics:
-        raise _Refused(candidate.message or "the chamber has no solution")
-    traded = trade.assemble_result(definition, (candidate,)).with_selection(PAIR)
+        raise ChainRefused(candidate.message or "the chamber has no solution")
+    traded = trade.assemble_result(definition, (candidate,)).with_selection(pair)
     point = need(*sizing.operating_point(traded, stale=False))
     sized = sizing.solve_sizing(need(*sizing.build_definition(point, sizing.SizingSettings())))
     if not sized.ok:
-        raise _Refused(sized.message)
+        raise ChainRefused(sized.message)
     shaped = geometry.solve_geometry(need(*geometry.build_definition(
         need(*geometry.throat_basis(sized, False)), settings["geometry"])))
     injected = injector.solve_injector(need(*injector.build_definition(
@@ -432,7 +432,7 @@ def _basis(requirement: EngineRequirement, settings: Mapping[str, Any]) -> Any:
     return need(*concept.resolve_basis(traded, sized, False, shaped, False, injected, False, None, False))
 
 
-class _Refused(ValueError):
+class ChainRefused(ValueError):
     """The chain stopped before a record."""
 
 
@@ -460,7 +460,7 @@ def _injected_rows(basis: Any, gas: HotGas) -> dict[str, tuple[float, str]]:
             oxidiser_temperature=point.oxidiser_temperature)),
         area_ratio=rl10.OVERALL["area_ratio"], frozen=False, enthalpy_gain=printed_enthalpy_gain())
     if heated is None:
-        raise _Refused("the heated chamber has no solution")
+        raise ChainRefused("the heated chamber has no solution")
     face = _si(rl10.OVERALL["chamber_pressure_psia"], "psia")
     return {
         "chamber_temperature": (heated.chamber_temperature, "K"),
@@ -580,7 +580,7 @@ def run_rl10_comparison(*, fluids: Any = None,
             refused.append(f"pumps of the real propellant: {error}")
 
     requirement, settings, inputs = stated_inputs()
-    solve = basis_for or _basis
+    solve = basis_for or chain_basis
     record = contour = heated = None
     channels: list[CaseComparison | None] = [None, None]
     heats: dict[str, tuple[float, str]] = {}
@@ -588,7 +588,7 @@ def run_rl10_comparison(*, fluids: Any = None,
         basis = solve(requirement, settings)
         gas, why = hot_gas(basis)
         if gas is None:
-            raise _Refused(why)
+            raise ChainRefused(why)
         relations["jacket_heat"] = (_jacket_heat(gas, inputs), "W")
         relations |= _injected_rows(basis, gas)
         radius = _shape()["throat_radius"]
@@ -610,9 +610,9 @@ def run_rl10_comparison(*, fluids: Any = None,
             point = replace(requirement, mixture_ratio=MixtureRatioPreference(MixtureRatioMode.EXPLICIT, ratio))
             gas, why = hot_gas(solve(point, settings))
             if gas is None:
-                raise _Refused(why)
+                raise ChainRefused(why)
             heats[rl10.heat_key(ratio)] = (_jacket_heat(gas, inputs), "W")
-    except (_Refused, HeatFluxError) as error:
+    except (ChainRefused, HeatFluxError) as error:
         refused.append(f"chamber chain: {error}")
     return Rl10Outcome(
         relations=compare(rl10.RL10A33A_1997, _seen(relations)), contour=contour,

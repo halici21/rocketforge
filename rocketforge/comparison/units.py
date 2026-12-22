@@ -84,6 +84,7 @@ _FACTORS: dict[str, tuple[str, float]] = {
     "lb/ft^3": ("density", _LB / 0.3048 ** 3),
     "W": ("power", 1.0),
     "Btu/s": ("power", _BTU),
+    "hp": ("power", 550.0 * 0.3048 * _LB * 9.80665),   # mechanical, 550 ft lbf/s
     "N*m": ("torque", 1.0),
     "lbf*in": ("torque", _LB * 9.80665 * 0.0254),
     "kg/s": ("mass_flow", 1.0),
