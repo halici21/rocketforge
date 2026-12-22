@@ -57,10 +57,14 @@ An explanation holds no number. A test reads every text of §5 for digits.
 
 ### 2.2 Not shown, because no model has it
 
-Pump or turbine speed, stage counts, blade shapes, the order of the wheels on a
-shaft, gears, valves, tanks; the direction of the coolant in the jacket, channels,
-wall thickness; where combustion is complete, a flame, a plume, a shock, a Mach or
-temperature field; a bell contour; the place of a turbopump around the chamber.
+Blade shapes, the order of the wheels on a shaft, valves, tanks; where combustion is
+complete, a flame, a plume, a shock, a Mach or temperature field; the place of a turbopump
+around the chamber.
+
+Later phases gave the ledger more than the page draws. A pump's or turbine's speed, stages
+and size (LIQ-16) and the coolant's direction, channels and wall thickness (LIQ-15) are
+rows in Engine Concept. The page does not draw them, and its words say "not drawn", never
+"not in the model". The bell contour (LIQ-14) is drawn (§6).
 
 ## 3. Two sources
 
@@ -168,10 +172,10 @@ the dimension lines (Dc, Dt, Ln and others) stand in words under the drawing.
 | --- | --- | --- | --- |
 | Turbopump | LIQ-8 §3.1–3.3, LIQ-10 §3 | pumps, turbine(s) and kick pump on their shafts, the rows, the power balance as bars | the same parts, no bars |
 | Drive gas | LIQ-8 §3.2, LIQ-10 §3.3–3.7 | gas generator or preburner(s) with O/F split; for an expander the jacket | the same, no split |
-| Cooling | LIQ-9 | the cooled wall to scale, two heat arrows, the coolant's inlet and outlet | an outline |
-| Injector and chamber | LIQ-5, LIQ-6 | chamber to scale, flows, Δp and velocity per branch | an outline |
-| Nozzle | LIQ-4, LIQ-11 | throat to exit to scale, the states at three stations | an outline |
-| Envelope | LIQ-11 | the engine in its envelope, dimension by dimension | an outline |
+| Cooling | LIQ-9, LIQ-14 | the cooled wall to scale, two heat arrows, the coolant's inlet and outlet | an outline |
+| Injector and chamber | LIQ-5, LIQ-6, LIQ-14 | chamber to scale, flows, Δp and velocity per branch | an outline |
+| Nozzle | LIQ-4, LIQ-11, LIQ-14 | throat to exit to scale, the states at three stations | an outline |
+| Envelope | LIQ-11, LIQ-14 | the engine in its envelope, dimension by dimension | an outline |
 
 **No scene for a part the engine lacks.** A pressure-fed engine has no turbopump and
 no drive gas; the scene says so and says why.
@@ -181,7 +185,7 @@ you, with its stream drawn upwards through a pump (low pressure to high) and dow
 through a turbine. The order on the shaft is not in the model. The label says both.
 
 **Coolant.** LIQ-9 balances the coolant's enthalpy and does not say which way it runs
-along the wall. The scene shows the cooled wall with heat crossing it, and the
+along the wall. A LIQ-15 channel states a route, and this scene does not draw it. The scene shows the cooled wall with heat crossing it, and the
 coolant as a separate strip from inlet to outlet. No mark runs along the wall. The
 scene needs a stated coolant; the expander's drive gas is that coolant, so its scene
 needs it too. The cooling scene does not need the cycle: a staged engine whose drive is
@@ -192,9 +196,18 @@ is the convention of the 3D viewport: they claim no velocity field. Propellant m
 end and gas marks begin at a fixed place that the label calls illustrative.
 
 **Geometry that is missing is not drawn.** Without a nozzle length (no nozzle shape
-stated) the section ends at the throat and the scene gives the ledger's reason. A
-bell has a length and no contour (LIQ-11 §3.1), so its wall is a dashed straight line
-and the label says so. A cone is drawn solid: the straight wall is its model.
+stated) the section ends at the throat and the scene gives the ledger's reason. Without a
+recorded contour a bell has only a length (LIQ-11 §3.1), so its wall is a dashed straight
+line and the label says so. A cone is drawn solid: the straight wall is its model.
+
+**A recorded contour is the wall** (LIQ-14 §3). The scene service makes the wall again from
+the record's own rows with the functions of `engineering.nozzle_contour` that made it, and
+draws it through that wall's stations. The four scenes then use the contour's cylinder and
+its length to the throat, because the rounded edge takes its volume from the cylinder; so
+Lf + Lc + Ln is L. The ledger has no row for the rounded part alone, so the chamber scene
+gives Lcyl and Lc in place of Lcyl and Lcon. The two halves are independent. A half without
+a contour keeps the wall of LIQ-5 or LIQ-11, and the label says which half is which. When
+the ledger has no engine length, no envelope is drawn.
 
 **Thrust** is an arrow against the gas. It shows the direction only, and its text says so.
 
@@ -278,7 +291,7 @@ another O/F needs a chemistry call.
 | A10 | scenes are data from Python, one renderer in QML | one QML file per component | geometry is tested without a window, and no relation enters QML |
 | A11 | the coolant runs in a strip apart from the wall | marks along the wall from the nozzle to the injector | LIQ-9 does not give the direction |
 | A12 | heat arrows at two places | a curve along the wall | the record has two heat fluxes |
-| A13 | the bell is a dashed straight line | a bell-shaped curve | no contour exists |
+| A13 | a bell without a recorded contour is a dashed straight line; one with a contour is drawn as recorded (§12.5) | a bell-shaped curve for every bell | no invented shape |
 | A14 | no geometry is filled in when a length is missing | a typical nozzle length | no invented number |
 | A15 | preview for the gas generator only | no preview, or all cycles | it is exact, immediate and needs no provider |
 | A16 | 2D scenes | Qt Quick 3D | 3D is an optional install here, so it could not carry the lesson; the 3D nozzle is in Rocket Performance (§11) |
@@ -395,3 +408,25 @@ The first rounds load components and fonts; from round 30 on there is no growth.
   platform lines run past the edge of the scrolled drawing at 1366 × 768; on the real
   display they do not, so judge that only there. This package does not have the two
   corrections.
+
+### 12.5 The recorded contour (2026-12-22)
+
+LIQ-14 to LIQ-16 were merged after this page. With a contour in the record the scenes were
+then wrong: they said that a bell has no contour, drew a straight wall, and showed Lf, Lc and
+Ln that missed L by 21 mm in the test case, because L used the contour and Lc did not. The
+cooled wall ended at the throat. Several texts denied a pump speed, channels or a coolant
+direction, which a record can now hold.
+
+- **Corrected** as §6 says. The page also no longer draws an engine length that the ledger
+  leaves open.
+- **Tests**: seven more; five fail on the old code. The drawn wall is read back from its
+  pixels and compared with a wall made by hand from the same numbers. No straight piece
+  leaves the wall by 0.2 px.
+- **Deliberate faults**: 12 of 12 caught.
+- **Looked at** on the real display: 13 scenes of five records with the stub gas (bell, cone,
+  one half only, refused, with a channel), 1920 × 1080 and 1366 × 768, dark and light; not
+  every combination. No QML warning.
+- **Full suite** (PySide6 6.12.0, CEA and CoolProp), in six processes side by side: 11 878
+  passed, 23 skipped, 0 failed.
+- **Not done**: the coolant's route, the channels and the pump sizes are not drawn. The
+  package was not built from this change.

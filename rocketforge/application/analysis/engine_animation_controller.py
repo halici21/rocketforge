@@ -44,7 +44,7 @@ MARK_RATE = 1.1
 SPEEDS = (0.5, 1.0, 2.0)
 MOTION_LABEL = ("MOVING MARKS SHOW DIRECTION ONLY: ONE SPEED FOR EVERY STREAM, NOT A FLOW RATE OR "
                 "A VELOCITY")
-WHEEL_LABEL = "A turning wheel means that the part turns. The model has no pump or turbine speed."
+WHEEL_LABEL = "A turning wheel means that the part turns. It does not show a speed."
 #: A press this close to a line picks it, in the drawing's own pixels.
 REACH = 9.0
 
