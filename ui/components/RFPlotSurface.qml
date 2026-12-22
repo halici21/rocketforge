@@ -53,6 +53,10 @@ Item {
         if (!(hi > lo) || !isFinite(lo) || !isFinite(hi))
             return [lo]
         var step = niceStep((hi - lo) / Math.max(1, target))
+        // An axis constant but for rounding: the step is too small to change
+        // a tick, and the loop below would never end (see RFLineChart).
+        if (step <= 2.3e-16 * Math.max(Math.abs(lo), Math.abs(hi)))
+            return [lo]
         var out = []
         var first = Math.ceil(lo / step - 1e-9) * step
         for (var v = first; v <= hi + step * 1e-9; v += step)

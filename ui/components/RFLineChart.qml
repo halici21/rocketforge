@@ -137,6 +137,12 @@ Item {
         if (!(hi > lo) || !isFinite(lo) || !isFinite(hi))
             return [lo]
         var step = niceStep((hi - lo) / Math.max(1, target))
+        // A curve that is constant but for rounding spans a step no larger
+        // than the spacing of the numbers themselves (2^-52 of the value).
+        // Adding it changes nothing and the loop below would never end, so
+        // the axis is a constant's: one tick.
+        if (step <= 2.3e-16 * Math.max(Math.abs(lo), Math.abs(hi)))
+            return [lo]
         var out = []
         var first = Math.ceil(lo / step - 1e-9) * step
         for (var v = first; v <= hi + step * 1e-9; v += step)
