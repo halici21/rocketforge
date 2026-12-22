@@ -1073,7 +1073,7 @@ Item {
                                 background: Rectangle {
                                     color: Theme.surfaceSunken
                                     border.width: 1
-                                    border.color: Theme.border
+                                    border.color: Theme.controlBorder
                                     radius: 4
                                 }
                                 onEditingFinished: FlightSimulation.setTable(text)

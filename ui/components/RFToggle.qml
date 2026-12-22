@@ -20,7 +20,7 @@ Switch {
         radius: 9
         color: control.checked ? Theme.accent : Theme.surfaceSunken
         border.width: Metrics.hairline
-        border.color: control.checked ? Theme.accent : Theme.border
+        border.color: control.checked ? Theme.accent : Theme.controlBorder
         opacity: control.enabled ? 1 : 0.45
 
         Behavior on color { ColorAnimation { duration: Motion.base } }

@@ -40,6 +40,9 @@ QtObject {
     readonly property color divider: palette.divider
     readonly property color border: palette.border
     readonly property color borderStrong: palette.borderStrong
+    // The line that says "this is an input": at least 3:1 on every surface
+    // of its palette (WCAG 2.2 SC 1.4.11). Card outlines stay on `border`.
+    readonly property color controlBorder: palette.controlBorder
 
     // Accent
     readonly property color accent: palette.accent
@@ -89,6 +92,7 @@ QtObject {
         readonly property color divider: "#2E3037"
         readonly property color border: "#383B44"
         readonly property color borderStrong: "#4A4E5A"
+        readonly property color controlBorder: "#757985"
 
         // Champagne: application state only -- selection, focus, the
         // primary action. Never a fill for a panel, a body, or decoration
@@ -146,6 +150,7 @@ QtObject {
         readonly property color divider: "#DED3BD"
         readonly property color border: "#D0C2A4"
         readonly property color borderStrong: "#B7A683"
+        readonly property color controlBorder: "#84734F"
 
         readonly property color accent: "#7D5E28"
         readonly property color accentHover: "#8F6E34"
