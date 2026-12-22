@@ -9,7 +9,9 @@ the axis 0..300000 read "0 50000 1e+5 2e+5 2e+5 3e+5 3e+5" and the tick at
 from __future__ import annotations
 
 import json
+import math
 import pathlib
+import threading
 
 import pytest
 from PySide6.QtCore import Q_ARG, Q_RETURN_ARG, QMetaObject, Qt, QUrl
@@ -53,10 +55,20 @@ RFLineChart {
 
     def call(axis, lo, hi):
         """[(tick value, label), ...], every label checked against the gutter"""
-        out = json.loads(QMetaObject.invokeMethod(
-            item, axis, Qt.DirectConnection, Q_RETURN_ARG("QVariant"),
-            Q_ARG("QVariant", float(lo)), Q_ARG("QVariant", float(hi))))
+        # a loop that never ends is stopped and fails, instead of hanging the run
+        guard = threading.Timer(5, lambda: engine.setInterrupted(True))
+        guard.start()
+        try:
+            out = QMetaObject.invokeMethod(
+                item, axis, Qt.DirectConnection, Q_RETURN_ARG("QVariant"),
+                Q_ARG("QVariant", float(lo)), Q_ARG("QVariant", float(hi)))
+        finally:
+            guard.cancel()
+            stopped = engine.isInterrupted()
+            engine.setInterrupted(False)
+        assert not stopped, f"{axis}({lo!r}, {hi!r}) did not return"
         assert warnings == []
+        out = json.loads(out)
         assert all(fits for _, _, fits in out), out
         return [(value, label) for value, label, _ in out]
 
@@ -142,3 +154,19 @@ def test_a_deep_zoom_loses_last_digits_and_never_the_first(chart, lo, span):
 ])
 def test_x_labels_are_thinned_before_they_touch(chart, widest, spacing, expected):
     assert chart("stride", widest, spacing)[0][0] == expected
+
+
+@pytest.mark.parametrize("value", [300.0, 1.4, 101325.0, 3614.97, 1024.0, -300.0, -1024.0, 1e-7, 1e12])
+@pytest.mark.parametrize("ulps", [1, 2, 3, 4, 8, 50])
+def test_a_curve_constant_but_for_rounding_ends(chart, value, ulps):
+    """A step too small to change the value once made the loop endless, and
+    the paint pass that called it froze the window."""
+    hi = value
+    for _ in range(ulps):
+        hi = math.nextafter(hi, math.inf)
+    for axis in ("yAxis", "xAxis"):
+        ticks = chart(axis, value, hi)
+        assert 1 <= len(ticks) <= 9
+        assert [v for v, _ in ticks] == sorted({v for v, _ in ticks})
+        for tick, label in ticks:
+            assert float(label) == pytest.approx(tick, rel=1e-3)
