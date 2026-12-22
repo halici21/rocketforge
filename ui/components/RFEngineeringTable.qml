@@ -499,15 +499,23 @@ Item {
 
                         Text {
                             id: cellText
-                            width: root.alignsLeft(index) && !speciesCell
-                                   ? parent.width - Metrics.spacing.m * 2 : implicitWidth
-                            elide: root.alignsLeft(index) && !speciesCell ? Text.ElideRight : Text.ElideNone
-                            anchors.right: root.alignsLeft(index)
-                                           ? undefined : parent.right
-                            anchors.left: root.alignsLeft(index)
-                                          ? parent.left : undefined
-                            anchors.rightMargin: Metrics.spacing.m
-                            anchors.leftMargin: Metrics.spacing.m
+                            // A word cell takes its column's width and
+                            // elides. Every other cell keeps its natural
+                            // width: `undefined` resets it. It must not read
+                            // implicitWidth: an elided Text works that out
+                            // only when first asked, by laying itself out
+                            // again, so asking from this binding was a loop
+                            // whenever new columns turned a live word cell
+                            // into a number cell.
+                            readonly property bool wordCell: root.alignsLeft(index) && !speciesCell
+                            width: wordCell ? parent.width - Metrics.spacing.m * 2 : undefined
+                            elide: wordCell ? Text.ElideRight : Text.ElideNone
+                            // Placed by x, not by a left or a right anchor:
+                            // while the kind changes both could be set for a
+                            // moment, and the cell then kept the word cell's
+                            // width, its number at the wrong edge.
+                            x: root.alignsLeft(index) ? Metrics.spacing.m
+                                                      : parent.width - width - Metrics.spacing.m
                             anchors.verticalCenter: parent.verticalCenter
                             // Only a species column gets formula
                             // subscripts; every other cell is a number
