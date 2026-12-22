@@ -195,6 +195,15 @@ def _drive() -> dict:
     out["flight_frame_label"] = named("flightFrameLabel").property("text")
     out["flight_theta_mid"] = flight.property("frameTheta")
     out["flight_computations_after_play"] = flight.computations
+    # the event labels, in the coordinates of the trajectory view, at one scale and stretched
+    stretch, view = named("flightStretch"), named("flightTrajectory")
+    for key, on in (("flight_labels", False), ("flight_labels_stretched", True)):
+        stretch.setProperty("checked", on); stretch.toggled.emit(); settle(0.5)
+        labels = [i for i in items(view) if i.objectName() == "flightEventLabel"]
+        out[key] = {i.property("text"): [i.mapToItem(view, i.boundingRect()).left(),
+                                         i.mapToItem(view, i.boundingRect()).right(),
+                                         view.property("width")] for i in labels}
+    stretch.setProperty("checked", False); stretch.toggled.emit(); settle(0.3)
     named("flightSource").selected.emit(1); settle(0.3)
     out["flight_status_after_source"] = named("flightStatus").property("text")
     out["flight_computations_after_source"] = flight.computations
@@ -404,6 +413,13 @@ def test_dispersion_page_runs_only_on_run(run):
     assert run["disp_status_after"].startswith("Run")
     assert run["disp_apogee_values"].startswith("mean ")
     assert run["disp_scatter_points"] == 3
+
+
+@pytest.mark.parametrize("scale", ["flight_labels", "flight_labels_stretched"])
+def test_flight_event_labels_stay_inside_the_view(run, scale):
+    assert len(run[scale]) == 3
+    cut = {text: box for text, box in run[scale].items() if box[0] < 0 or box[1] > box[2]}
+    assert cut == {}
 
 
 def test_six_dof_flight_shows_the_ground_track_and_the_roll(run):
