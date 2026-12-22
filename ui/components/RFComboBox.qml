@@ -159,8 +159,8 @@ Item {
         height: box.activeFocus || box.popup.visible ? 1.5 : Metrics.hairline
         color: !root.enabled ? Theme.divider
              : (box.activeFocus || box.popup.visible) ? Theme.accent
-             : hover.hovered ? Theme.borderStrong
-             : Theme.border
+             : hover.hovered ? Theme.textMuted
+             : Theme.controlBorder
 
         Behavior on color { ColorAnimation { duration: Motion.fast } }
         Behavior on height { NumberAnimation { duration: Motion.fast } }

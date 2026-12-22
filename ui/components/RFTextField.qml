@@ -79,8 +79,8 @@ Item {
         height: input.activeFocus ? 1.5 : Metrics.hairline
         color: !root.enabled ? Theme.divider
              : input.activeFocus ? Theme.accent
-             : hover.hovered ? Theme.borderStrong
-             : Theme.border
+             : hover.hovered ? Theme.textMuted
+             : Theme.controlBorder
 
         Behavior on color { ColorAnimation { duration: Motion.fast } }
         Behavior on height { NumberAnimation { duration: Motion.fast } }

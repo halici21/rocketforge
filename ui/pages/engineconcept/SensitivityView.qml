@@ -80,7 +80,8 @@ ColumnLayout {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 1
-            color: input.activeFocus ? Theme.accent : Theme.border
+            color: !field.enabled ? Theme.divider
+                 : input.activeFocus ? Theme.accent : Theme.controlBorder
         }
     }
     component Head: Text {
