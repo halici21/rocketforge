@@ -43,6 +43,7 @@ from rocketforge.engine.requirement import (
     PropellantMode,
     PropellantPreference,
 )
+from rocketforge.engine.turbopump import TurbopumpInputs
 from rocketforge.engineering.heat_transfer import coolant_fluid
 from rocketforge.engineering.power_cycle import (
     BalanceError,
@@ -302,9 +303,13 @@ def _ssme_loop(gases: Mapping[str, DriveGasState], heads: Mapping[str, float] | 
 # the record (§4.4, §5)
 # =============================================================================
 
-def stated_inputs(engine: str, gases: Mapping[str, DriveGasState]
+def stated_inputs(engine: str, gases: Mapping[str, DriveGasState], hydrogen_inlet: float | None = None
                   ) -> tuple[EngineRequirement, dict[str, Any], ConceptInputs]:
-    """Everything the record's step states: the requirement, the sizing-to-injector settings, the power inputs."""
+    """Everything the record's step states: the requirement, the sizing-to-injector settings, the power inputs.
+
+    ``hydrogen_inlet`` [K] makes the SSME's hydrogen pump the real propellant's (T2). Its stages are not stated: the
+    printed efficiency is the whole pump's.
+    """
     from .chamber_geometry_service import GeometrySettings
     from .injector_service import BranchSettings
     from .propellant_trade_service import TradeSettings
@@ -355,7 +360,8 @@ def stated_inputs(engine: str, gases: Mapping[str, DriveGasState]
     settings = {"trade": TradeSettings(performance_basis=PerformanceBasis.IDEAL_AREA_RATIO,
                                        area_ratio=sp8107.AREA_RATIO[engine]),
                 "geometry": GeometrySettings(**SHAPE), "oxidiser": branch("oxidiser"), "fuel": branch("fuel")}
-    return requirement, settings, ConceptInputs(power=power)
+    return requirement, settings, ConceptInputs(
+        power=power, turbopump=TurbopumpInputs(fuel_inlet_temperature=hydrogen_inlet))
 
 
 #: compared key -> the record's row.
@@ -421,7 +427,11 @@ def _run(engine: str, fluids: Any, burner: Burner | None, basis_for: Callable[..
                 real_loop = _ssme_loop(gases, heads)
             except LoopError as error:
                 refused.append(f"loop of the real propellant: {error}")
-        requirement, settings, inputs = stated_inputs(engine, gases)
+        inlet = None
+        if engine == "ssme" and "pump_head:fuel" in real:        # its inlet temperature was found there
+            pump = sp8107.PUMPS[engine]["fuel"]
+            inlet = inlet_temperature(fluids, "LH2", _si(pump.density, "lb/ft^3"), _si(pump.inlet_pressure, "psia"))
+        requirement, settings, inputs = stated_inputs(engine, gases, inlet)
         try:
             basis = (basis_for or chain_basis)(requirement, settings, _PROPELLANTS[engine][0])
             record = concept.record_concept(basis, inputs)

@@ -68,13 +68,16 @@ SENSITIVITY_ROLES = ("inputKey", "inputLabel", "inputUnit", "inputValue", "elast
 GAS_GENERATOR_NOTE = (
     "The LIQ-6 required pressure is read as the pump discharge, so its loss terms must "
     "cover pump discharge to injector. Each pump also carries its share of the "
-    "gas-generator flow. The model takes a constant density through a pump, which is "
-    "poorer for liquid hydrogen. State the exhaust Isp as 0 when the exhaust gives no "
+    "gas-generator flow. The model takes a constant density through a pump; a liquid-hydrogen "
+    "pump takes the real propellant once its inlet temperature is stated in the turbopump "
+    "inputs, and its efficiency is then each stage's if the stages are stated too. State the exhaust Isp as 0 when the exhaust gives no "
     "thrust. The NASA CEA gas counts the work of the pumps that feed the generator. Stated "
     "gas T, cp and γ replace it; leave them empty to use CEA.")
 _SERIES = ("The turbine exhaust enters the main chamber, so the turbine's pressure drop is added "
            "to the pump discharge. Every LIQ-6 loss term is read as upstream of the turbine. The "
-           "model takes a constant density through a pump, which is poorer for liquid hydrogen. ")
+           "model takes a constant density through a pump; a liquid-hydrogen pump takes the real "
+           "propellant once its inlet temperature is stated in the turbopump inputs, and its efficiency "
+           "is then each stage's if the stages are stated too. ")
 #: cycle -> (section title, note). A cycle without a model has no entry.
 POWER_SECTIONS = {
     CyclePreference.GAS_GENERATOR: ("Power balance · gas generator", GAS_GENERATOR_NOTE),

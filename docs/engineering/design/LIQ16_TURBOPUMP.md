@@ -90,7 +90,8 @@ the stated efficiency, and H is the sum of the stages' isentropic heads *(settle
 so warm the second stage's liquid, as in the machine: for the RL10's hydrogen pump the two-stage H is 2.5 % above one
 compression over the whole rise. With no losses the split changes nothing.
 
-H is set beside the power balance's head `Δp/(ρ g₀)` as a ratio. The power balance keeps its own (§9 T2).
+H is set beside the power balance's head `Δp/(ρ g₀)` as a ratio. The power balance keeps its own (§9 T2); since
+2026-12-22 a hydrogen pump's balance uses H itself ([T2_REAL_HYDROGEN_PUMP_WORK.md](T2_REAL_HYDROGEN_PUMP_WORK.md)).
 
 ### 3.4 Each stage
 
@@ -133,7 +134,7 @@ chooses nothing.
 
 ## 5. What it leaves out, and which way that errs
 
-- **The power balance is not changed** (§9 T2). For liquid hydrogen at high pressure the constant-density work is too
+- **The power balance is not changed** (§9 T2), until [T2](T2_REAL_HYDROGEN_PUMP_WORK.md) did so for hydrogen. For liquid hydrogen at high pressure the constant-density work is too
   high; the ratio row shows by how much.
 - **Thermodynamic suppression head** (§3.2): the suction check is conservative for LH2 and LOX.
 - **The inlet velocity head and the NPSH margin.** [8109] p. 63 asks for an inlet NPSH of at least 3, 2.3 or 1.3 times
@@ -195,7 +196,7 @@ There is no drawing.
 | # | Decision | Alternative not taken |
 | --- | --- | --- |
 | T1 | speed, stages and head coefficient are stated; the record computes from them | choosing the speed or the stage count for the designer, which is optimisation (scope §7) |
-| T2 | the real-fluid head is set beside the power balance's, which keeps its own | feeding it back: the loop solver of LIQ-10 is built on a pump work linear in pressure, and changing it changes every cycle's closure; LIQ-17 can weigh it |
+| T2 | the real-fluid head is set beside the power balance's, which keeps its own | feeding it back: the loop solver of LIQ-10 is built on a pump work linear in pressure, and changing it changes every cycle's closure; LIQ-17 can weigh it. **Reopened for hydrogen on 2026-12-22** after VAL-3 |
 | T3 | the inlet temperature is a LIQ-16 input | LIQ-3's reactant temperature, which is the reference state of the chemistry and not a tank |
 | T4 | vapour pressure by bisection on the fluid model's phase | a new property in the frozen fluid package |
 | T5 | the suction limit is the designer's, and [8109]'s two values are named on the page | one value fixed in the code, which would assume the inducer |
@@ -308,7 +309,7 @@ the field calling the power slot) are caught by the page test.
 
 ## 12. Left for others
 
-- **Feeding the real head back into the power balance** (§9 T2). For the RL10 it would lower the hydrogen pump's work
+- **Feeding the real head back into the power balance** (§9 T2): done for hydrogen, open for the rest. For the RL10 it would lower the hydrogen pump's work
   by about 1.2 % and so the turbine's.
 - **The NPSH margin** `c_m1²/2g` of [8109] p. 63, which needs the inlet diameter.
 - **Thermodynamic suppression head** for LH2 and LOX ([8052] p. 13).

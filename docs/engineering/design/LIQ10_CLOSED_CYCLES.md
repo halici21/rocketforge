@@ -129,7 +129,10 @@ For such a system Newton's method started from p = p_out rises monotonically
 to the **lowest** solution. At an iterate below it, concavity gives
 J d ≥ −g > 0 for the step d ≥ 0 to the solution, so J is an M-matrix there.
 Therefore, if J stops being one, **no solution exists**. This gives a proof of
-"does not close", not a failed search.
+"does not close", not a failed search. A hydrogen pump with the real
+propellant's work is slightly concave in p;
+[T2_REAL_HYDROGEN_PUMP_WORK.md](T2_REAL_HYDROGEN_PUMP_WORK.md) §4.2 makes the
+argument again for one shaft, and tests it for two.
 
 The lowest solution is the design one: [SP] §2.2.3 minimises the turbine
 pressure ratio to minimise pump discharge pressure. The other solution, at a

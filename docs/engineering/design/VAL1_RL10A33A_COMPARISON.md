@@ -233,6 +233,11 @@ The full table is `LIQ16_TURBOPUMP.md` §10. No row that existed before moved. I
 - In the record the oxidiser pump's torque is 1.6 % low, and with the channel the turbine's is 2.8 % low.
 - The power balance's constant-density head is 1.3 % high for the hydrogen pump and 0.26 % for the oxygen pump.
 
+### 7.6 After T2
+
+The record's hydrogen pump now takes the real propellant's work (`T2_REAL_HYDROGEN_PUMP_WORK.md` §7). Two of the 66 rows
+moved, both on the record with the channel: turbine torque -2.8 % to -3.9 %, turbine flow -40.6 % to -41.3 %.
+
 ## 8. Tests
 
 `tests/comparison/test_rl10a33a_1997.py` pins the print and checks it against itself: each pump row is one machine, the

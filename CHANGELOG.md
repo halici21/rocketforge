@@ -43,6 +43,10 @@ is not feature-complete, so a 1.0.0 would overstate it — see
   recorded as not printed: 18,616 lb for `CFG-F1` and 7,750 lb for `CFG-RS25-SLS`.
 
 ### Changed
+- Engine Concept: a liquid-hydrogen pump whose inlet temperature is stated now takes the real propellant's work in the
+  power balance of every cycle, in place of a constant density. This changes the computed power of such engines; record
+  them again to get the new values. Other propellants are unchanged. See
+  [docs/engineering/design/T2_REAL_HYDROGEN_PUMP_WORK.md](docs/engineering/design/T2_REAL_HYDROGEN_PUMP_WORK.md).
 - Reference engines: the regression-candidate check no longer counts a recorded vacuum and a recorded sea-level thrust
   or Isp as a disagreement. No configuration's status changes, and the candidates stay J-2 and J-2S. No hard regression
   is accepted, as before.

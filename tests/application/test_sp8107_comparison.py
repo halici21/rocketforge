@@ -267,6 +267,18 @@ def test_the_real_loop_uses_the_real_heads(monkeypatch):
     assert seen == [None, {name: real[f"pump_head:{name}"][0] for name in sp8107.PUMPS["ssme"]}]
 
 
+def test_the_ssme_record_states_the_hydrogen_inlet_and_no_stages(monkeypatch):
+    """T2: the record's hydrogen pump is the real one, at the temperature of the printed density."""
+    seen, original = [], val3.stated_inputs
+    monkeypatch.setattr(val3, "stated_inputs", lambda *args: seen.append(original(*args)[2].turbopump) or original(*args))
+    for run in (val3.run_ssme_comparison, val3.run_f1_comparison):
+        run(fluids=Liquid(), burner=burner, basis_for=no_chamber)
+    pump = sp8107.PUMPS["ssme"]["fuel"]
+    inlet = val3.inlet_temperature(Liquid(), "LH2", val3._si(pump.density, "lb/ft^3"),
+                                   val3._si(pump.inlet_pressure, "psia"))
+    assert seen == [val3.TurbopumpInputs(fuel_inlet_temperature=inlet), val3.TurbopumpInputs()]
+
+
 def test_the_service_holds_no_verdict_and_no_result():
     """Printed values live in the case module; this one holds inputs and searches only."""
     numbers = {node.value for node in ast.walk(ast.parse(inspect.getsource(val3)))
@@ -288,6 +300,8 @@ def test_the_real_comparison_reports_and_never_judges(engine, monkeypatch):
         assert {row.verdict for row in step.rows} == {COMPARED}
         assert all(math.isfinite(row.observed) and row.observed > 0.0 for row in step.rows)
     # the record reaches the gas the drive step inferred: the printed temperature, at the F-1's stated state
+    real = "one compression at the pump's efficiency" in out.concept.row("cycle.pump_head.fuel").note
+    assert real is (engine == "ssme")
     if engine == "f1":
         assert out.concept.row("cycle.turbine_gas_temperature").value == pytest.approx(
             (1450.0 + 459.67) / 1.8, rel=1e-6)

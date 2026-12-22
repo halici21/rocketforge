@@ -90,7 +90,9 @@ SI units. `b` is a branch, oxidiser or fuel.
 The gas-generator flow passes through the pumps (scope D3.3). The density is
 constant through the pump. That is a good approximation for dense liquids
 and a poorer one for liquid hydrogen, whose compressibility is neglected; the
-page states this.
+page states this. Since 2026-12-22 a hydrogen pump whose inlet temperature is
+stated takes the real propellant's work instead
+([T2_REAL_HYDROGEN_PUMP_WORK.md](T2_REAL_HYDROGEN_PUMP_WORK.md)).
 
 ### 3.2 Gas generator and turbine
 
