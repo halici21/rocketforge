@@ -1,4 +1,4 @@
-"""The vehicle around the engine (AER-1..AER-8): geometry, mass, stability, fins,
+"""The vehicle around the engine (AER-1..AER-10): geometry, mass, stability, fins,
 control surfaces, pitch control, drag, flight, controlled flight and sizing.
 
 Pure, Qt-free, SI. Positions are measured aft from the nose tip.
@@ -6,6 +6,22 @@ Pure, Qt-free, SI. Positions are measured aft from the nose tip.
 
 from __future__ import annotations
 
+from .actuator import (
+    ActuatorAnalysis,
+    PanelLoad,
+    ResponseMetrics,
+    ServoResult,
+    ServoSpec,
+    StepperResult,
+    StepperSpec,
+    analyse_actuators,
+    panel_inertia,
+    panel_load,
+    servo_bandwidth,
+    servo_torque,
+    stepper_current,
+    stepper_torque,
+)
 from .ascent import Ascent, AscentSample, AscentStart, fly_point_mass
 from .control import (
     CG_CLEARANCE_CALIBERS,
@@ -138,6 +154,20 @@ from .three_axis import (
 )
 
 __all__ = [
+    "ActuatorAnalysis",
+    "PanelLoad",
+    "ResponseMetrics",
+    "ServoResult",
+    "ServoSpec",
+    "StepperResult",
+    "StepperSpec",
+    "analyse_actuators",
+    "panel_inertia",
+    "panel_load",
+    "servo_bandwidth",
+    "servo_torque",
+    "stepper_current",
+    "stepper_torque",
     "AxisRun",
     "AxisSample",
     "CouplingPoint",

@@ -31,6 +31,17 @@ ROW_ROLES = ("key", "label", "rowValue", "unit", "note")
 # Inputs as the page states them (degrees in the application layer only).
 FIELDS = ("hinge", "max_deflection_deg", "mach", "altitude", "alpha_deg", "torque",
           "rate_deg", "bandwidth", "gimbal_x", "gimbal_deg")
+# The stated actuator: it changes no hinge load, so Actuators (AER-10) ignores it.
+ACTUATOR_FIELDS = ("torque", "rate_deg", "bandwidth")
+
+
+def _load_part(question):
+    """A question without the stated actuator's fields."""
+    if question is None:
+        return None
+    fingerprint, fin_index, values = question
+    return (fingerprint, fin_index,
+            tuple(v for k, v in zip(FIELDS, values) if k not in ACTUATOR_FIELDS))
 
 
 def _number(text: str) -> tuple[bool, float | None]:
@@ -204,6 +215,24 @@ class ControlSurfaceController(QObject):
 
     def result(self):
         return self._result
+
+    def load_question(self):
+        """The current question less the stated actuator (AER-10 reads only the load)."""
+        return _load_part(self._question())
+
+    def result_load_question(self):
+        return None if self._result is None else _load_part(self._result.question)
+
+    def state_actuator(self, torque: float | None, rate: float | None,
+                       bandwidth: float | None) -> None:
+        """Replace the stated actuator (N m, rad/s, Hz); the result goes stale."""
+        values = {"torque": torque, "rate_deg": None if rate is None else math.degrees(rate),
+                  "bandwidth": bandwidth}
+        if all(self._values[k] == v for k, v in values.items()):
+            return
+        self._values.update(values)
+        self.inputsChanged.emit()
+        self.resultChanged.emit()
 
     def _analysis(self):
         return None if self._result is None else self._result.solution.value

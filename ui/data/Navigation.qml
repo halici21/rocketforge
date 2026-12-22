@@ -166,6 +166,11 @@ QtObject {
         { key: "controlsurface", label: "Control Surfaces", page: "ControlSurfacePage.qml",
           computed: true, solverNote: "RocketForge control · NACA Report 1307, OpenRocket Eqs. 3.34–3.36",
           computedNote: "Subsonic all-moving panels and TVC; canard–tail interference not modelled" },
+        // Actuators (AER-10): a DC servo and a hybrid stepper against the hinge
+        // load of Control Surfaces. Computes on Compute.
+        { key: "actuators", label: "Actuators", page: "ActuatorPage.qml",
+          computed: true, solverNote: "RocketForge DC servo and hybrid stepper · Jones, AN907, maxon key information",
+          computedNote: "One panel, frozen hinge load; winding inductance (servo), detent torque and drive resonance (stepper) not modelled" },
         // Pitch Control (AER-5): linear pitch-plane dynamics, PID and LQR with
         // the stated actuator, step and gust responses. Computes on Compute.
         { key: "pitchcontrol", label: "Pitch Control", page: "PitchControlPage.qml",
@@ -259,7 +264,7 @@ QtObject {
             // in later AER phases, control (VEHICLE_AERO_CONTROL_SCOPE.md).
             key: "vehicle", label: "Vehicle", short: "VEH", icon: "rocket",
             hasStatus: false,
-            groups: [ { label: "", items: keys(["vehiclesizing", "vehiclestability", "findesign", "controlsurface", "pitchcontrol",
+            groups: [ { label: "", items: keys(["vehiclesizing", "vehiclestability", "findesign", "controlsurface", "actuators", "pitchcontrol",
                                                        "flightsimulation", "controlledflight", "threeaxiscontrol", "flightdispersion"]) } ]
         },
         {

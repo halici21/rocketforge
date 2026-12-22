@@ -56,6 +56,7 @@ from rocketforge.application.analysis.control_surface_controller import (
 from rocketforge.application.analysis.pitch_control_controller import (
     PitchControlController,
 )
+from rocketforge.application.analysis.actuator_controller import ActuatorController
 from rocketforge.application.analysis.controlled_flight_controller import (
     ControlledFlightController,
 )
@@ -511,6 +512,11 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     control_surface = ControlSurfaceController(vehicle_stability, parent)
     qmlRegisterSingletonInstance(ControlSurfaceController, QML_URI, 1, 0, "ControlSurface",
                                  control_surface)
+
+    # Actuators (AER-10): a DC servo and a stepper motor against the hinge load
+    # Control Surfaces computed; computes only from its Compute action.
+    actuators = ActuatorController(vehicle_stability, control_surface, parent)
+    qmlRegisterSingletonInstance(ActuatorController, QML_URI, 1, 0, "Actuators", actuators)
 
     # Pitch Control (AER-5): the linear pitch-plane model, PID and LQR with
     # the actuator Control Surfaces states; computes only from its Compute action.
