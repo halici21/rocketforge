@@ -9,8 +9,6 @@ its own nodes and edges only, with a deterministic, presentation-only layout.
 """
 from __future__ import annotations
 
-import os
-
 import pytest
 
 from rocketforge.application.analysis import reference_engine_view as view
@@ -369,12 +367,8 @@ def test_every_arrowhead_points_into_its_target(catalog):
 
 
 @pytest.fixture(scope="module")
-def controller():
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtCore import QCoreApplication
-
+def controller(qt_app):
     from rocketforge.application.analysis.reference_engine_controller import ReferenceEngineController
-    _app = QCoreApplication.instance() or QCoreApplication([])
     return ReferenceEngineController()
 
 

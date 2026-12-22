@@ -86,10 +86,12 @@ def test_settle_dispatches_deferred_deletion():
 
 
 def test_the_object_lifecycle_control_demonstrates_the_trap():
-    from PySide6.QtCore import QCoreApplication
+    from PySide6.QtGui import QGuiApplication
     import sys
 
-    app = QCoreApplication.instance() or QCoreApplication(sys.argv[:1])
+    # The process keeps one application object: a QCoreApplication here would leave
+    # every later test without a GUI, and QML text then crashes the interpreter.
+    app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
     result = harness().control_e_object_lifecycle(app)
     assert result["pass"], result
     # the point of the control: processEvents() alone leaves them all alive

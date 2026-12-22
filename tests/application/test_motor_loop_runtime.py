@@ -105,8 +105,11 @@ def _drive() -> dict:
     named("pitchMotor").selected.emit(1)
     settle(0.2)
     out["pitch_stale"] = named("pitchStatus").property("text")
-    named("pitchCompute").clicked.emit()
-    settle(0.4)
+    named("pitchCompute").clicked.emit()       # computes in turns of the event loop
+    end = time.perf_counter() + 60
+    while p.property("busy") and time.perf_counter() < end:
+        settle(0.05)
+    settle(0.3)
     out["pitch_runs"] = len(p.property("runNames"))
     p.setRun(8)
     p.setFrame(30)
