@@ -7,6 +7,9 @@ and computes **only** from :meth:`compute`. A change of vehicle, of the
 Control Surfaces result or of an input re-announces state; a result whose
 question has moved is reported stale. The response player reads stored
 frames and computes nothing.
+
+A motor that Actuators states can take the place of the stated actuator in
+four more responses (AER-11); ``actuator_source`` is that page's controller.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from rocketforge.engineering.vehicle import PidGains
 
 from ..rowmodel import RowListModel
 from . import pitch_control_service as service
+from .motor_choice import MOTOR_NAMES, MotorChoice
 
 __all__ = ["PitchControlController"]
 
@@ -58,10 +62,12 @@ class PitchControlController(QObject):
     resultChanged = Signal()
     frameChanged = Signal()
 
-    def __init__(self, vehicle_source, control_source, parent: QObject | None = None) -> None:
+    def __init__(self, vehicle_source, control_source, parent: QObject | None = None,
+                 actuator_source=None) -> None:
         QObject.__init__(self, parent)
         self._source = vehicle_source
         self._control = control_source
+        self._motor = MotorChoice(actuator_source)
         self._effector = "fins"
         self._values: dict[str, float | None] = dict.fromkeys(FIELDS)
         self._seeded_for: str | None = None
@@ -84,6 +90,8 @@ class PitchControlController(QObject):
         self._assumptions.set_rows(service.assumptions())
         vehicle_source.resultChanged.connect(self._on_vehicle_changed)
         control_source.resultChanged.connect(self._on_upstream_changed)
+        if actuator_source is not None:
+            actuator_source.inputsChanged.connect(self._on_motor_stated)
 
     # -- inputs ----------------------------------------------------------------
 
@@ -109,6 +117,10 @@ class PitchControlController(QObject):
                 "step_deg": deg(p["step"]), "gust": p["gust"], "jet_damping": None}
         self._on_upstream_changed()
 
+    def _on_motor_stated(self) -> None:
+        if self._motor.wanted:
+            self._on_upstream_changed()
+
     def _on_upstream_changed(self) -> None:
         self.inputsChanged.emit()
         self.resultChanged.emit()
@@ -130,14 +142,36 @@ class PitchControlController(QObject):
         return service.PitchInputs(
             self._effector, v["time"], PidGains(v["kp"], v["ki"], v["kd"]),
             _rad(v["theta_max_deg"]), _rad(v["alpha_max_deg"]), _rad(v["rate_max_deg"]),
-            _rad(v["delta_max_deg"]), _rad(v["step_deg"]), v["gust"], v["jet_damping"])
+            _rad(v["delta_max_deg"]), _rad(v["step_deg"]), v["gust"], v["jet_damping"],
+            self._motor.spec(self._effector)[0])
 
     def _question(self):
         vehicle, control = self._vehicle(), self._control_result()
         if vehicle is None or control is None:
             return None
         return (vehicle_fingerprint(vehicle), control.question, self._effector,
-                tuple(self._values[k] for k in FIELDS))
+                tuple(self._values[k] for k in FIELDS), self._motor.kind,
+                self._motor.spec(self._effector)[0])
+
+    @Slot(int)
+    def setMotor(self, index: int) -> None:
+        """Choose what moves the panel: 0 the stated actuator, 1 the servo, 2 the stepper."""
+        if self._motor.choose(index):
+            self.inputsChanged.emit()
+            self.resultChanged.emit()
+
+    @Property("QVariantList", constant=True)
+    def motorNames(self):
+        return list(MOTOR_NAMES)
+
+    @Property(int, notify=inputsChanged)
+    def motorIndex(self) -> int:
+        return self._motor.index
+
+    @Property(str, notify=inputsChanged)
+    def motorHint(self) -> str:
+        """Why the chosen motor cannot take part; empty when it can."""
+        return self._motor.spec(self._effector)[1]
 
     @Slot(str, str)
     def setInput(self, key: str, text: str) -> None:
@@ -187,7 +221,8 @@ class PitchControlController(QObject):
 
     @Property(bool, notify=inputsChanged)
     def canCompute(self) -> bool:
-        return self._question() is not None and self._inputs() is not None
+        return (self._question() is not None and self._inputs() is not None
+                and self.motorHint == "")
 
     # -- computing -------------------------------------------------------------
 
@@ -195,7 +230,7 @@ class PitchControlController(QObject):
     def compute(self) -> None:
         """The only entry point that computes."""
         if not self.canCompute:
-            self._message = self.upstreamMessage or (
+            self._message = self.upstreamMessage or self.motorHint or (
                 "State the burn instant, the PID gains, θ_max and δ_max, the step and the gust.")
             self.resultChanged.emit()
             return
@@ -203,6 +238,8 @@ class PitchControlController(QObject):
         r = service.compute(vehicle, control, self._inputs(), self._question())
         self.computations += 1
         self._result = r
+        if self._run >= len(service.run_labels(r)):
+            self._run = 0
         self._message = ""
         self._model_rows.set_rows(service.model_rows(r))
         self._controller_rows.set_rows(service.controller_rows(r))
@@ -338,9 +375,14 @@ class PitchControlController(QObject):
 
     # -- the response player ---------------------------------------------------
 
-    @Property("QVariantList", constant=True)
+    @Property("QVariantList", notify=resultChanged)
     def runNames(self):
-        return [label for _, _, label in service.RUNS]
+        return service.run_labels(self._result)
+
+    @Property(bool, notify=frameChanged)
+    def stepRun(self) -> bool:
+        """The shown response answers the attitude step, not the gust."""
+        return service.run_labels(self._result)[self._run].startswith("Step")
 
     @Property(int, notify=frameChanged)
     def runIndex(self) -> int:
@@ -349,7 +391,7 @@ class PitchControlController(QObject):
     @Slot(int)
     def setRun(self, index: int) -> None:
         """Choose the response the side view plays. Reads stored runs; computes nothing."""
-        if not 0 <= index < len(service.RUNS) or index == self._run:
+        if not 0 <= index < len(service.run_labels(self._result)) or index == self._run:
             return
         self._run = index
         if self._result is not None:
@@ -403,6 +445,6 @@ class PitchControlController(QObject):
         if not self._frames:
             return ""
         f = self._frames[self._frame]
-        return (f"{service.RUNS[self._run][2]} · t {f['t']:.3g} s · θ "
+        return (f"{service.run_labels(self._result)[self._run]} · t {f['t']:.3g} s · θ "
                 f"{math.degrees(f['theta']):.2f}° · α {math.degrees(f['alpha']):.2f}° · "
                 f"δ {math.degrees(f['delta']):.2f}°")

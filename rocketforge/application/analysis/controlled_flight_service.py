@@ -37,6 +37,7 @@ from rocketforge.engineering.vehicle.controlled_flight import (
 from rocketforge.engineering.vehicle.flight import ALPHA_CHECK_Q_FRACTION
 
 from . import pitch_control_service
+from .motor_choice import motor_note
 
 __all__ = [
     "CURVE_KEYS",
@@ -54,6 +55,8 @@ __all__ = [
     "fly",
     "frame_at",
     "guides",
+    "motor_rows",
+    "motor_text",
     "outcome",
     "run_rows",
     "trajectory",
@@ -79,6 +82,7 @@ class ControlledCase:
     control_result: object             # Control Surfaces: .solution, .inputs
     pitch_result: object               # Pitch Control: .solution, .inputs
     autopilot: AutopilotInputs
+    motor: object = None               # ServoSpec or StepperSpec of AER-10 (AER-11)
 
     @property
     def control(self):
@@ -113,7 +117,7 @@ class RunView:
 def fly(case: ControlledCase) -> Iterator[RunView]:
     """One view per flight, in the engineering order."""
     for run in fly_controllers(case.vehicle, case.inputs, case.control, case.pitch,
-                               case.actuator, case.autopilot):
+                               case.actuator, case.autopilot, case.motor):
         yield view(run, case)
 
 
@@ -142,7 +146,7 @@ def _frames(samples, top_n: float, top_c: float, top_w: float) -> list[dict]:
              "alpha": s.alpha, "speed": s.airspeed, "mach": s.mach, "q": s.dynamic_pressure,
              "thrusting": s.thrust > 0.0, "command": s.command, "error": s.error,
              "delta": s.deflection, "wanted": s.deflection_command, "active": s.active,
-             "limited": s.limited,
+             "limited": s.limited, "reading": s.motor_reading, "counted": s.counted,
              "normalShare": s.normal_force / top_n, "controlShare": s.control_force / top_c,
              "windShare": s.wind / top_w, "wind": s.wind, "xcg": s.x_cg, "xcp": s.x_cp,
              "onRail": s.on_rail} for s in samples]
@@ -312,10 +316,13 @@ def run_rows(v: RunView) -> list[dict]:
     rows += [
         _row("deflection", "Largest deflection  |δ|", peak(_deg(r.peak_deflection, 4)), "°"),
         _row("travel", "Actuator travel  Σ|Δδ|", peak(_deg(r.travel, 4)), "°",
-             "what the actuator moves in total: its wear and its energy"),
+             "what the actuator moves in total: its wear and its energy"
+             + ("" if r.motor is None or r.motor.peak_current is not None
+                else "; from the step count")),
         _row("limited", "Time at an actuator limit", 100.0 * r.limited_share, "%",
              "of the time the controller acts"),
     ]
+    rows += _motor_run_rows(r)
     if v.key == PID_SCHEDULED:
         rows.append(_row("capped", "Time with the schedule at its largest factor",
                          100.0 * r.capped_share, "%"))
@@ -329,6 +336,57 @@ def run_rows(v: RunView) -> list[dict]:
                  peak(_deg(r.peak_panel_angle, 4)), "°"),
         ]
     return rows
+
+
+def _motor_run_rows(r: ControlledRun) -> list[dict]:
+    m = r.motor
+    if m is None:
+        return []
+    if m.peak_current is not None:
+        return [_row("motor_peak", "Largest motor current, one panel", m.peak_current, "A"),
+                _row("motor_rms", "Effective motor current (rms)", m.rms_current, "A",
+                     "over the time the controller acts; the winding heats with its square")]
+    slipped = m.peak_load_angle > math.pi
+    return [_row("motor_peak", "Largest load angle",
+                 "past 180" if slipped else _deg(m.peak_load_angle), "° el.",
+                 "how far the rotor trails its count; at 90° el. its torque is largest, past "
+                 "180° el. it slips"),
+            _row("motor_lost", "Full steps lost at the end", f"{abs(m.lost_steps)}", "",
+                 f"{_deg(abs(m.lost_angle))}° at the panel; the count does not show them")]
+
+
+def motor_rows(views) -> list[dict]:
+    """The same controller with the stated actuator and with the motor, one row each."""
+    stated = {v.key: v.run for v in views if v.run.motor is None}
+    rows = []
+    for v in views:
+        m, s = v.run, stated.get(v.key)
+        if m.motor is None or s is None:
+            continue
+        words, tone = outcome(m)
+
+        def pair(value):
+            return (_peaks(s)(_deg(value(s))) if s.flight else "—",
+                    _peaks(m)(_deg(value(m))) if m.flight else "—")
+
+        error, travel = pair(lambda r: r.max_error), pair(lambda r: r.travel)
+        rows.append({"runKey": v.key, "runLabel": LABELS[v.key],
+                     "statedOutcome": outcome(s)[0], "motorOutcome": words, "tone": tone,
+                     "statedError": error[0], "motorError": error[1],
+                     "statedTravel": travel[0], "motorTravel": travel[1],
+                     "motorNote": motor_note(m.motor) if m.flight else "—"})
+    return rows
+
+
+def motor_text(v: RunView | None, frame: dict | None) -> str:
+    """What the motor of the selected flight does in this frame."""
+    if v is None or frame is None or v.run.motor is None:
+        return ""
+    if v.run.motor.peak_current is not None:
+        return f"current {frame['reading']:.2f} A"
+    angle = math.degrees(frame["reading"])
+    return (f"load angle {angle:.0f}° el." if abs(angle) <= 180.0 else
+            f"slipped · count {math.degrees(frame['counted']):.2f}°")
 
 
 def diagnostics(v: RunView) -> list[dict]:
@@ -394,6 +452,23 @@ def drawing(case: ControlledCase) -> dict:
 # -- teaching text ------------------------------------------------------------------
 
 
+def _motor_equation(case: ControlledCase, views) -> list[dict]:
+    m = case.motor
+    if m is None or case.pitch.model.effector != "fins":
+        return []
+    flown = [v for v in views if v.run.motor is not None and v.flown]
+    servo = hasattr(m, "stall_torque")
+    return [{
+        "title": "The motor inside the flight step",
+        "equation": ("J δ″ = T_s [clip(K (δ_c − δ) − K_v δ′) − δ′/ω₀] − H(q, M, α, δ)" if servo
+                     else "J θ″ = T_a(θ′) sin(N_r (θ_count − θ)) − B θ′ − H(q, M, α, δ)/(η N)"),
+        "source": "the motor of Actuators with the hinge moment of the flown instant. The motor is "
+                  "integrated in short steps of its own inside each step of the flight (AER-11 "
+                  "decision M3)",
+        "substituted": "; ".join(f"{LABELS[v.key]}: {motor_note(v.run.motor)}" for v in flown)
+                       or "not flown yet"}]
+
+
 def equations(case: ControlledCase | None, views) -> list[dict]:
     if case is None:
         return []
@@ -418,7 +493,7 @@ def equations(case: ControlledCase | None, views) -> list[dict]:
         f"{len(table.times)} rows; K_θ from {table.gains[0][0]:.3g} to {table.gains[-1][0]:.3g}, "
         f"design point {a.lqr_gain[0]:.3g}")
     k_t = pilot.tracking_gain
-    return [
+    out = [
         {"title": "The attitude command",
          "equation": "θ_c(t) = θ_rail until t₀, then toward θ_f at the rate r",
          "source": "a stated program, not a guidance law (decision K3)",
@@ -473,6 +548,7 @@ def equations(case: ControlledCase | None, views) -> list[dict]:
                         + ", ".join(f"{LABELS[v.key]} {v.run.flight.steps}" for v in views
                                     if v.flown)},
     ]
+    return out[:2] + _motor_equation(case, views) + out[2:]
 
 
 def assumptions() -> list[dict]:
@@ -487,9 +563,13 @@ def assumptions() -> list[dict]:
         {"text": "Linear control power, fins subsonic only; a canard's downwash on the tail is absent.",
          "consequence": "Fin flights stop before M 1. Canard results are optimistic about the "
                         "moment, because the source gives no interference relation."},
-        {"text": "The actuator is first order with stated limits, and always strong enough.",
+        {"text": "The stated actuator is first order with limits, and always strong enough.",
          "consequence": "The page warns when the hinge moment passes the stated torque; the "
-                        "flight goes on as if the panel still moved."},
+                        "flight goes on as if the panel still moved. A chosen motor stalls or "
+                        "slips instead."},
+        {"text": "A chosen motor flies the same gains; both panels of the pair move alike.",
+         "consequence": "Nothing is retuned for the motor. Its backlash, its winding's warming and a "
+                        "falling battery voltage are absent."},
         {"text": "The gain table knows the flight in advance.",
          "consequence": "It is solved along one flight and read by time. A different wind or "
                         "thrust moves the flight away from its table."},

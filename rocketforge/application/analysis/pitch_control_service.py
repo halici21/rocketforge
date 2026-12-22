@@ -14,6 +14,8 @@ from rocketforge.core.result import Severity, Solution
 from rocketforge.engineering.vehicle import (
     PidGains,
     PitchAnalysis,
+    ServoSpec,
+    StepperSpec,
     Vehicle,
     analyse_pitch,
     bryson_weights,
@@ -21,6 +23,7 @@ from rocketforge.engineering.vehicle import (
 from rocketforge.engineering.vehicle.pitch_control import mode_of
 
 from . import control_surface_service
+from .motor_choice import motor_note
 
 __all__ = [
     "PitchInputs",
@@ -38,9 +41,11 @@ __all__ = [
     "poles",
     "response_curves",
     "response_rows",
+    "run_labels",
 ]
 
-# (controller, scenario) of the six runs, in the engineering order, with page labels.
+# (controller, scenario) of the six runs, in the engineering order, with page labels. With a
+# motor in the loop four more follow; run_labels() names those that were computed.
 RUNS = (("PID", "step", "Step · PID"), ("LQR", "step", "Step · LQR"),
         ("PID, ideal actuator", "step", "Step · PID, ideal actuator"),
         ("open loop", "gust", "Gust · open loop"), ("PID", "gust", "Gust · PID"),
@@ -60,6 +65,7 @@ class PitchInputs:
     step: float                       # rad
     gust: float                       # m/s
     jet_damping: float | None         # N m s/rad
+    motor: ServoSpec | StepperSpec | None = None   # of AER-10, in the loop (AER-11)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,8 +83,17 @@ def compute(vehicle: Vehicle, control_result, inputs: PitchInputs,
                              inputs.alpha_max, inputs.rate_max,
                              inputs.delta_max if inputs.delta_max else math.inf)
     solution = analyse_pitch(vehicle, control, actuator, inputs.effector, inputs.time,
-                             inputs.pid, weights, inputs.step, inputs.gust, inputs.jet_damping)
+                             inputs.pid, weights, inputs.step, inputs.gust, inputs.jet_damping,
+                             inputs.motor)
     return PitchResult(question, inputs, solution)
+
+
+def run_labels(r: PitchResult | None) -> list[str]:
+    """The names of the responses, in their order."""
+    a = None if r is None else r.solution.value
+    if a is None:
+        return [label for _, _, label in RUNS]
+    return [f"{resp.scenario.capitalize()} · {resp.controller}" for resp in a.responses]
 
 
 def _row(key, label, value, unit="", note="", digits=4):
@@ -165,7 +180,34 @@ def controller_rows(r: PitchResult) -> list[dict]:
         _row("k_rate", "LQR gain on ω", k[2], "s"),
         _row("k_delta", "LQR gain on δ", k[3], "°/°", "the actuator state is fed back too"),
         _row("lqr_mode", "LQR least-damped mode", _mode_text(mode_of(a.lqr_poles)), ""),
+    ] + _motor_rows(a)
+
+
+def _motor_rows(a: PitchAnalysis) -> list[dict]:
+    m = a.motor
+    if m is None:
+        return []
+    servo = m.kind == "servo"
+    rows = [
+        _row("motor_torque", "Motor's largest torque at the panel", m.torque, "N·m"),
+        _row("motor_hinge_alpha", "Hinge moment per α, one panel  H_α", m.hinge_alpha, "N·m/rad",
+             "at the stated flight condition; the wind reaches the motor through it"),
+        _row("motor_hinge_delta", "Hinge moment per δ, one panel  H_δ", m.hinge_delta, "N·m/rad"),
+        _row("motor_resolution", "Servo deadband" if servo else "One microstep at the panel",
+             math.degrees(m.resolution), "°"),
     ]
+    if a.pid.kp > 0.0:
+        rows.append(_row("motor_attitude", "Attitude error the PID's K_p cannot see",
+                         math.degrees((1.0 if servo else 0.5) * m.resolution / a.pid.kp), "°",
+                         "deadband / K_p: a smaller command does not move the servo" if servo
+                         else "half a microstep / K_p: a smaller command rounds to no step"))
+    if servo:
+        rows += [_row("motor_pid_mode", "PID least-damped mode, DC servo",
+                      _mode_text(mode_of(m.pid_poles)), "",
+                      "linear, with the servo's own dynamics; ζ below 0 grows"),
+                 _row("motor_lqr_mode", "LQR least-damped mode, DC servo",
+                      _mode_text(mode_of(m.lqr_poles)), "")]
+    return rows
 
 
 def response_rows(r: PitchResult) -> list[dict]:
@@ -173,9 +215,10 @@ def response_rows(r: PitchResult) -> list[dict]:
     if a is None:
         return []
     rows = []
-    for i, (resp, (_, _, label)) in enumerate(zip(a.responses, RUNS)):
+    for i, (resp, label) in enumerate(zip(a.responses, run_labels(r))):
         if resp.stopped_at is not None:
-            summary = f"diverged: |α| > 30° at {resp.stopped_at:.3g} s"
+            summary = (f"diverged at {resp.stopped_at:.3g} s" if resp.motor is not None
+                       else f"diverged: |α| > 30° at {resp.stopped_at:.3g} s")
         elif resp.scenario == "step":
             settle = "not settled" if resp.settling_time is None \
                 else f"settles {resp.settling_time:.3g} s"
@@ -186,7 +229,8 @@ def response_rows(r: PitchResult) -> list[dict]:
         rows.append(_row(f"run_{i}", label, summary, "",
                          f"peak α {math.degrees(resp.peak_alpha):.3g}°, peak δ "
                          f"{math.degrees(resp.peak_delta):.3g}°, n {resp.peak_load_factor:.3g} g, "
-                         f"at a limit {100 * resp.limited_fraction:.1f} % of the run"))
+                         f"at a limit {100 * resp.limited_fraction:.1f} % of the run"
+                         + ("" if resp.motor is None else ", " + motor_note(resp.motor))))
     return rows
 
 
@@ -196,14 +240,14 @@ def response_curves(r: PitchResult, scenario: str) -> dict:
     if a is None:
         return {"theta": [], "delta": []}
     theta, delta = [], []
-    for resp, (_, sc, label) in zip(a.responses, RUNS):
-        if sc != scenario:
+    for resp in a.responses:
+        if resp.scenario != scenario:
             continue
-        name = label.split(" · ", 1)[1]
-        theta.append({"label": name, "dashed": "ideal" in name,
+        name, motor = resp.controller, resp.motor is not None
+        theta.append({"label": name, "dashed": "ideal" in name, "motor": motor,
                       "points": [{"x": t, "y": math.degrees(v)}
                                  for t, v in zip(resp.time, resp.theta)]})
-        delta.append({"label": name, "dashed": "ideal" in name,
+        delta.append({"label": name, "dashed": "ideal" in name, "motor": motor,
                       "points": [{"x": t, "y": math.degrees(v)}
                                  for t, v in zip(resp.time, resp.delta)]})
     return {"theta": theta, "delta": delta}
@@ -320,7 +364,33 @@ def equations(r: PitchResult) -> list[dict]:
          "source": "a sharp-edged crosswind turns the relative wind at once (decision P9)",
          "substituted": f"α₀ = {math.degrees(a.gust_alpha):.3g}°"},
     ]
-    return out
+    return out + _motor_equations(a)
+
+
+def _motor_equations(a: PitchAnalysis) -> list[dict]:
+    m = a.motor
+    if m is None:
+        return []
+    if m.kind == "servo":
+        s = m.spec
+        return [{
+            "title": "The DC servo in place of the lag",
+            "equation": "J δ″ = T_s [clip(K (δ_c − δ) − K_v δ′) − δ′/ω₀] − H_α α − H_δ δ",
+            "source": "the servo of Actuators with a moving command (AER-11 decision M3); its loop "
+                      "is of second order, so near its bandwidth it lags more than τ does",
+            "substituted": f"J = {m.inertia:.3g} kg·m², T_s = {s.stall_torque:.3g} N·m, "
+                           f"K = {s.kp:g} /rad, K_v = {s.kd:g} s; PID "
+                           f"{_mode_text(mode_of(m.pid_poles))}; LQR "
+                           f"{_mode_text(mode_of(m.lqr_poles))}"}]
+    s = m.spec
+    return [{
+        "title": "The stepper in place of the lag",
+        "equation": "J θ″ = T_a(θ′) sin(N_r (θ_count − θ)) − B θ′ − (H_α α + H_δ δ)/(η N)",
+        "source": "the stepper of Actuators; its ramp chases a moving target and the controller is "
+                  "told the step count, not the panel (AER-11 decisions M3 and M5)",
+        "substituted": f"at most {s.max_step_rate * 360.0 / s.full_steps / s.gear_ratio:.3g}°/s and "
+                       f"{s.step_acceleration * 360.0 / s.full_steps / s.gear_ratio:.3g}°/s² at the "
+                       f"panel, in microsteps of {math.degrees(m.resolution):.3g}°"}]
 
 
 def assumptions() -> list[dict]:
@@ -340,9 +410,12 @@ def assumptions() -> list[dict]:
         {"text": "Thrust damping only when C_da is stated.",
          "consequence": "Without it the damping is aerodynamic only — the lower bound while "
                         "the motor burns."},
-        {"text": "First-order actuator with rate and deflection limits.",
-         "consequence": "A real servo adds its own dynamics and backlash; the response is "
-                        "only as good as the stated bandwidth."},
+        {"text": "First-order actuator with rate and deflection limits, unless a motor is chosen.",
+         "consequence": "A servo's own loop is of second order and lags more near its bandwidth. "
+                        "Choose a motor to see it; backlash stays absent."},
+        {"text": "A chosen motor moves the panel under the same gains.",
+         "consequence": "The gains were found with the stated actuator. A motor can make that loop "
+                        "ring or run away; the page does not retune it."},
         {"text": "Perfect sensors: θ, α and ω measured without noise or delay.",
          "consequence": "LQR feeds back α, which a real vehicle estimates; delay lowers the "
                         "damping shown here."},

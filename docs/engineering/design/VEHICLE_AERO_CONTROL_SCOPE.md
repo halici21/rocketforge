@@ -78,6 +78,7 @@ its own design document. Every phase ships with its teaching layer (§6).
 | **AER-8** | Controlled flight (added 2026-12-16) | the AER-5 controllers fly the AER-6a equations with fins or a thrust vector: fixed gains, a scheduled PID and an LQR gain table beside the airframe alone; attitude error, load, actuator use and authority along the flight (`AER8_CONTROLLED_FLIGHT.md`) |
 | **AER-9** | Yaw and roll control (added 2026-12-17) | the AER-5 law in pitch and yaw and a roll PID inside the AER-6b flight: what each axis adds, how four panels share three commands, and the roll rate above which pitch and yaw disturb each other (`AER9_THREE_AXIS_CONTROL.md`) |
 | **AER-10** | Fin actuators (added 2026-12-18) | a DC servo and a hybrid stepper motor against one panel's hinge load: torque–speed and pull-out curves, step responses, lost steps, and the torque, rate and bandwidth each gives back to AER-4/AER-5 (`AER10_ACTUATORS.md`) |
+| **AER-11** | The motor in the loop (added 2026-12-22) | the AER-10 servo or stepper moves the panel in the AER-5 responses and the AER-8 flights, beside the stated actuator and with the same gains: the servo's own dynamics, its deadband and current, the stepper's ramp and lost steps (`AER11_MOTOR_IN_THE_LOOP.md`) |
 
 AER-1 and AER-2 come first on purpose: every later question (fin size,
 control power, controller gains) is asked about a vehicle whose CP, CG and

@@ -18,7 +18,7 @@ import math
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from rocketforge.engine.vehicle import EXAMPLE_ACTUATORS, vehicle_fingerprint
-from rocketforge.engineering.vehicle import ServoSpec, StepperSpec
+from rocketforge.engineering.vehicle import ServoSpec, StepperSpec, check_motors
 
 from ..rowmodel import RowListModel
 from . import actuator_service as service
@@ -149,6 +149,21 @@ class ActuatorController(QObject):
                            v["st_current"], v["st_r"], v["st_l_mh"] / 1000.0, v["st_v"],
                            v["st_inertia_gcm2"] * 1.0e-7, v["st_gear"], v["st_eff"],
                            v["st_damping"], v["st_rate"], v["st_accel"])
+
+    def stated_motor(self, kind: str) -> tuple[ServoSpec | StepperSpec | None, str]:
+        """``(motor, why not)`` as stated here, for the loops that fly it (AER-11).
+
+        The motor needs no computed result: its hinge load comes from the loop.
+        """
+        servo = kind == "servo"
+        name = "DC servo" if servo else "stepper"
+        spec = self._servo_spec() if servo else self._stepper_spec()
+        if spec is None:
+            return None, f"State every field of the {name} on Actuators first."
+        errors = check_motors(spec if servo else None, None if servo else spec)
+        if errors:
+            return None, "On Actuators: " + " ".join(e.message for e in errors)
+        return spec, ""
 
     def _inputs(self) -> service.ActuatorInputs | None:
         if self._values["step_deg"] is None:
