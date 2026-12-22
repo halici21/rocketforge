@@ -209,6 +209,7 @@ def _drive() -> dict:
                      if f["key"] == "liquidengine"]
     window.setProperty("currentPageIndex", index); settle(0.8)
     out["status_before"] = named("conceptStatus").property("text")
+    out["export_enabled"] = [named("conceptExport").property("enabled")]
     out["record_enabled_before"] = named("conceptRecord").property("enabled")
     type_into("conceptMass", "850")
     concept.setMassBasis(1); settle()
@@ -252,6 +253,36 @@ def _drive() -> dict:
                                == concept.property("recordJson"))
     out["copy_records"] = recorded()
 
+    # 3b. the analysis package (LIQ-18), through the button and its folder dialog
+    import pathlib
+    import tempfile
+    from PySide6.QtCore import QObject, QUrl
+    from rocketforge.application.analysis import engine_package_service as packages
+
+    def exported(target, export):
+        kept, before = concept.property("recordJson"), recorded()
+        export(QUrl.fromLocalFile(target)); settle(0.3)
+        found = list(pathlib.Path(target).iterdir())
+        message = concept.property("message")
+        return [len(found), packages.read_package(found[0]).record.to_json() == kept,
+                str(found[0]) in message, "The record is stale" in message,
+                recorded() - before, concept.property("recordJson") == kept]
+
+    dialog = next(o for o in window.findChildren(QObject) if o.objectName() == "conceptExportDialog")
+
+    def through_dialog(url):
+        QMetaObject.invokeMethod(named("conceptExport"), "clicked"); settle(0.3)
+        out["export_dialog"] = dialog.property("visible")
+        dialog.setProperty("selectedFolder", url)
+        QMetaObject.invokeMethod(dialog, "accept"); settle(0.3)
+        window.requestActivate(); settle(0.2)       # the offscreen platform does not hand it back
+
+    out["export_enabled"].append(named("conceptExport").property("enabled"))
+    with tempfile.TemporaryDirectory(prefix="rocket ü ") as target:
+        out["export"] = exported(target, through_dialog)
+        out["export_nowhere"] = [concept.exportPackage(target + "/missing"),
+                                 concept.property("message")[:14]]
+
     # 4. after recording: browsing records nothing; a stated input makes it stale
     calls.clear()
     window.setProperty("themeMode", "dark"); settle(0.3)
@@ -260,6 +291,8 @@ def _drive() -> dict:
     out["revisit_records"], out["revisit_calls"] = recorded(), total()
     type_into("conceptEtaCf", "0.95")
     out["stale_status"] = named("conceptStatus").property("text")
+    with tempfile.TemporaryDirectory() as target:
+        out["export_stale"] = exported(target, lambda url: concept.exportPackage(url.toString()))
     out["stale_reasons"] = [i.property("text") for i in items()
                             if i.objectName() == "conceptStaleReason"]
     QMetaObject.invokeMethod(named("conceptContextToggle"), "clicked"); settle(0.5)
@@ -706,6 +739,15 @@ def test_one_press_records_once(run):
     assert run["throat_text"] == format(run["sizing_throat"] * 1e3, ",.2f")
     assert run["burn_state"] == "Stated"
     assert run["copied_is_record"] and run["copy_records"] == 1   # copying records nothing
+
+
+def test_the_export_button_writes_the_record_into_the_picked_folder(run):
+    assert run["export_enabled"] == [False, True]         # nothing to export before a record
+    assert run["export_dialog"] is True
+    #   one folder, reads back, named in the message, stale?, nothing recorded, record kept
+    assert run["export"] == [1, True, True, False, 0, True]
+    assert run["export_nowhere"] == [False, "Not exported: "]
+    assert run["export_stale"] == [1, True, True, True, 0, True]
 
 
 def test_after_recording_nothing_records_and_an_input_makes_it_stale(run):
