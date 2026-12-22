@@ -5,6 +5,118 @@ when the README became a product overview. Token values (colour, type,
 spacing, motion) live in `ui/theme/`, and the component library in
 `ui/components/`. Where this page and the source disagree, the source wins.
 
+## Workspaces in detail
+
+- **Compressible flow.** Isentropic flow, mass flow, normal and oblique shocks,
+  Prandtl–Meyer, Fanno and Rayleigh flow. Each module opens on its relation,
+  with a calculator and a generated table beside it.
+- **Nozzle Lab.** Back-pressure regimes of a converging–diverging nozzle, from
+  unchoked through internal normal shock to over- and underexpanded. It shows
+  the solved station distribution across the shock and the shock station
+  against back pressure.
+- **Thermochemistry.** HP chamber equilibrium from NASA CEA 3.3.4, for
+  bipropellant and solid formulations. Mixture-ratio sweeps show temperature,
+  molar mass, isentropic exponent and species.
+- **Rocket Performance.** The ideal rocket model from a solved chamber: c\*, Cf
+  with its signed pressure term, c_eff and Isp. It is drawn from the solved
+  area ratio in 2D or 3D.
+- **Trade Study.** Design variables, hard constraints and objectives, evaluated
+  over a sampled grid. Pareto membership is decided on every objective, not
+  only the two plotted. It evaluates a sample and is not an optimiser.
+- **Fluids and Feed.** Fluid properties from CoolProp, and pressure drop in a
+  straight line with the Darcy friction factor stated as such. Pressures are
+  entered in Pa, bar or MPa and solved in pascals.
+- **Liquid Engine.** The design chain starts from a requirement (thrust,
+  design environment, burn time). The design ambient is stated directly, or
+  taken from an altitude in the U.S. Standard Atmosphere 1976. The chain goes
+  through a propellant trade, thrust-chamber and nozzle sizing, and chamber
+  geometry, to injector orifice hydraulics with a pressure ledger for each
+  branch. These
+  five pages use the ideal model. The Engine Concept page records the chain as
+  one engine and adds first-order estimates of the cycle power balance,
+  regenerative cooling, turbopump, length and envelope. Engine Animation
+  explains the recorded cycle with moving drawings.
+- **Propulsion System.** The stage around the engine, built on the liquid
+  engine chain. Nothing is defaulted, and an unknown term stays unresolved
+  rather than becoming zero.
+  - *Propellant inventory:* usable, residual, reserved and loaded
+    propellant per branch.
+  - *Tank sizing and packaging:* liquid, ullage and tank volume, and the
+    internal geometry of a sphere or a cylinder with hemispherical or
+    ellipsoidal domes. No wall or structural sizing.
+  - *Propellant management:* how each outlet is kept covered, as a stated
+    and checked declaration. Full slosh dynamics are not modelled.
+  - *Tank pressurization:* regulated stored gas and blowdown, with a perfect
+    gas. Autogenous and warm-gas pressurization are future work.
+  - *Feed network:* pressure losses from tank outlet to injector inlet,
+    closed against the injector ledger without counting a loss twice. No
+    cavitation, transients, pumps, turbopumps or engine cycles.
+
+  Every Liquid Engine and Propulsion System page shows its chain under the
+  header, each step marked Done, Stale or Not run. A page blocked by a
+  missing, stale or refused upstream result links to that page. Opening a
+  step or following a link only navigates; nothing is solved.
+- **Vehicle.** A stated or sized rocket, from its mission to its flight. Each
+  page computes only on an explicit action.
+  - *Vehicle Sizing:* the smallest one-stage rocket for a stated payload and
+    apogee.
+  - *Vehicle Stability:* centre of pressure, centre of gravity over the burn
+    and static margin, with the Barrowman method. Subsonic.
+  - *Fin Sizing & Flutter:* fin span for a stated margin, the load on one fin
+    and the flutter screen of NACA TN 4197. It is never a clearance.
+  - *Control Surfaces and Pitch Control:* control power, trim, hinge moment,
+    and PID and LQR loops with actuator limits at one instant of the flight.
+  - *Flight Simulation and Flight Dispersion:* a flight from the pad to apogee
+    in three or six degrees of freedom, and the same flight repeated with
+    stated input spreads.
+  - *Controlled Flight and Three-Axis Control:* the control loops inside the
+    flight, with perfect sensors and a stated attitude program.
+- **Reference.** The Equation Library; Reference Cases, which set published
+  1985 code printouts beside NASA CEA; the Propulsion Database of propellant
+  formulations, which opens a case in Thermochemistry; and Reference Engines,
+  a curated, source-backed set of liquid-engine configurations. It shows
+  values as printed with their conditions, what each record can support, and
+  a drawing of its topology. It is read-only: no record drives a design or a
+  solver, and a value whose source or rights are unsettled is withheld, not
+  filled in.
+- **Engine Design.** The recorded engine concept as a cycle schematic with its
+  ledger rows, read-only, and a separate topology sketch with typed ports and
+  structural checks that holds no values (see
+  [Known limitations](#known-limitations)).
+
+### Interactive views
+
+The views work on results that already exist; they never re-solve. A plot, its
+table and the Inspector share one selection per workspace, so picking a point,
+a row or a station shows the same solved sample everywhere. The tools are:
+
+- plots that zoom, pan, probe and lens;
+- a hover peek that enlarges a small multiple in place, with Focus one click
+  further;
+- table lenses and range selection;
+- pinned table snapshots that compare two blocks side by side;
+- 2D/3D engineering views that take their stations from the solved state.
+
+Motion has Full, Reduced and Off settings, and the hover preview can be turned
+off.
+
+![Nozzle Lab distribution table with a lens across the internal normal shock:
+the pre-shock and post-shock rows at the same x are kept as two marked rows,
+with the rows above and below the lens counted](images/screenshots/nozzle-distribution-lens.png)
+
+*A table lens across the shock in Nozzle Lab's station distribution. The
+pre-shock and post-shock states share one axial position and stay two rows,
+because the jump between them is the result.*
+
+![Thermochemistry sweep in the light theme: chamber temperature, mean molar
+mass, isentropic exponent and species mole fractions against O/F, all from a
+41-point NASA CEA sweep](images/screenshots/thermochemistry-sweep-light.png)
+
+*The light theme is a complete palette of its own, not a filter over the dark
+one.*
+
+---
+
 ## Keyboard
 
 Application-wide:
@@ -420,17 +532,23 @@ engine from a cycle template.
   study evaluation the user explicitly requests
 * Nozzle Lab — nozzle drawing, back-pressure control, operating-band scale
 * Liquid Engine — Engine Requirement, Propellant Trade, Thrust Chamber
-  Sizing, Combustion Chamber Geometry, Injector & Feed Pressure
+  Sizing, Combustion Chamber Geometry, Injector & Feed Pressure, Engine
+  Concept, Engine Animation
 * Propulsion System — Propellant Inventory, Tank Geometry & Packaging,
   Propellant Management, Tank Pressurization, Feed Network. Every page of
   these two families shows its chain as a strip under the header (Done,
   Stale or Not run per step), and a page blocked by an upstream result links
   to it; neither solves anything
+* Vehicle — Vehicle Sizing, Vehicle Stability, Fin Sizing & Flutter, Control
+  Surfaces, Pitch Control, Flight Simulation, Flight Dispersion, Controlled
+  Flight, Three-Axis Control
 * Equation Library — reference relations as static rich text
 * Propulsion Database — the shipped propellant-formulation records,
   read-only, with Open in Thermochemistry
 * Reference Engines — the curated reference-engine corpus, read-only: values
   as printed, five capabilities per configuration, topology drawings
+* Reference Cases — published 1985 code printouts beside NASA CEA, computed on
+  request
 
 **Engine Design mode — the recorded concept, and a sketch without values**
 
