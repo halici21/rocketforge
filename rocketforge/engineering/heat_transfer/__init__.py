@@ -34,7 +34,13 @@ from .channel import (
     march_channel,
     sound_speed,
 )
-from .coolant import CoolantError, CoolantOutlet, coolant_fluid, coolant_outlet
+from .coolant import (
+    CoolantError,
+    CoolantOutlet,
+    coolant_fluid,
+    coolant_heat_ceiling,
+    coolant_outlet,
+)
 from .routes import ChannelDepths, ChannelRoute, channel_passes
 
 __all__ = [
@@ -59,6 +65,7 @@ __all__ = [
     "channel_width",
     "contour_heat",
     "coolant_fluid",
+    "coolant_heat_ceiling",
     "coolant_outlet",
     "heat_flux",
     "heat_transfer_coefficient",

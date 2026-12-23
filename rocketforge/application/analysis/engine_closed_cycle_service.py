@@ -27,6 +27,7 @@ from rocketforge.engine.concept import (
     CLOSED_CYCLE_GATE,
     CLOSED_CYCLE_ROWS,
     EXHAUST_TO_CHAMBER,
+    POWER_GATE,
     ConceptRecord,
     ConceptRow,
     RowState,
@@ -52,7 +53,7 @@ from rocketforge.engineering.power_cycle import (
 )
 from rocketforge.physics.fluids import FluidError
 
-from .engine_closure_service import JacketHeat, jacket_heat
+from .engine_closure_service import JacketHeat, jacket_heat, untaken_heat
 from .engine_power_service import (
     GAS_ROWS,
     ConceptWarning,
@@ -482,6 +483,9 @@ def _expander(basis: "ConceptBasis", power: PowerInputs, pumps: TurbopumpInputs,
     inlet, inlet_why = carried("coolant_outlet_pressure", "coolant outlet pressure")
     temperature, temperature_why = carried("coolant_outlet_temperature",
                                            "coolant outlet temperature")
+    refused = untaken_heat(liq9.values()) if temperature is not None else ""
+    if refused:                            # no wall heats the coolant to that temperature
+        temperature, temperature_why = None, refused
     coolant_flow, flow_why = carried("coolant_flow", "coolant flow")
     jacket_inlet = liq9["coolant_inlet_pressure"].value
     ledger.computed("turbine_inlet_pressure", inlet, inlet_why)
@@ -606,13 +610,17 @@ def closed_cycle_rows(basis: "ConceptBasis", power: PowerInputs, cooling: Iterab
 
 
 # =============================================================================
-# the warning of §5, from a record's own rows
+# the warning of §5, from a record's own rows; a gas generator has it too
 # =============================================================================
 
 def closed_cycle_warnings(record: ConceptRecord) -> tuple[ConceptWarning, ...]:
     """What the designer should look at. Nothing here stops a record."""
     coolant = record.inputs.cooling.coolant
     discharge = record.row(f"cycle.pump_discharge_pressure.{coolant}")
+    pump = record.row(f"cycle.pump_inlet_pressure.{coolant}")
+    if pump is not None and pump.source == POWER_GATE:
+        # a gas generator's pump delivers LIQ-6's required pressure (LIQ-8 §3.1)
+        discharge = record.row(f"injector.required_pressure.{coolant}")
     inlet = record.row("cooling.coolant_inlet_pressure")
     if (discharge is None or inlet is None or discharge.value is None or inlet.value is None
             or inlet.value <= discharge.value):

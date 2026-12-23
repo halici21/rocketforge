@@ -46,6 +46,16 @@ is not feature-complete, so a 1.0.0 would overstate it — see
 - Reference engines: two weights now ship by owner decision, each for one configuration and with its definition
   recorded as not printed: 18,616 lb for `CFG-F1` and 7,750 lb for `CFG-RS25-SLS`.
 
+### Fixed
+- Engine Concept: jacket heat that the wall cannot give is no longer taken into the chamber. The coolant cannot leave
+  hotter than the wall, and the new row **Most heat the coolant can take** says how much that is. Above it, or while it
+  is not known, the rows for the propellants as injected are Unresolved, a preburner burns the coolant without that heat
+  and an expander's turbine has no inlet temperature. Before, a small engine could show an Isp far too high with no
+  warning. Record such engines again.
+- Engine Concept, three missing warnings: a coolant that leaves the jacket below the pressure its preburner needs, a
+  coolant that enters the jacket above the discharge pressure of a gas-generator engine's pump, and a coolant that enters
+  colder than its pump delivers it.
+
 ### Changed
 - Engine Concept: a liquid-hydrogen pump whose inlet temperature is stated now takes the real propellant's work in the
   power balance of every cycle, in place of a constant density. This changes the computed power of such engines; record

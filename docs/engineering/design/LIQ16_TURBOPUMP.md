@@ -171,6 +171,7 @@ Warnings, as the sources print them:
 | `PUMP_SUCTION_ABOVE_LIMIT` | S_s above the stated limit |
 | `PUMP_SPECIFIC_SPEED_UNPROVEN` | a stage's N_s outside 450-2100 ([8109] p. 7) |
 | `TURBINE_PITCH_LINE_ABOVE_LIMIT` | U above 1800 ft/s, 548.64 m/s ([8107] p. 111) |
+| `COOLANT_INLET_BELOW_PUMP_DISCHARGE` | LIQ-9's coolant inlet temperature is more than 1 K below the discharge temperature of that branch's pump. No source: nothing cools the propellant on the way. A hotter inlet is not reported, because another part may heat it first |
 
 ## 7. Record and page
 

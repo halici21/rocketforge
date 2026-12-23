@@ -699,6 +699,7 @@ _KEY_DISPLAY: dict[str, tuple[str, float, str]] = {
     "turbine_gas_condensed": ("%", 100.0, ".3g"), "turbine_gas_gamma": ("", 1.0, ".5f"),
     "cooled_wall_area": ("m²", 1.0, ",.4g"), "coolant_share": ("%", 100.0, ".4g"),
     "gas_prandtl": ("", 1.0, ".4f"), "heat_load": ("MW", 1.0e-6, ",.4g"),
+    "coolant_heat_ceiling": ("MW", 1.0e-6, ",.4g"),
     "bell_fraction": ("%", 100.0, ".4g"), "thrust_to_weight": ("", 1.0, ",.4g"),
     "nozzle_length": ("mm", 1.0e3, ",.1f"), "thrust_chamber_length": ("mm", 1.0e3, ",.1f"),
     "forward_length": ("mm", 1.0e3, ",.1f"), "engine_length": ("mm", 1.0e3, ",.1f"),
