@@ -46,15 +46,23 @@ OUT = ROOT / "tests" / "acceptance" / "freeze" / "phase_5g"
 CONTRACTS = [
     {
         "contract": "THERMOCHEMISTRY API",
-        "version": "1.0",
-        "stem": "freeze_thermochemistry_api_v1",
+        "version": "1.1",
+        "stem": "freeze_thermochemistry_api_v1_1",
         "roots": ["rocketforge/physics/thermochemistry"],
         "note": "The provider-independent thermochemistry domain: the chamber "
                 "state record, the provider protocol, composition and species "
                 "semantics, propellant records, requests, provenance, "
-                "validation and tolerances. No provider is named here; the "
+                "validation and tolerances. v1.0 with the molar mass of the "
+                "gas defined for condensed products. No provider is named here; the "
                 "arrow points from an adapter down to this contract and never "
                 "back.",
+        "supersedes": "freeze_thermochemistry_api_v1",
+        "change": [
+            "added gas_molar_mass: mixture mass per mole of gas (1/n)",
+            "Composition.specific_gas_constant uses it",
+            "validate_chamber_gas compares the state's molar mass with it",
+            "without condensed products all three are what v1.0 had",
+        ],
     },
     {
         "contract": "IDEAL ROCKET PERFORMANCE API",
@@ -124,10 +132,10 @@ def main() -> int:
                   == ("NASA CEA PROVIDER", "1.0")]
     for spec in superseded:
         print(f"  SKIPPING {spec['contract']} v{spec['version']}: superseded "
-              "by v1.1 in the fluids foundation. Its manifest records the "
+              "by v1.1 and v1.2 in the fluids foundation. Its manifest records the "
               "source as accepted at the Phase 5G freeze and is not "
               "regenerated. Use experiments/fluids_foundation/"
-              "generate_freeze_manifests.py for v1.1.")
+              "generate_freeze_manifests.py for those.")
         CONTRACTS.remove(spec)
 
     print("Phase 5G freeze manifests")
@@ -137,6 +145,10 @@ def main() -> int:
         manifest = build_manifest(spec["contract"], spec["version"], ROOT,
                                   paths, note=spec["note"])
         json_path, text_path = write_manifest(manifest, OUT, spec["stem"])
+        if "supersedes" in spec:
+            record = json.loads(json_path.read_text(encoding="utf-8"))
+            record.update(supersedes=spec["supersedes"], change=spec["change"])
+            json_path.write_text(json.dumps(record, indent=2), encoding="utf-8")
         check = verify_manifest(manifest, ROOT)
         records.append({
             "contract": manifest.contract,

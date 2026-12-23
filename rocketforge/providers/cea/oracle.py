@@ -30,6 +30,7 @@ import numpy as np
 from rocketforge.physics.thermochemistry import ExpansionMode, FreezeLocation
 
 from .errors import translate_cea_exception
+from .species import gases_first
 from .units import (
     molar_mass_to_si,
     pressure_from_bar,
@@ -147,7 +148,7 @@ def run_rocket_oracle(
 
     try:
         reactants = cea_module.Mixture(names)
-        products = cea_module.Mixture(list(product_species))
+        products = cea_module.Mixture(list(gases_first(tuple(product_species))))
         solver = cea_module.RocketSolver(products, reactants=reactants)
         solution = cea_module.RocketSolution(solver)
         weights = reactants.of_ratio_to_weights(oxid_vector, fuel_vector,
@@ -170,7 +171,7 @@ def run_rocket_oracle(
         CEARocketStation(
             temperature=float(solution.T[i]),
             pressure=pressure_from_bar(float(solution.P[i])),
-            molar_mass=molar_mass_to_si(float(solution.MW[i])),
+            molar_mass=molar_mass_to_si(float(solution.M[i])),
             gamma_s=float(solution.gamma_s[i]),
             mach=float(solution.Mach[i]),
             area_ratio=float(solution.ae_at[i]),
@@ -190,5 +191,5 @@ def run_rocket_oracle(
         area_ratio=float(area_ratio),
         reactant_temperatures=tuple(float(t) for t in reactant_temperatures),
         of_ratio=float(of_ratio),
-        species_set=tuple(product_species),
+        species_set=gases_first(tuple(product_species)),
     )

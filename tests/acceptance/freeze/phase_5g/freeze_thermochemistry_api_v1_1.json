@@ -1,0 +1,69 @@
+{
+  "contract": "THERMOCHEMISTRY API",
+  "version": "1.1",
+  "algorithm": "rocketforge-freeze-manifest/2",
+  "note": "The provider-independent thermochemistry domain: the chamber state record, the provider protocol, composition and species semantics, propellant records, requests, provenance, validation and tolerances. v1.0 with the molar mass of the gas defined for condensed products. No provider is named here; the arrow points from an adapter down to this contract and never back.",
+  "file_count": 13,
+  "files": [
+    {
+      "path": "rocketforge/physics/thermochemistry/__init__.py",
+      "sha256": "4ad4c1d131158381afb1e8e6d0d4f0a94eb474d3b809e7b1634621cae76a846c"
+    },
+    {
+      "path": "rocketforge/physics/thermochemistry/composition.py",
+      "sha256": "29f7749d2d0de30c33e0f603bc09dffdd5930680fe0cde455d51e7bff9baf9d0"
+    },
+    {
+      "path": "rocketforge/physics/thermochemistry/errors.py",
+      "sha256": "b73729f1e49a5ab3364938c9f8854ec5660df31e6d0f0db321237d9f14266241"
+    },
+    {
+      "path": "rocketforge/physics/thermochemistry/propellants.py",
+      "sha256": "934e2b5c12eb9bfbdca787fdd74081d325e91e41273a88a3b28f3cee59cd4faa"
+    },
+    {
+      "path": "rocketforge/physics/thermochemistry/protocols.py",
+      "sha256": "34c99c561279aafedbf2c0102efa8e4ebb551f6c06b6b74e47e3e8ec99512d81"
+    },
+    {
+      "path": "rocketforge/physics/thermochemistry/provenance.py",
+      "sha256": "cf5e0e9c19a8216c9d6bba4a7cc57efcb7db9fcb28ddfd15376ee62cc09ceabb"
+    },
+    {
+      "path": "rocketforge/physics/thermochemistry/requests.py",
+      "sha256": "2a0d74419e50c5ccf6b5d2bbbfb4cb15f745179f718512e6abd9c765b1e8b981"
+    },
+    {
+      "path": "rocketforge/physics/thermochemistry/serialization.py",
+      "sha256": "ccf0aab253517a677b7872a1896fd8e8696928df0a6dc0c0aae4fe4f2b04b8fd"
+    },
+    {
+      "path": "rocketforge/physics/thermochemistry/species.py",
+      "sha256": "8a96c751834f72cd9f18b6e8248c0b15dcabe76edf44f4b4d6b5621f170ce9c0"
+    },
+    {
+      "path": "rocketforge/physics/thermochemistry/states.py",
+      "sha256": "6b8315f102e62b16c3f1f8023e78b4b7218da8f15201732d170d72009a1fe889"
+    },
+    {
+      "path": "rocketforge/physics/thermochemistry/tolerances.py",
+      "sha256": "ac8622d0143a03cf96592c9024013fbe1d47acdea24bb3441c11f18d3209b845"
+    },
+    {
+      "path": "rocketforge/physics/thermochemistry/types.py",
+      "sha256": "aa737efa0d75ae1bf273ac61bb68df1cca41df718eba3326691672601afbd3b9"
+    },
+    {
+      "path": "rocketforge/physics/thermochemistry/validation.py",
+      "sha256": "94ee97b2ceb1fb9da046042be1cd58e6f8fa1f69f4d653f6e39f3466e7e36358"
+    }
+  ],
+  "digest": "ec01b9529daf53305c059622d9dc9372efc321f5628224109f2168eef8c4bc45",
+  "supersedes": "freeze_thermochemistry_api_v1",
+  "change": [
+    "added gas_molar_mass: mixture mass per mole of gas (1/n)",
+    "Composition.specific_gas_constant uses it",
+    "validate_chamber_gas compares the state's molar mass with it",
+    "without condensed products all three are what v1.0 had"
+  ]
+}

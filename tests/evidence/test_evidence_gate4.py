@@ -207,10 +207,11 @@ def test_the_jpl_cstar_inconsistency_is_recorded_as_printed_not_resolved():
 
 
 def test_the_rp1311_cases_keep_their_values():
-    """Provenance was added; not one number moved."""
+    """Provenance was added; no number moved but one: ``molar_mass`` is now the
+    printed M (1/n), 23.140, where it was the printed MW, 22.290 (audit 2026-12)."""
     ex5 = rp1311.RP1311_EXAMPLE5_PUBLISHED
     temps = {q.key: q.value for q in ex5.quantities}
-    assert temps["chamber_temperature"] == 2723.021 and temps["molar_mass"] == 22.290
+    assert temps["chamber_temperature"] == 2723.021 and temps["molar_mass"] == 23.140
     assert "8e5df1cc" in ex5.database_version
     assert rp1311_historical.RP1311_EXAMPLE5_PRINT_1996.database_version.startswith("not stated")
 

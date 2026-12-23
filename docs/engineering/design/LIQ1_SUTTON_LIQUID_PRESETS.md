@@ -86,7 +86,7 @@ own `products_from_reactants`:
 
 | System | Pairs | Set | Truncation cost |
 | --- | --- | --- | --- |
-| H/O, C/H/O | accepted pairs, LOX/RP-1, HTP-90/RP-1 | the frozen sets, by reference | C/H/O at RP-1: ΔTc ≤ 4.4e-4 K |
+| H/O, C/H/O | accepted pairs, LOX/RP-1, HTP-90/RP-1 | the provider's sets, by reference | zero for H/O; C/H/O ΔTc ≤ 3.3e-5 K (since provider v1.2) |
 | H/O/N | LOX & NTO / N₂H₄ | CEA's complete 32 | zero |
 | H/F | LF₂ / LH₂ | CEA's complete 11 | zero |
 | H/N/F | LF₂ / N₂H₄ | CEA's complete 30 | zero |
@@ -109,8 +109,10 @@ Both are worked around in `cea_liquid`. The frozen package is unchanged.
    refuses any product set that lacks a reactant element before CEA is called.
 2. **Condensed species must follow the gases.** With `H2O(L)` sorted among the
    gases, CEA returned `converged = True` and a 758 K chamber for O₂/UDMH. Every
-   new set lists gases first. The frozen C/H/O set has `C(gr)` mid-list, which
-   costs 4.4e-4 K at O₂/RP-1, below its documented truncation cost.
+   new set lists gases first. The C/H/O set had `C(gr)` mid-list, and this
+   document accepted it for a cost of 4.4e-4 K at O₂/RP-1. That was measured
+   where no soot forms; at O/F 0.4 the cost was 15 % in chamber density (audit,
+   2026-12). Provider v1.2 lists it last and orders every list itself.
 
 ## Comparison with Table 5-5
 

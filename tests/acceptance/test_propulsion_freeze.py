@@ -49,12 +49,14 @@ MANIFEST_DIRECTORIES = (ACCEPTANCE, FLUIDS_ACCEPTANCE, LINE_ACCEPTANCE, COMPRESS
 #: digest no longer describes the source -- which is the freeze machinery
 #: working. The v1.0 manifest is kept unmodified as the record of what Phase 5G
 #: accepted, and is checked below as *history*; v1.1 is what must match now.
-#: LIQ-13 extended the fluid domain and the CoolProp provider the same way.
+#: LIQ-13 extended the fluid domain and the CoolProp provider the same way. The
+#: audit of 2026-12 corrected condensed products in the CEA provider (v1.2) and the
+#: thermochemistry domain (v1.1).
 MANIFEST_STEMS = [
-    "freeze_thermochemistry_api_v1",
+    "freeze_thermochemistry_api_v1_1",
     "freeze_rocket_performance_api_v1",
     "freeze_trade_study_api_v1",
-    "freeze_cea_provider_v1_1",
+    "freeze_cea_provider_v1_2",
     "freeze_fluid_properties_api_v1_1",
     "freeze_coolprop_provider_v1_1",
     "freeze_propellant_metrics_api_v1",
@@ -66,6 +68,8 @@ MANIFEST_STEMS = [
 #: longer expected to match the working tree.
 HISTORICAL_MANIFESTS = {
     "freeze_cea_provider_v1": "freeze_cea_provider_v1_1",
+    "freeze_cea_provider_v1_1": "freeze_cea_provider_v1_2",
+    "freeze_thermochemistry_api_v1": "freeze_thermochemistry_api_v1_1",
     "freeze_fluid_properties_api_v1": "freeze_fluid_properties_api_v1_1",
     "freeze_coolprop_provider_v1": "freeze_coolprop_provider_v1_1",
 }
@@ -224,11 +228,11 @@ def test_no_manifest_freezes_a_test_a_harness_or_an_interface_file():
 def test_each_manifest_covers_its_whole_package():
     """A manifest that silently omitted a module would be worth little."""
     expected_roots = {
-        "freeze_thermochemistry_api_v1": ["rocketforge/physics/thermochemistry"],
+        "freeze_thermochemistry_api_v1_1": ["rocketforge/physics/thermochemistry"],
         "freeze_rocket_performance_api_v1": ["rocketforge/engineering/chamber",
                                              "rocketforge/engineering/nozzle"],
         "freeze_trade_study_api_v1": ["rocketforge/engine/studies"],
-        "freeze_cea_provider_v1_1": ["rocketforge/providers/cea"],
+        "freeze_cea_provider_v1_2": ["rocketforge/providers/cea"],
         "freeze_fluid_properties_api_v1_1": ["rocketforge/physics/fluids"],
         "freeze_coolprop_provider_v1_1": ["rocketforge/providers/fluid_properties"],
         "freeze_propellant_metrics_api_v1": ["rocketforge/engineering/propellants"],
@@ -819,7 +823,8 @@ def test_the_migration_record_proves_every_migrated_file():
     proven = {m["stem"]: {f["path"]: f["algorithm_2"] for f in m.get("files", [])}
               for m in record["manifests"]}
     younger = {s for s in MANIFEST_STEMS if "migrated_from" not in load_manifest(s)}
-    assert younger == {"freeze_fluid_properties_api_v1_1", "freeze_coolprop_provider_v1_1"}
+    assert younger == {"freeze_fluid_properties_api_v1_1", "freeze_coolprop_provider_v1_1",
+                       "freeze_cea_provider_v1_2", "freeze_thermochemistry_api_v1_1"}
     replaced = {load_manifest(s)["supersedes"] for s in younger}
     for stem in (set(MANIFEST_STEMS) - younger) | replaced:
         manifest = load_manifest(stem)

@@ -146,19 +146,22 @@ passage is short, and the frozen pair is what a constant-composition
 expansion uses. They satisfy cp − cv = R, which the gateway checks.
 
 The scope required a test that CEA accepts gas-generator mixture ratios.
-Measured on 2026-12-15 at 50 bar with the catalogue temperatures:
+Measured at 50 bar with the catalogue temperatures, on 2026-12-24 with CEA
+provider v1.2 (v1.1 counted soot as gas and gave 26 % – 11 % carbon for
+O₂/RP-1; it refused the first three NTO rows):
 
 | Pair | O/F tried | Result |
 | --- | --- | --- |
 | O₂/H₂ | 0.5 – 1.1 | solved; 495 – 1 069 K; frozen and equilibrium γ agree to 1e-6 |
-| O₂/RP-1 | 0.25 – 0.6 | solved; 1 087 – 1 333 K; condensed carbon 26 % – 11 % by mass; cp frozen 2 979 – 2 684, equilibrium 6 091 – 5 097 J/(kg K) |
-| O₂/CH₄ | 0.2 – 0.6 | solved; 737 – 1 102 K; condensed carbon 3 % – 4 % by mass |
-| NTO/MMH | 0.05, 0.1, 0.3 | refused by RocketForge's check cp − cv = R |
-| NTO/A-50 | 0.05, 0.1 | refused by the same check |
+| O₂/RP-1 | 0.25 – 0.6 | solved; 1 107 – 1 317 K; condensed carbon 45 % – 25 % by mass; cp frozen 3 064 – 2 698, equilibrium 8 716 – 10 038 J/(kg K) |
+| O₂/CH₄ | 0.2 – 0.6 | solved; 730 – 1 108 K; condensed carbon 7 % – 14 % by mass |
+| NTO/MMH | 0.05, 0.1, 0.3 | solved; 1 205 – 1 349 K; condensed carbon 8 % – 3 % by mass |
+| NTO/A-50 | 0.05, 0.1 | solved; 1 208, 1 241 K; condensed carbon 2 % by mass |
 | NTO/A-50 | 0.3 | solved; 1 348 K |
 
 Where the gateway refuses, the gas rows are Unresolved with its message and
-the designer may state the gas instead. The check is not relaxed.
+the designer may state the gas instead. No check was relaxed: R is now the
+gas constant of the gas moles.
 
 **Limits of the CEA gas.** CEA assumes chemical equilibrium. A fuel-rich
 hydrocarbon gas-generator gas may not reach it; the size of that difference

@@ -39,11 +39,11 @@
       "file_count": 3,
       "digest": "cf97293ff5071c6ace38d43155b6b13c6e975fec9aabb8e609f763ea8d21061d"
     },
-    "freeze_cea_provider_v1_1": {
+    "freeze_cea_provider_v1_2": {
       "contract": "NASA CEA PROVIDER",
-      "version": "1.1",
+      "version": "1.2",
       "file_count": 12,
-      "digest": "52893952ad1cbea471ec001e22b24f11b652ba07890617f88e2ebe522eaa996c"
+      "digest": "dc5977efe6d8e6340598709eff37496e90b62609465bf14e58399c2ef8511180"
     }
   },
   "algorithm_history": "rocketforge-freeze-manifest/1 hashed raw bytes, so a CRLF working copy and a fresh LF checkout disagreed; replaced by rocketforge-freeze-manifest/2 without re-freezing anything (tests/acceptance/freeze/MIGRATION_V1_TO_V2.json)"

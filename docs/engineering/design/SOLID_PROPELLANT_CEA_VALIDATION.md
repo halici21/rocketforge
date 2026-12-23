@@ -181,7 +181,9 @@ species. HCl at 13 % is the signature of an ammonium-perchlorate grain, and CO
 exceeding CO2 by 15× is what an oxygen-poor aluminised propellant should give.
 
 `M, (1/n)` is also compared (23.139863185079239 against a printed 23.140) and
-is carried by the provider, though RocketForge reports `MW`.
+since 2026-12-24 it is the molar mass that RocketForge reports: `R = Ru/M` is the
+gas constant of `p = ρRT` only with `1/n`. With `MW` it was 3.8 % high here
+(373.0 against 359.3 J/(kg K)).
 
 ## The `n_frz` hazard, recorded before R1.1 can trip on it
 

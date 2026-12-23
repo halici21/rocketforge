@@ -47,6 +47,7 @@ __all__ = [
     "mole_to_mass_fractions",
     "mass_to_mole_fractions",
     "mean_molar_mass",
+    "gas_molar_mass",
     "specific_gas_constant",
     "elemental_inventory",
     "compare_elemental_inventories",
@@ -351,8 +352,8 @@ class Composition:
         return mean_molar_mass(self, species)
 
     def specific_gas_constant(self, species: Mapping[str, Species]) -> float:
-        """Specific gas constant ``R = Ru / M``, J/(kg K)."""
-        return specific_gas_constant(self.mean_molar_mass(species))
+        """Specific gas constant ``R = Ru / M``, J/(kg K), over the gas moles."""
+        return specific_gas_constant(gas_molar_mass(self, species))
 
     def condensed_mass_fraction(self, species: Mapping[str, Species]) -> float:
         """Mass fraction in LIQUID or SOLID phases.
@@ -469,6 +470,22 @@ def mean_molar_mass(composition: Composition,
         raise CompositionError(
             f"sum of Y_i / M_i is {reciprocal!r}; mean molar mass is undefined")
     return 1.0 / reciprocal
+
+
+def gas_molar_mass(composition: Composition,
+                   species: Mapping[str, Species]) -> float:
+    """Mixture mass per mole of **gas**, kg/mol: ``1/n`` in NASA RP-1311.
+
+    The molar mass that belongs in ``p = rho (Ru / M) T``: condensed products
+    carry mass and exert no pressure. Equal to :func:`mean_molar_mass` when
+    nothing is condensed.
+    """
+    moles = composition.to_basis(CompositionBasis.MOLE_FRACTION, species)
+    condensed = math.fsum(x for name, x in moles.entries
+                          if _lookup(name, species).phase.is_condensed)
+    if condensed >= 1.0:
+        raise CompositionError("the mixture holds no gas, so it has no gas constant")
+    return mean_molar_mass(composition, species) / (1.0 - condensed)
 
 
 def specific_gas_constant(mean_molar_mass_value: float) -> float:

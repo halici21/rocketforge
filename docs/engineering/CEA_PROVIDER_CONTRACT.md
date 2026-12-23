@@ -12,7 +12,11 @@ Thermochemistry API. 11 files, digest
 historical record in `tests/acceptance/freeze/phase_5g/freeze_cea_provider_v1.json`.
 **v1.1** (reactant-enthalpy coupling) supersedes it: 12 files,
 `tests/acceptance/freeze/fluids_foundation/freeze_cea_provider_v1_1.json`,
-digest `52893952ad1cbea4…` under algorithm 2. The
+digest `52893952ad1cbea4…` under algorithm 2. **v1.2** (condensed products,
+2026-12-24) supersedes that:
+`tests/acceptance/freeze/fluids_foundation/freeze_cea_provider_v1_2.json`,
+digest `dc5977efe6d8e634…`. It is a correction: results with soot or liquid water in the
+chamber change. The
 provider-independent contract it implements is
 [THERMOCHEMISTRY_API_V1.md](THERMOCHEMISTRY_API_V1.md), also frozen.
 
@@ -23,7 +27,7 @@ provider-independent contract it implements is
 | | |
 | --- | --- |
 | Provider id | `cea` |
-| Adapter version | `1.0-phase5c` |
+| Adapter version | `1.2` |
 | Validated library | **`cea==3.3.4`**, NASA CEA v3, Apache-2.0 |
 | Dependency profile | `requirements-thermochemistry.txt` |
 | Base `requirements.txt` | **unchanged** — the library is optional |
@@ -158,12 +162,17 @@ Measured cost of curating instead (LOX/CH₄, O/F 3.4, Pc 100 bar, NBP reactants
 | --- | --- | --- | --- | --- | --- |
 | automatic, 124 species | 3598.2855 | 21.77009 | 1.13259 | — | — |
 | curated 12 | 3598.3332 | 21.76947 | 1.13265 | +0.048 K | 5.1e-05 |
-| **curated 28** | **3598.2860** | **21.77008** | **1.13259** | **+0.0005 K** | **1.0e-06** |
+| curated 28 (to v1.1) | 3598.2860 | 21.77008 | 1.13259 | +0.0005 K | 1.0e-06 |
+| **curated 53 (v1.2)** | **3598.2855** | **21.77009** | **1.13259** | **< 1e-5 K** | — |
 
-1e-06 is an order of magnitude **below** CEA's own pre-2019 gas-constant
-discrepancy of 5.7e-06, which is already the floor under every provider
-identity check. The truncation therefore costs less than a difference the
-architecture already tolerates and documents.
+The 28 looked as good as that only where no soot forms (§8). The 53 were checked
+against CEA's own selection over 1 to 400 bar and O/F 0.05 to 12 (LOX/RP-1), 0.1
+to 15 (LOX/CH₄): ΔT ≤ 3.3e-05 K, density ≤ 9e-08, and the same solid carbon.
+The hydrogen/oxygen set is CEA's own selection, whole. A solve costs more:
+about 3.6 ms against 1.3 ms for the production case through the service.
+
+Condensed species come last in every list, and the provider orders a caller's
+list too (`gases_first`).
 
 The set actually used is recorded in `provenance.species_set`. A caller may
 override it. A species with no curated formula raises rather than being
@@ -184,7 +193,7 @@ against CEA's own molar masses.
 | `temperature` | CEA `T` (a stagnation temperature) |
 | `pressure` | the request's chamber pressure |
 | `density` | CEA `density` |
-| `molar_mass` | CEA `MW`, converted kg/kmol → kg/mol |
+| `molar_mass` | CEA `M` (`1/n`: mass per mole of **gas**), converted kg/kmol → kg/mol. Not `MW`, which counts the condensed moles too |
 | `gas_constant` | **derived**, `Ru_CODATA / M` |
 | `cp`, `cv` | CEA `cp_fr`, `cv_fr` — the **frozen** pair |
 | `cp_frozen`, `cp_equilibrium` | both preserved |
@@ -212,7 +221,14 @@ makes `R = Ru/M` close exactly. The consequence — CEA's own `cp − cv` and
 Presence is read from the **returned composition**, never from CEA's
 `num_condensed`. That counter reports how many condensed species are in the
 product *list*, not how many are present: the canonical Phase 5C production
-case reports candidates while the amount present is 6.2e-08.
+case reports candidates and none is present.
+
+**Until v1.1 this section rested on a defect.** `C(gr)` stood among the gases of
+the C/H/O list. CEA reads the condensed products from the end of the list, so it
+counted soot as a gas and still reported convergence. The 6.2e-08 once recorded
+for the production case was that gas. In fuel-rich LOX/RP-1 the density was up to
+49 % off, and at O/F 0.4 more than half the soot was missing. v1.2 gives CEA's own state, and
+`tests/providers/cea/test_condensed_products.py` compares it with CEA directly.
 
 Both halves are covered by tests: candidates without presence at O/F 3.4, and
 genuine solid carbon at O/F 0.5.

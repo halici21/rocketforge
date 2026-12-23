@@ -52,8 +52,8 @@ RP1311_EXAMPLE5_PRINT_1996 = ReferenceCase(
         ReferenceQuantity("density", 3.5209e-03, "g/cm^3", significant_figures=5,
                           note=_PAGE_132),
         ReferenceQuantity("enthalpy", -484.76, "cal/g", decimals=2, note=_PAGE_132),
-        ReferenceQuantity("molar_mass", 22.282, "kg/kmol", decimals=3,
-                          note=_PAGE_132 + "; printed 'MW, MOL WT'"),
+        ReferenceQuantity("molar_mass", 23.136, "kg/kmol", decimals=3,
+                          note=_PAGE_132 + "; printed 'M, (1/n)'"),
         ReferenceQuantity("gamma_s", 1.1945, "1", decimals=4,
                           note=_PAGE_132 + "; printed 'GAMMAs'"),
         ReferenceQuantity("mole_fraction:CO", 0.26445, "1", decimals=5, note=_PAGE_133),
@@ -68,7 +68,7 @@ RP1311_EXAMPLE5_PRINT_1996 = ReferenceCase(
         "the binder molecular weight is not printed (the cea 3.3.4 sample states 14.6652984484)",
     ),
     notes=("Historical reference, compared without a verdict. A subset of the printed "
-           "column is transcribed; M (1/n) 23.136 is printed but RocketForge reports "
-           "MW, not M. The print names the magnesium oxide reactant MgO(s); the cea "
+           "column is transcribed; MW 22.282 is printed too, but RocketForge reports M "
+           "(1/n), the molar mass of the gas equation. The print names the magnesium oxide reactant MgO(s); the cea "
            "3.3.4 sample names it MgO(cr)."),
 )
