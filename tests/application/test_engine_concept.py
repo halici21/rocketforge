@@ -369,7 +369,7 @@ def test_cooling_and_envelope_are_unresolved_and_priority_not_stated_is_not_appl
     r = record(full)
     cooling = r.rows_of("cooling")                       # nothing of LIQ-9 is stated
     assert all(row.state is RowState.UNRESOLVED and row.value is None and "not stated" in row.reason
-               for row in cooling if row.key != "heat_load") and len(cooling) == 23
+               for row in cooling if row.key != "heat_load") and len(cooling) == 24
     assert r.schema_version == 6 and before_liq13(r).schema_version == 1
     assert r.row("mass.engine_length").reason == (
         "nozzle shape not stated; length ahead of the injector face not stated")

@@ -11,6 +11,9 @@ refused. Kinetic energy is neglected. SI.
 :func:`coolant_fluid` names the fluid behind a cooling propellant. Liquid
 hydrogen is stored as parahydrogen (J. Res. NBS 60(3), 1958, p. 221) and
 nothing in a jacket converts it, so that is what the jacket heats (LIQ-13 §2).
+
+:func:`coolant_heat_ceiling` is the most heat a wall can give the coolant: heat
+flows from the hotter side, so the coolant cannot leave hotter than the wall.
 """
 
 from __future__ import annotations
@@ -29,7 +32,7 @@ from rocketforge.physics.fluids import (
     FluidStateRequest,
 )
 
-__all__ = ["CoolantError", "CoolantOutlet", "coolant_fluid", "coolant_outlet"]
+__all__ = ["CoolantError", "CoolantOutlet", "coolant_fluid", "coolant_heat_ceiling", "coolant_outlet"]
 
 #: First step of the upward search, and the smallest before the range is the limit, K.
 _STEP, _SMALLEST_STEP = 20.0, 0.1
@@ -74,6 +77,39 @@ def _state(provider: FluidPropertyProvider, fluid: FluidDefinition, temperature:
 
 def _enthalpy(state: FluidState) -> float | None:
     return state.values.get(FluidProperty.SPECIFIC_ENTHALPY)
+
+
+def coolant_heat_ceiling(provider: FluidPropertyProvider, fluid: FluidDefinition, *,
+                         inlet_temperature: float, inlet_pressure: float, outlet_pressure: float,
+                         wall_temperature: float) -> tuple[float, float]:
+    """``(J/kg, K)``: the heat that brings the coolant to the wall temperature, and that temperature.
+
+    Where the fluid model ends below the wall temperature, both are taken at its
+    end, to :data:`_SMALLEST_STEP`: the coolant can take at least that much, and
+    the model cannot show that it takes more.
+    """
+    inlet, why = _state(provider, fluid, inlet_temperature, inlet_pressure)
+    start = None if inlet is None else _enthalpy(inlet)
+    if start is None:
+        raise CoolantError(f"no coolant enthalpy at the inlet: {why or 'two-phase or no data'}")
+
+    def enthalpy(temperature: float) -> float | None:
+        state, _why = _state(provider, fluid, temperature, outlet_pressure)
+        return None if state is None else _enthalpy(state)
+
+    reached, end = wall_temperature, enthalpy(wall_temperature)
+    if end is None:
+        reached, end, beyond = inlet_temperature, enthalpy(inlet_temperature), wall_temperature
+        if end is None:
+            raise CoolantError("no coolant enthalpy at the inlet temperature and outlet pressure")
+        while beyond - reached > _SMALLEST_STEP:
+            middle = 0.5 * (reached + beyond)
+            found = enthalpy(middle)
+            if found is None:
+                beyond = middle
+            else:
+                reached, end = middle, found
+    return max(end - start, 0.0), reached
 
 
 def coolant_outlet(provider: FluidPropertyProvider, fluid: FluidDefinition, *,

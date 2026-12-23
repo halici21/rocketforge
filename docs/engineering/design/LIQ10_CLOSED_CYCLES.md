@@ -246,7 +246,7 @@ and
 
 | Code | Condition |
 | --- | --- |
-| `COOLANT_INLET_ABOVE_DISCHARGE` | staged or full-flow: LIQ-9's coolant inlet pressure is above the computed discharge of that branch's pump |
+| `COOLANT_INLET_ABOVE_DISCHARGE` | staged or full-flow: LIQ-9's coolant inlet pressure is above the computed discharge of that branch's pump. Since 2026-12-24 also for a gas generator (LIQ-8), whose pump delivers LIQ-6's required pressure |
 
 ## 6. The record
 

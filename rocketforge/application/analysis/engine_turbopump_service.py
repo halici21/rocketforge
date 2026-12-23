@@ -67,6 +67,8 @@ MM = 1.0e-3
 PROVEN_SPECIFIC_SPEED = (450.0, 2100.0)
 #: NASA SP-8107 p. 111: do not exceed 1800 ft/s at the turbine's pitch line.
 PITCH_LINE_LIMIT = 1800.0 * FOOT
+#: K. A typed coolant inlet temperature is a rounded one.
+COOLANT_TEMPERATURE_TOLERANCE = 1.0
 #: NASA SP-8107 p. 46: the turbine types by velocity ratio.
 VELOCITY_RATIO_TYPES = ((0.2, "two-row velocity-compounded"), (0.34, "two-stage pressure-compounded"),
                         (math.inf, "reaction"))
@@ -298,6 +300,14 @@ def turbopump_warnings(record: ConceptRecord) -> tuple[ConceptWarning, ...]:
             out.append(ConceptWarning("PUMP_SPECIFIC_SPEED_UNPROVEN",
                                       f"Each stage of the {branch} pump has a specific speed of {ns:,.0f}, outside "
                                       f"the {low:,.0f} to {high:,.0f} of flight-proven pumps (NASA SP-8109 p. 7)."))
+    coolant = record.inputs.cooling.coolant
+    enters, delivered = (value("cooling.coolant_inlet_temperature"),
+                         value(f"turbopump.discharge_temperature.{coolant}"))
+    if enters is not None and delivered is not None and enters < delivered - COOLANT_TEMPERATURE_TOLERANCE:
+        out.append(ConceptWarning("COOLANT_INLET_BELOW_PUMP_DISCHARGE",
+                                  f"The cooling inputs put the coolant in the jacket at {enters:,.1f} K, and the "
+                                  f"{coolant} pump delivers it at {delivered:,.1f} K. Nothing cools it on the way: "
+                                  "raise the coolant inlet temperature."))
     for suffix in ("", ".oxidiser", ".fuel"):
         speed = value(f"turbopump.pitch_line_velocity{suffix}")
         if speed is not None and speed > PITCH_LINE_LIMIT:
