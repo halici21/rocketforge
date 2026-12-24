@@ -42,6 +42,7 @@ from .propellants import CEA_REACTANT_TEMPERATURE_RANGES
 from .species import (
     CHO_PRODUCT_SPECIES,
     HO_PRODUCT_SPECIES,
+    gases_first,
     build_species_table,
 )
 from .units import (
@@ -258,7 +259,8 @@ def _check_reactant_temperature(cea_name: str, temperature: float,
 def select_product_species(request: ChamberEquilibriumRequest) -> tuple[str, ...]:
     """The product set for a request.
 
-    An explicit ``request.product_species`` wins. Otherwise the set is chosen
+    An explicit ``request.product_species`` wins, put in the order CEA needs
+    (:func:`~rocketforge.providers.cea.species.gases_first`). Otherwise the set is chosen
     from the elements present in the reactants: a carbon-free system gets the
     hydrogen/oxygen set, because including carbon species where there is no
     carbon adds nothing but zeros.
@@ -268,7 +270,7 @@ def select_product_species(request: ChamberEquilibriumRequest) -> tuple[str, ...
     of this curated set versus CEA's full automatic selection).
     """
     if request.product_species is not None:
-        return tuple(request.product_species)
+        return gases_first(tuple(request.product_species))
     elements: set[str] = set()
     for stream in (request.fuel, request.oxidiser):
         for name, _ in stream.propellant.composition.entries:
@@ -502,8 +504,12 @@ def to_chamber_gas(
       The consequence -- CEA's own ``cp - cv`` and ``p = rho R T`` then miss ours
       by 5.7e-06 -- is absorbed by ``provider_identity_rel_tol``, which exists
       for precisely this and is tested against it.
+    * **M is CEA's ``1/n``**, the mixture mass per mole of *gas* (RP-1311's
+      ``M``), not ``MW``, which divides by the condensed moles too. Only
+      ``1/n`` gives the R of ``p = rho R T``. The two are equal without
+      condensed products.
     """
-    molar_mass = molar_mass_to_si(raw.molar_mass_kg_per_kmol)
+    molar_mass = molar_mass_to_si(raw.molar_mass_1_over_n)
     composition = Composition.from_fractions(
         raw.mole_fractions,
         CompositionBasis.MOLE_FRACTION,

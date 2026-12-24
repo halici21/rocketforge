@@ -47,6 +47,15 @@ is not feature-complete, so a 1.0.0 would overstate it — see
   recorded as not printed: 18,616 lb for `CFG-F1` and 7,750 lb for `CFG-RS25-SLS`.
 
 ### Fixed
+- Thermochemistry, every page that uses a chamber or drive gas: soot is counted as a solid. The product list for
+  carbon/hydrogen/oxygen held graphite among the gases, and NASA CEA then took it for a gas and still reported
+  convergence. Fuel-rich LOX/RP-1 and LOX/CH4 gases change (LOX/RP-1 at O/F 0.4 and 100 bar: 15 % by mass of soot before, 36 % now);
+  chambers near their usual mixture ratio do not. Record gas-generator and staged-combustion engines on a hydrocarbon
+  fuel again. Very fuel-rich LOX/LH2 can now condense water.
+- Gas constant with solids or liquids in the flow, solid propellants included: it is taken from the moles of gas alone,
+  so that p = ρRT holds. Fuel-rich NTO/MMH and NTO/A-50, refused before, now solve.
+- F-1 comparison: the turbine power is 8 % above the print, not 49 %. The earlier explanation, a gas that is not in
+  equilibrium, is withdrawn.
 - Engine Concept: jacket heat that the wall cannot give is no longer taken into the chamber. The coolant cannot leave
   hotter than the wall, and the new row **Most heat the coolant can take** says how much that is. Above it, or while it
   is not known, the rows for the propellants as injected are Unresolved, a preburner burns the coolant without that heat

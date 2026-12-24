@@ -580,9 +580,9 @@ def species_rows(outcome: ChamberOutcome) -> tuple[SpeciesRow, ...]:
 #: the interface says. The exact fraction is displayed beside that sentence in
 #: every case, so the threshold is never the only number a reader gets.
 #:
-#: Chosen at 1e-06 because the canonical Phase 5C case sits at 6.24e-08 with
-#: condensed *candidates* in the product set, and the genuine solid-carbon case
-#: at O/F 0.5 is four orders of magnitude above it.
+#: Chosen at 1e-06: numerical traces lie well below it (6.24e-08 in the canonical
+#: case with provider v1.1; zero since v1.2), and the genuine solid-carbon case
+#: at O/F 0.5 lies five orders of magnitude above it.
 CONDENSED_REPORTING_THRESHOLD = 1.0e-6
 
 #: The four things the interface can honestly say about condensed products.
@@ -605,7 +605,7 @@ def condensed_summary(outcome: ChamberOutcome,
     computes from the returned composition -- and the species phases. It does
     **not** read any count of candidate condensed species: Phase 5C established
     that the canonical production case reports candidates while the amount
-    present is 6.24e-08, and announcing "1 condensed species present" there
+    present was 6.24e-08, and announcing "1 condensed species present" there
     would be false (Phase 5D §4, §51).
 
     ============================  =========================================

@@ -75,7 +75,7 @@ from .species import build_species_table, cea_molar_masses
 __all__ = ["CEAThermochemistryProvider", "CEA_CAPABILITIES", "PROVIDER_VERSION"]
 
 #: This adapter's own version, distinct from the ``cea`` distribution's.
-PROVIDER_VERSION = "1.0-phase5c"
+PROVIDER_VERSION = "1.2"
 
 #: What NASA CEA declares it can do.
 #:

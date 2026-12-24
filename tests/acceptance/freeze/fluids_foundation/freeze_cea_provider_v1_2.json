@@ -1,0 +1,69 @@
+{
+  "contract": "NASA CEA PROVIDER",
+  "version": "1.2",
+  "algorithm": "rocketforge-freeze-manifest/2",
+  "roots": [
+    "rocketforge/providers/cea"
+  ],
+  "note": "v1.1 with condensed products counted as condensed. A correction, not an addition: results with soot or liquid water in the chamber change; others move by rounding and by the smaller truncation (dTc 5e-04 K at LOX/CH4 3.4).",
+  "file_count": 12,
+  "digest": "dc5977efe6d8e6340598709eff37496e90b62609465bf14e58399c2ef8511180",
+  "files": [
+    {
+      "path": "rocketforge/providers/cea/__init__.py",
+      "sha256": "38722f543055a7d2beeb1b4036b21106a077dada985d7a9439ca37b199b91ca7"
+    },
+    {
+      "path": "rocketforge/providers/cea/availability.py",
+      "sha256": "3bafc890ff6c0ad4b919e06bca09b0b4fa250348ba5de031ce1f3d5b128f1edb"
+    },
+    {
+      "path": "rocketforge/providers/cea/enthalpy_coupling.py",
+      "sha256": "ce280ec85f8c0a85f363ff314da3f4a2c1be4c8e7386355734fd523122c855c6"
+    },
+    {
+      "path": "rocketforge/providers/cea/errors.py",
+      "sha256": "19d13a97f7f439dae5dc5bc76ee30f7ba25388fe90d9680479a179cfb20698d6"
+    },
+    {
+      "path": "rocketforge/providers/cea/mapping.py",
+      "sha256": "d0f8ea9eee90a48682b2da530191cd3f9ba110e62ec58e053ad95ba55b9917f3"
+    },
+    {
+      "path": "rocketforge/providers/cea/naming.py",
+      "sha256": "d99c03e727da940751a19219d9199d25ee9fcfc31e9a17d758100c8eeeb247fd"
+    },
+    {
+      "path": "rocketforge/providers/cea/oracle.py",
+      "sha256": "4eac823ba6655e6f2acf32cea2e3a76e7e22d564c1b13372d9f1fe3c280d3a80"
+    },
+    {
+      "path": "rocketforge/providers/cea/propellants.py",
+      "sha256": "84a7e8e887b59afea5db7e7435c799ad9813357f1acca67508b8ab954f12215c"
+    },
+    {
+      "path": "rocketforge/providers/cea/provider.py",
+      "sha256": "542996374465b044dae9a80ec1b8dc0b7b6616a6426852c0360198d63d4ad4c4"
+    },
+    {
+      "path": "rocketforge/providers/cea/resources.py",
+      "sha256": "a6afca7bd97d56b9697218ab2e642d4974acfe1dbac08e0660e428aee06873d2"
+    },
+    {
+      "path": "rocketforge/providers/cea/species.py",
+      "sha256": "09aaeaf2a5acde0363339c4ad40b515bc5ab21b97a65a919c6a6743215af04e8"
+    },
+    {
+      "path": "rocketforge/providers/cea/units.py",
+      "sha256": "979420be2106e08f86f0d859c833a779398ddd39ff2638b9e15d7c8b447050cb"
+    }
+  ],
+  "supersedes": "freeze_cea_provider_v1_1",
+  "change": [
+    "CHO_PRODUCT_SPECIES: 28 -> 53 species, condensed species last (C(gr) stood among the gases and CEA counted it as one)",
+    "HO_PRODUCT_SPECIES gained H2O(L) and H2O(cr)",
+    "added gases_first; select_product_species and run_rocket_oracle order every list with it",
+    "molar_mass is CEA's M (1/n), not MW, so R = Ru/M is the R of p = rho R T with condensed products too",
+    "CEA_FORMULAS gained the C/H/O formulae that cea_liquid held"
+  ]
+}

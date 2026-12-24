@@ -185,7 +185,7 @@ def test_the_stated_fractions_close_without_normalisation(rp1311):
 def test_the_1996_print_is_a_separate_case_with_the_transcribed_values():
     by_key = {q.key: q for q in RP1311_EXAMPLE5_PRINT_1996.quantities}
     assert by_key["chamber_temperature"].value == 2724.46
-    assert by_key["molar_mass"].value == 22.282
+    assert by_key["molar_mass"].value == 23.136
     assert by_key["gamma_s"].value == 1.1945
     assert by_key["mole_fraction:AL2O3(L)"].value == 0.03691
     assert all(q.note.startswith("RP-1311 Part II printed p.13") for q in by_key.values())

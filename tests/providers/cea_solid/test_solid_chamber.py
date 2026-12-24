@@ -116,6 +116,7 @@ def solve_directly(cea, request) -> dict:
     return {
         "T": float(solution.T),
         "MW": float(solution.MW),
+        "M": float(solution.M),
         "gamma_s": float(solution.gamma_s),
         "density": float(solution.density),
         "mass_fractions": {str(k): float(v)
@@ -223,7 +224,11 @@ def test_rocketforge_reproduces_direct_cea_bit_for_bit(
 
     assert gas.temperature == direct["T"]
     assert gas.gamma == direct["gamma_s"]
-    assert gas.molar_mass * 1000.0 == direct["MW"]
+    # 1/n, not MW: the alumina carries mass and no pressure (RP-1311).
+    assert gas.molar_mass * 1000.0 == pytest.approx(direct["M"], rel=1e-15)
+    assert gas.pressure / (gas.density * gas.temperature) == pytest.approx(
+        gas.gas_constant, rel=1e-5)
+    assert direct["M"] / direct["MW"] > 1.03
     assert gas.density == direct["density"]
 
 

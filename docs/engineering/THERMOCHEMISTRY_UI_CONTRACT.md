@@ -163,8 +163,9 @@ is kept.
 
 Presence is read from the **returned composition**, never from a count of
 candidate condensed species. Phase 5C established that the canonical production
-case carries solid carbon among its candidates while the amount present is
-6.24e-08; announcing condensed material there would be false.
+case carries solid carbon among its candidates while none is present;
+announcing condensed material there would be false. (Provider v1.1 gave 6.24e-08
+there, by the defect that v1.2 fixed.)
 
 **Four states, not two.** The two "not present" ones are genuinely different
 and are never merged:
@@ -177,7 +178,7 @@ and are never merged:
 | `present` | `fraction >=` the reporting threshold | `Condensed products present` |
 
 The middle two used to be one, reported as *"None detected"*. A measured
-6.24e-08 is not zero, and claiming the mixture contains no condensed material
+1e-08 is not zero, and claiming the mixture contains no condensed material
 is a stronger statement than that number supports. The state between them says
 what it is.
 
@@ -198,9 +199,9 @@ plays no part in any future nozzle or performance handshake. It is named
 `reporting threshold` for that reason, and a test asserts the constant and the
 phrase appear nowhere in `physics`, `providers`, `core` or `engineering`.
 
-The value is chosen from measurement: the canonical Phase 5C case sits at
-6.24e-08 with condensed candidates in the product set, and the genuine
-solid-carbon case at O/F 0.5 is four orders of magnitude above it.
+The value was chosen from measurement: the canonical Phase 5C case sat at
+6.24e-08 with provider v1.1 and is at zero since v1.2; the genuine solid-carbon
+case at O/F 0.5 is five orders of magnitude above the threshold.
 
 ---
 

@@ -29,6 +29,7 @@ from rocketforge.physics.thermochemistry import (
     Phase,
     Species,
     ThermochemistryProvenance,
+    gas_molar_mass,
 )
 
 
@@ -159,7 +160,7 @@ class StubProvider:
 
         composition = Composition.from_fractions(
             self.MIXTURES[self.condensed], CompositionBasis.MOLE_FRACTION)
-        molar_mass = composition.mean_molar_mass(STUB_SPECIES)
+        molar_mass = gas_molar_mass(composition, STUB_SPECIES)
         gas_constant = composition.specific_gas_constant(STUB_SPECIES)
         cp = 2000.0 + 10.0 * of
         state = ChamberGas(
@@ -247,8 +248,9 @@ def stub_provider_class():
 
 @pytest.fixture()
 def stub_gas_constant() -> float:
-    """The stub gas's specific gas constant [J/(kg K)], from its composition."""
-    moles = sum(STUB_FRACTIONS.values())
+    """The stub gas's specific gas constant [J/(kg K)], from its composition: gas moles only."""
+    moles = sum(x for name, x in STUB_FRACTIONS.items()
+                if not STUB_SPECIES[name].phase.is_condensed)
     mass = sum(x * STUB_SPECIES[name].molar_mass for name, x in STUB_FRACTIONS.items())
     return 8.31446261815324 * moles / mass
 

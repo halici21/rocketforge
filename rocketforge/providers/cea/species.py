@@ -25,18 +25,23 @@ sourced table for a bounded, declared species set is the honest alternative.
 **Why the species set is bounded at all.** With ``products_from_reactants``,
 CEA selects 124 species for LOX/CH4, most of them below 1e-20. Curating 124
 formulas by hand would be a large, error-prone, unsourced data set. Measured
-cost of the 27-species set below instead, at O/F 3.4, Pc 100 bar, reactants at
-their normal boiling points:
+cost of the 53-species set below instead, against CEA's own selection, over
+1 to 400 bar and O/F 0.05 to 12 for LOX/RP-1 and 0.1 to 15 for LOX/CH4:
 
-    full 124 species   Tc = 3598.2855 K   M = 21.77009   gamma_s = 1.13259
-    curated 27         Tc = 3598.2860 K   M = 21.77008   gamma_s = 1.13259
-                       dTc = 0.0005 K     dM/M = -5.8e-07  dgamma/gamma = 1.0e-06
+    dTc <= 3.3e-05 K    drho/rho <= 9.0e-08    dM/M <= 7.4e-08
 
-That is an order of magnitude below CEA's own pre-2019 gas-constant
-discrepancy of 5.7e-06, which is already the floor under every provider
-identity check. The truncation therefore costs less than a difference the
-architecture already tolerates and documents -- and the set actually used is
-recorded in provenance, so no result hides which species it was solved with.
+Below O/F 0.05 CEA's own selection also returns a cold, soot-free LOX/RP-1
+state (286 K at 0.04); that is a limit of the library and it is not hidden here.
+
+The set actually used is recorded in provenance, so no result hides which
+species it was solved with.
+
+**Condensed species come last, always.** CEA takes the condensed products from
+the end of the list. Until provider v1.2 ``C(gr)`` stood among the gases: CEA
+still reported convergence, but counted soot as a gas, and a fuel-rich chamber
+was up to 106 K and 49 % in density away from CEA's own answer. The error is
+invisible where no soot forms, which is where the set had been checked.
+:func:`gases_first` now orders every list that reaches CEA.
 """
 
 from __future__ import annotations
@@ -60,6 +65,7 @@ __all__ = [
     "CEA_FORMULAS",
     "CHO_PRODUCT_SPECIES",
     "HO_PRODUCT_SPECIES",
+    "gases_first",
     "phase_of_cea_name",
     "build_species_table",
     "cea_molar_masses",
@@ -110,24 +116,60 @@ CEA_FORMULAS: Mapping[str, Mapping[str, float]] = MappingProxyType({
     "C2H2,acetylene": {"C": 2.0, "H": 2.0},
     "C2O": {"C": 2.0, "O": 1.0},
     "HCCO": {"C": 2.0, "H": 1.0, "O": 1.0},
+    "C2H2,vinylidene": {"C": 2.0, "H": 2.0},
+    "C2H3,vinyl": {"C": 2.0, "H": 3.0},
+    "C2H4": {"C": 2.0, "H": 4.0},
+    "C2H5": {"C": 2.0, "H": 5.0},
+    "C2H6": {"C": 2.0, "H": 6.0},
+    "C2H5OH": {"C": 2.0, "H": 6.0, "O": 1.0},
+    "CH2CO,ketene": {"C": 2.0, "H": 2.0, "O": 1.0},
+    "CH3CO,acetyl": {"C": 2.0, "H": 3.0, "O": 1.0},
+    "CH3CHO,ethanal": {"C": 2.0, "H": 4.0, "O": 1.0},
+    "CH3COOH": {"C": 2.0, "H": 4.0, "O": 2.0},
+    "C3H3,2-propynl": {"C": 3.0, "H": 3.0},
+    "C3H4,allene": {"C": 3.0, "H": 4.0},
+    "C3H4,propyne": {"C": 3.0, "H": 4.0},
+    "C3H5,allyl": {"C": 3.0, "H": 5.0},
+    "C3H6,cyclo-": {"C": 3.0, "H": 6.0},
+    "C3H6,propylene": {"C": 3.0, "H": 6.0},
+    "C3H8": {"C": 3.0, "H": 8.0},
+    "C3H6O,acetone": {"C": 3.0, "H": 6.0, "O": 1.0},
+    "C3H6O,propanal": {"C": 3.0, "H": 6.0, "O": 1.0},
+    "C3O2": {"C": 3.0, "O": 2.0},
+    "C4H2,butadiyne": {"C": 4.0, "H": 2.0},
+    "C4H6,butadiene": {"C": 4.0, "H": 6.0},
+    "C4H8,1-butene": {"C": 4.0, "H": 8.0},
+    "C10H8,naphthale": {"C": 10.0, "H": 8.0},
 })
 
 #: The curated product set for carbon/hydrogen/oxygen propellants. See the
 #: module docstring for the measured cost of using it instead of CEA's full
-#: automatic selection.
+#: automatic selection. The heavier hydrocarbons matter below about O/F 1,
+#: where a gas generator runs. Naphthalene is there for the solver, not the
+#: answer: with no hydrocarbon that heavy CEA does not converge for LOX/RP-1
+#: below O/F 0.12, and with benzene in its place it "converges" at 0.05 on a
+#: soot-free 234 K where its own selection gives 825 K. Gases alphabetical,
+#: condensed phases last.
 CHO_PRODUCT_SPECIES: tuple[str, ...] = (
-    "CO", "CO2", "H", "H2", "H2O", "HO2", "H2O2", "O", "O2", "OH",
-    "CH4", "C(gr)", "C", "CH", "CH2", "CH3", "CH2OH", "CH3O", "CH3OH",
-    "HCO", "COOH", "HCOOH", "HCHO,formaldehy", "O3",
-    "C2H", "C2H2,acetylene", "C2O", "HCCO",
+    "C", "C2H2,acetylene", "C2H2,vinylidene", "C2H3,vinyl", "C2H4", "C2H5",
+    "C2H5OH", "C2H6", "C2O", "C3H3,2-propynl", "C3H4,allene", "C3H4,propyne",
+    "C3H5,allyl", "C3H6,cyclo-", "C3H6,propylene", "C3H6O,acetone",
+    "C3H6O,propanal", "C3H8", "C3O2", "C4H2,butadiyne", "C4H6,butadiene",
+    "C4H8,1-butene", "C10H8,naphthale", "CH", "CH2", "CH2CO,ketene", "CH2OH",
+    "CH3", "CH3CHO,ethanal", "CH3CO,acetyl", "CH3COOH", "CH3O", "CH3OH", "CH4",
+    "CO", "CO2", "COOH", "H", "H2", "H2O", "H2O2", "HCCO", "HCHO,formaldehy",
+    "HCO", "HCOOH", "HO2", "O", "O2", "O3", "OH",
+    "C(gr)", "H2O(L)", "H2O(cr)",
 )
 
 #: The curated product set for hydrogen/oxygen propellants, where no carbon
 #: species can form. A smaller set is not an optimisation: including carbon
 #: species in a system with no carbon would leave them at exactly zero and
-#: add nothing but noise to the composition.
+#: add nothing but noise to the composition. This is CEA's own selection: water
+#: condenses in a very fuel-rich gas (18 % by mass at O/F 0.35, 80 bar).
 HO_PRODUCT_SPECIES: tuple[str, ...] = (
     "H", "H2", "H2O", "HO2", "H2O2", "O", "O2", "OH", "O3",
+    "H2O(L)", "H2O(cr)",
 )
 
 #: CEA marks condensed phases with a parenthesised suffix on the species name.
@@ -169,6 +211,17 @@ def phase_of_cea_name(name: str) -> Phase:
                 f"CEA species {name!r} ends in {tail!r}, which is not a known "
                 "phase marker. Refusing rather than assuming it is a gas.")
     return Phase.GAS
+
+
+def gases_first(names: tuple[str, ...]) -> tuple[str, ...]:
+    """The product list in the order CEA needs: gases, then condensed species.
+
+    CEA does not object to another order; it solves and returns a wrong state
+    (module docstring). The order within each group is kept.
+    """
+    condensed = tuple(name for name in names
+                      if phase_of_cea_name(name.split(",", 1)[0]).is_condensed)
+    return tuple(name for name in names if name not in condensed) + condensed
 
 
 def cea_molar_masses(cea_module: ModuleType,

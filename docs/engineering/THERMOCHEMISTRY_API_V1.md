@@ -11,6 +11,7 @@
 | Manifest | `tests/acceptance/freeze/phase_5g/freeze_thermochemistry_api_v1.json` |
 | Digest | `aa7857573f3e6fb04f77e56aed3cd2c55f1ede047cd80bcc8b04d586fb90f184` |
 | Algorithm | `rocketforge-freeze-manifest/2` |
+| Since v1.0 | **v1.1** (2026-12-24), `tests/acceptance/freeze/phase_5g/freeze_thermochemistry_api_v1_1.json`, digest `ec01b9529daf5330…`: `gas_molar_mass` added; `Composition.specific_gas_constant` and the molar-mass check of `validate_chamber_gas` use it. Without condensed products every value is the one of v1.0. |
 
 The digest is reproducible without this project's code: sort the relative
 POSIX paths, SHA-256 each file's canonical text (its bytes with every CRLF
@@ -158,14 +159,15 @@ Composition.from_fractions(mapping, basis, ...)   # must sum to 1
 Composition.from_weights(mapping, basis, ...)     # explicit normalisation
 Composition.pure(name, basis=MOLE_FRACTION)
 comp.to_basis(other_basis, species) -> Composition
-comp.mean_molar_mass(species)        # kg/mol
+comp.mean_molar_mass(species)        # kg/mol, per mole of everything
 comp.specific_gas_constant(species)  # J/(kg K)
 comp.condensed_mass_fraction(species)
 comp.elemental(species, basis) -> ElementalInventory
 ```
 
 Free functions: `mole_to_mass_fractions`, `mass_to_mole_fractions`,
-`mean_molar_mass`, `specific_gas_constant`, `elemental_inventory`,
+`mean_molar_mass`, `gas_molar_mass` (per mole of gas, `1/n`),
+`specific_gas_constant`, `elemental_inventory`,
 `compare_elemental_inventories`.
 
 **Sum policy**

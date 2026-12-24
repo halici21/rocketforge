@@ -309,7 +309,9 @@ def _cea_state(pair: str, ratio: float):
 @requires_cea
 @pytest.mark.parametrize("pair, ratio, t_low, t_high, carbon", [
     ("sutton-o2-h2", 0.9, 800.0, 950.0, False), ("sutton-o2-rp1", 0.35, 1100.0, 1250.0, True),
-    ("sutton-o2-ch4", 0.4, 900.0, 1100.0, True)])
+    ("sutton-o2-ch4", 0.4, 900.0, 1100.0, True),
+    # refused until provider v1.2: R came from MW, which counts the soot's moles
+    ("sutton-nto-mmh", 0.1, 1200.0, 1400.0, True)])
 def test_cea_solves_the_drive_gas(pair, ratio, t_low, t_high, carbon):
     state = _cea_state(pair, ratio).state
     assert state is not None and t_low < state.temperature < t_high
@@ -322,5 +324,5 @@ def test_cea_solves_the_drive_gas(pair, ratio, t_low, t_high, carbon):
 
 @requires_cea
 def test_a_refused_drive_gas_keeps_the_gateways_message():
-    outcome = _cea_state("sutton-nto-mmh", 0.1)
-    assert outcome.state is None and "cp - cv = R" in outcome.message
+    outcome = _cea_state("sutton-o2-h2", 0.1)
+    assert outcome.state is None and "did not converge" in outcome.message

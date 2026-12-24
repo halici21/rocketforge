@@ -572,7 +572,7 @@ def test_the_live_gammas_are_measurably_different():
 def test_the_live_composition_is_complete_and_sums_to_one():
     outcome = svc.solve_case(svc.DEFAULT_CASE)
     rows = svc.species_rows(outcome)
-    assert len(rows) == 28
+    assert len(rows) == 53
     assert math.fsum(row.mole_fraction for row in rows) == pytest.approx(1.0)
     assert math.fsum(row.mass_fraction for row in rows) == pytest.approx(1.0)
 
@@ -581,17 +581,16 @@ def test_the_live_composition_is_complete_and_sums_to_one():
 def test_the_live_condensed_candidate_is_not_reported_as_present():
     """The Phase 5C trap, at the application boundary.
 
-    The canonical case has condensed species among the *candidates* and
-    6.24e-08 of mass actually present. The workspace must not announce
-    condensed material -- and must not claim there is none either.
+    The canonical case has condensed species among the *candidates* and none
+    present. (Provider v1.1 showed 6.24e-08 of soot here: the misplaced
+    ``C(gr)`` behaving as a gas.) The workspace says "none reported" of the
+    amount; it must not read the candidate list as presence.
     """
     outcome = svc.solve_case(svc.DEFAULT_CASE)
     summary = svc.condensed_summary(outcome)
-    assert summary["state"] == svc.CONDENSED_BELOW_THRESHOLD
+    assert summary["state"] == svc.CONDENSED_NONE_REPORTED
     assert summary["present"] is False
-    assert 0.0 < summary["fraction"] < svc.CONDENSED_REPORTING_THRESHOLD
-    assert "none detected" not in (
-        summary["headline"] + summary["detail"]).lower()
+    assert summary["fraction"] == 0.0
     carbon = [row for row in svc.species_rows(outcome) if row.name == "C(gr)"]
     assert carbon and carbon[0].is_condensed, (
         "the candidate must really be in the composition, or this proves "

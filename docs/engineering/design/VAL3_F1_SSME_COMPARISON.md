@@ -132,7 +132,8 @@ round values are stated: 2 m, 3 and 30°. A test shows that no compared row move
 ## 7. The first readings
 
 NASA CEA 3.3.4 and CoolProp 8.1.0, 2026-12-22. Differences are the program less the print, over the print. They are readings of that
-day; no test holds them.
+day; no test holds them. The F-1 rows of §7.2 and §7.4 were read again on 2026-12-24, after a defect of the program was
+fixed (§7.7).
 
 ### 7.1 Pumps
 
@@ -153,15 +154,14 @@ feed it back.
 
 | Row | Print | Program |
 |---|---|---|
-| F-1 turbine power at the printed flow | 52 900 hp | **+49 %** |
-| F-1 drive flow that closes LIQ-8's balance | 171.8 lb/s | **-33 %** |
+| F-1 turbine power at the printed flow | 52 900 hp | **+8 %** (+49 % before §7.7) |
+| F-1 drive flow that closes LIQ-8's balance | 171.8 lb/s | **-7 %** (-33 % before §7.7) |
 | SSME turbine power, oxidiser and fuel side | 27 400, 76 400 hp | -12 %, -10 % |
 | SSME oxygen burnt in the preburners | 120 lb/s (99 by its volume flow) | 107 lb/s, -10 % |
 
-*F-1.* The equilibrium gas reaches 1450 °F at O/F 0.21, with 28 % of its mass as solid carbon, cp 3014 J/(kg K) and
-gamma 1.215. Such a gas gives far more work than the print's turbine took from its own. LIQ-8's row already says that a cool, rich
-gas may not reach equilibrium; this is the first measure of what that costs, a drive flow one third too small. The
-page lets the designer state the gas, and for a kerosene gas generator that is the input to use.
+*F-1.* The equilibrium gas reaches 1450 °F at O/F 0.19, with 47 % of its mass as solid carbon, cp 3114 J/(kg K) and
+gamma 1.130. It gives 8 % more work than the print's turbine took from its own. LIQ-8's row says that a cool, rich gas
+may not reach equilibrium; how much of the 8 % that is, is unknown.
 
 *SSME.* The inferred O/F is 0.82 on the oxidiser side and 0.99 on the fuel side. Warm hydrogen from the jacket is left out, and
 it would lower both: at the printed temperature, an O/F lower by 0.1 gives 5 to 6 % more power. Whether that is the
@@ -183,14 +183,14 @@ What is left has the sign that §7.2's weaker drive gas gives.
 
 | Row | F-1 | SSME |
 |---|---|---|
-| Pump flow, oxidiser and fuel | -4 %, -7 % | hydrogen +0.2 % |
-| Pump power, oxidiser and fuel | -2.8 %, -6.5 % | hydrogen +43 % |
-| Turbine power | -4 % | +28 % |
-| Turbine flow | -36 % | — |
+| Pump flow, oxidiser and fuel | -4 %, -5 % | hydrogen +0.2 % |
+| Pump power, oxidiser and fuel | -2.6 %, -4.4 % | hydrogen +43 % |
+| Turbine power | -3 % | +28 % |
+| Turbine flow | -11 % (-36 % before §7.7) | — |
 | Turbine inlet pressure, hydrogen pump discharge | — | +23 %, +23 % |
 | Oxygen to the preburner | — | -10 % |
 
-The F-1's flows are below the print's because the record's impulse is ideal, and because its drive flow is too small.
+The F-1's flows are below the print's because the record's impulse is ideal, and because its drive flow is small.
 The SSME's one mean machine closes, but 23 % above the printed pressure: the constant-density hydrogen pump and the drive
 gas act together. Its hydrogen pump power is 43 % high for the same reason.
 
@@ -198,8 +198,8 @@ gas act together. Its hydrogen pump power is 43 % high for the same reason.
 
 1. **Feed LIQ-16's real head back into LIQ-10's loop, for hydrogen at least.** VAL-3 answers a question LIQ-16 left open.
    At RL10 pressures the choice hardly matters; at SSME pressures it decides whether the loop closes.
-2. **The equilibrium gas is wrong for a kerosene gas generator, by about half in power.** A model that is not in
-   equilibrium, or a sourced table of gas properties, would be a phase of its own.
+2. *Withdrawn on 2026-12-24.* It said that the equilibrium gas is wrong for a kerosene gas generator, by about half in
+   power. Most of that was the program's own defect (§7.7); 8 % is left.
 3. **The jacket heat matters to a hydrogen preburner.** LIQ-13 already adds it when a jacket is stated; no source here
    prints the SSME's of 1973.
 
@@ -215,6 +215,21 @@ The owner took finding 1 for hydrogen, and the record's hydrogen pump is now the
 | Turbine inlet pressure, hydrogen pump discharge | +23 %, +23 % | +7.4 %, +7.4 % |
 
 Hydrogen flow and preburner oxygen did not move, and neither did any row of the F-1 or of §7.1 to §7.3.
+
+### 7.7 After the audit of 2026-12
+
+The first reading put the F-1's gap down to a gas that is not in equilibrium. It was mostly wrong. The provider's
+product list held graphite among the gases, and NASA CEA then counted soot as a gas
+([CEA_PROVIDER_CONTRACT.md](../CEA_PROVIDER_CONTRACT.md) §8). With provider v1.2 the state is CEA's own:
+
+| F-1 | Before | After |
+|---|---|---|
+| Solid carbon in the gas, by mass | 28 % | 47 % |
+| Turbine power at the printed flow | +49 % | +8 % |
+| Drive flow that closes LIQ-8's balance | -33 % | -7 % |
+| Turbine flow of the record | -36 % | -11 % |
+
+No row of the SSME moved: its gas holds no carbon and no condensed water.
 
 ## 8. Tests
 

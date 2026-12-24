@@ -24,9 +24,10 @@ missing and **reuses** everything the frozen module already curates, unchanged.
 **Condensed species come last in every set here.** Measured on this build:
 with ``H2O(L)`` placed among the gases, CEA reported ``converged = True`` for
 O2/UDMH and returned a 758 K "chamber". Gases first, condensed phases after,
-is the order CEA's own selection uses. (The frozen C/H/O set places ``C(gr)``
-mid-list; that is a measured 4.4e-04 K at O2/RP-1, below its documented
-truncation cost, and that set is reused exactly as accepted.)
+is the order CEA's own selection uses. The C/H/O set of ``providers.cea`` had
+``C(gr)`` mid-list until its v1.2 and counted fuel-rich soot as gas; it is now
+the nitrogen-free part of the set below with naphthalene, and the provider
+orders every list.
 
 Formulae are integers except RP-1's, which is CEA's own pseudo-species record
 (C 1.00, H 1.95). Every reactant formula below was read from its record in the
@@ -107,29 +108,6 @@ LIQUID_FORMULAS: Mapping[str, Mapping[str, float]] = MappingProxyType({
     "C2N2": {"C": 2.0, "N": 2.0},
     "OCCN": {"O": 1.0, "C": 2.0, "N": 1.0},
     "CH3CN": {"C": 2.0, "H": 3.0, "N": 1.0},
-    "C2H2,vinylidene": {"C": 2.0, "H": 2.0},
-    "C2H3,vinyl": {"C": 2.0, "H": 3.0},
-    "C2H4": {"C": 2.0, "H": 4.0},
-    "C2H5": {"C": 2.0, "H": 5.0},
-    "C2H6": {"C": 2.0, "H": 6.0},
-    "C2H5OH": {"C": 2.0, "H": 6.0, "O": 1.0},
-    "CH2CO,ketene": {"C": 2.0, "H": 2.0, "O": 1.0},
-    "CH3CO,acetyl": {"C": 2.0, "H": 3.0, "O": 1.0},
-    "CH3CHO,ethanal": {"C": 2.0, "H": 4.0, "O": 1.0},
-    "CH3COOH": {"C": 2.0, "H": 4.0, "O": 2.0},
-    "C3H3,2-propynl": {"C": 3.0, "H": 3.0},
-    "C3H4,allene": {"C": 3.0, "H": 4.0},
-    "C3H4,propyne": {"C": 3.0, "H": 4.0},
-    "C3H5,allyl": {"C": 3.0, "H": 5.0},
-    "C3H6,cyclo-": {"C": 3.0, "H": 6.0},
-    "C3H6,propylene": {"C": 3.0, "H": 6.0},
-    "C3H8": {"C": 3.0, "H": 8.0},
-    "C3H6O,acetone": {"C": 3.0, "H": 6.0, "O": 1.0},
-    "C3H6O,propanal": {"C": 3.0, "H": 6.0, "O": 1.0},
-    "C3O2": {"C": 3.0, "O": 2.0},
-    "C4H2,butadiyne": {"C": 4.0, "H": 2.0},
-    "C4H6,butadiene": {"C": 4.0, "H": 6.0},
-    "C4H8,1-butene": {"C": 4.0, "H": 8.0},
     # --- F/H and F/H/N products ------------------------------------------
     "F": {"F": 1.0},
     "F2": {"F": 2.0},

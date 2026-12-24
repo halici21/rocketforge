@@ -715,14 +715,14 @@ def test_the_live_controller_produces_the_production_case(live_controller):
     assert rows["temperature"]["raw"] == pytest.approx(3598.2854, abs=1.0e-3)
     assert rows["temperature"]["value"].startswith("3598.2")
     assert live_controller.provenanceSummary["database"] == "thermo.lib"
-    assert len(live_controller.speciesSet) == 28
+    assert len(live_controller.speciesSet) == 53
 
 
 @requires_cea
 def test_the_live_composition_reaches_the_model(live_controller):
     live_controller.calculate()
     model = live_controller.compositionModel
-    assert model.rowCount() == 28
+    assert model.rowCount() == 53
     assert model.data(model.index(0, 0), Qt.DisplayRole) == "H2O"
     total = math.fsum(model.valueAt(row, 2) for row in range(model.rowCount()))
     assert total == pytest.approx(1.0)

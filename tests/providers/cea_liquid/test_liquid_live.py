@@ -271,18 +271,18 @@ def test_every_preset_is_solved_with_condensed_phases_after_the_gases(liquid):
         assert phases == sorted(phases), (preset.key, used)
 
 
-def test_a_condensed_species_among_the_gases_breaks_the_chamber(liquid):
+def test_a_condensed_species_among_the_gases_breaks_cea_and_not_the_provider(cea, liquid):
     """Why the order above is load-bearing (cea 3.3.4, measured).
 
     With H2O(L) moved among the gases, CEA reports convergence on a state some
     2700 K too cold for LOX/UDMH (758 K and 884 K seen, depending on position),
-    which the state checks may or may not reject. If this test fails because
-    the misordered set now gives the right chamber, CEA has stopped depending
-    on the order; the ordering tests stay as harmless invariants.
+    which the state checks may or may not reject. The provider therefore orders
+    every list itself; a caller cannot fall into this. If the direct half fails,
+    CEA has stopped depending on the order and the rest is a harmless invariant.
     """
     from dataclasses import replace
 
-    from rocketforge.physics.thermochemistry.errors import StateConsistencyError
+    from rocketforge.providers.cea.mapping import build_chamber_input, solve_chamber_raw
 
     request = _request(LOX, UDMH, 1.65)
     accepted = liquid.solve_chamber(request).value.temperature
@@ -291,11 +291,11 @@ def test_a_condensed_species_among_the_gases_breaks_the_chamber(liquid):
     condensed = [name for name in CHON_PRODUCT_SPECIES if "(" in name]
     assert condensed == ["C(gr)", "H2O(L)", "H2O(cr)"]
     misordered = tuple(gases[:40] + ["H2O(L)"] + gases[40:] + ["C(gr)", "H2O(cr)"])
-    try:
-        solution = liquid.solve_chamber(replace(request, product_species=misordered))
-    except StateConsistencyError:
-        return
-    assert solution.value is None or abs(solution.value.temperature - accepted) > 500.0
+    given = replace(request, product_species=misordered)
+    ordered = build_chamber_input(given)
+    raw = solve_chamber_raw(cea, replace(ordered, product_species=misordered))
+    assert not raw.converged or abs(raw.temperature_k - accepted) > 500.0
+    assert liquid.solve_chamber(given).value.temperature == pytest.approx(accepted, abs=1e-6)
 
 
 def test_a_storable_at_its_reference_raises_no_assigned_enthalpy_warning(liquid):
