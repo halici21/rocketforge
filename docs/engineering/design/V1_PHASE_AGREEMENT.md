@@ -99,7 +99,7 @@ None of them changes a result or stops a record. The limits were fixed before th
 | Code | When |
 | --- | --- |
 | `DENSITY_DIFFERS_FROM_FLUID_MODEL` | LIQ-6's density is more than 5 % from the model. A constant-density pump's power goes with 1/density. A pressure-fed coolant may be stated as it is injected |
-| `PUMP_INLET_BELOW_VAPOUR_PRESSURE` | the propellant boils before the pump |
+| `PUMP_INLET_NOT_LIQUID` | the propellant is a gas at the pump: LIQ-16 refuses it at the stated inlet temperature, or, without that input, the inlet pressure is below the vapour pressure as stored |
 | `PUMP_INLET_BELOW_STORAGE_TEMPERATURE` | the pump inlet is more than 1 K colder than the storage |
 | `COOLANT_INLET_BELOW_STORAGE_TEMPERATURE` | the coolant inlet is, and the pump discharge temperature is not known |
 | `COOLANT_INLET_ABOVE_SUPPLY` | pressure-fed, and the coolant enters above the pressure LIQ-6 asks from the tank |

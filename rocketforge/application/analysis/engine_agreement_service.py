@@ -19,6 +19,7 @@ from rocketforge.core.constants import STANDARD_GRAVITY
 from rocketforge.core.errors import InputError
 from rocketforge.engine.concept import ConceptRecord, ConceptRow, RowState
 from rocketforge.engineering.heat_transfer import coolant_fluid
+from rocketforge.engineering.power_cycle import NOT_PUMPED
 from rocketforge.engineering.turbomachinery import VapourError, vapour_pressure
 from rocketforge.physics.fluids import FluidError, FluidPhase, FluidProperty, FluidStateRequest
 
@@ -101,17 +102,20 @@ def agreement_warnings(record: ConceptRecord) -> tuple[ConceptWarning, ...]:
                 f"The {branch} pump takes its propellant at {at_pump:,.1f} K, and the trade stores it at "
                 f"{stored:,.1f} K. Nothing cools it on the way: use one temperature in both."))
 
-        vapour = value(f"turbopump.vapour_pressure.{branch}")
-        at = at_pump
-        if vapour is None:
-            vapour, at = value(f"closure.stored_vapour_pressure.{branch}"), stored
-        boils = inlet is not None and vapour is not None and inlet < vapour
-        if boils:
+        # LIQ-16 refuses a gas at its own inlet temperature; without that, the stored propellant is looked at
+        found = record.row(f"turbopump.inlet_density.{branch}")
+        vapour = value(f"closure.stored_vapour_pressure.{branch}")
+        problem = ""
+        if found is not None and found.reason.startswith(NOT_PUMPED):
+            problem = f"In the {branch} branch {found.reason}."
+        elif at_pump is None and inlet is not None and vapour is not None and inlet < vapour:
+            problem = (f"The {branch} pump inlet is at {bar_text(inlet)}, below the vapour pressure of the "
+                       f"propellant as stored ({bar_text(vapour)} at {stored:,.1f} K), so it boils before the pump.")
+        if problem:
             out.append(ConceptWarning(
-                "PUMP_INLET_BELOW_VAPOUR_PRESSURE",
-                f"The {branch} pump inlet is at {bar_text(inlet)}, below the vapour pressure of the "
-                f"propellant ({bar_text(vapour)} at {at:,.1f} K). It boils before the pump, and the pump "
-                "work here is that of a liquid. Raise the inlet pressure."))
+                "PUMP_INLET_NOT_LIQUID",
+                problem + " A constant-density pump work here is still that of a liquid. Raise the inlet "
+                "pressure or lower the inlet temperature."))
 
         # the pump inlet is the better reference; a pressure-fed coolant may be stated as it is injected
         held = value(f"injector.density.{branch}")
@@ -121,7 +125,7 @@ def agreement_warnings(record: ConceptRecord) -> tuple[ConceptWarning, ...]:
         injected = value(f"closure.injection_density.{branch}")
         heated = not pumped and branch == coolant and (
             injected is None or (held is not None and _near(held, injected)))
-        if held is not None and real is not None and not (boils or heated or _near(held, real)):
+        if held is not None and real is not None and not (heated or _near(held, real)):
             out.append(ConceptWarning(
                 "DENSITY_DIFFERS_FROM_FLUID_MODEL",
                 f"LIQ-6 takes the {branch} at {held:,.4g} kg/m³. The fluid model gives {real:,.4g} kg/m³ "

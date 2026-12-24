@@ -223,9 +223,14 @@ def test_a_record_that_agrees_has_no_warning():
     (dict(cycle=None, fuel=replace(concept_tests.FUEL, density=900.0), cooling=CoolingInputs()),
      "DENSITY_DIFFERS_FROM_FLUID_MODEL"),
     (dict(pump=replace(PUMP, fuel_inlet_temperature=105.0)), "PUMP_INLET_BELOW_STORAGE_TEMPERATURE"),
-    (dict(power=replace(POWER, fuel_inlet_pressure=0.2 * BAR)), "PUMP_INLET_BELOW_VAPOUR_PRESSURE"),
+    (dict(power=replace(POWER, fuel_inlet_pressure=0.2 * BAR)), "PUMP_INLET_NOT_LIQUID"),
     (dict(power=replace(POWER, oxidiser_inlet_pressure=0.9 * BAR), pump=TurbopumpInputs()),
-     "PUMP_INLET_BELOW_VAPOUR_PRESSURE"),
+     "PUMP_INLET_NOT_LIQUID"),
+    # warmer than the storage: a gas at 3 bar, although the stored propellant is a liquid there
+    (dict(pump=replace(PUMP, fuel_inlet_temperature=140.0)), "PUMP_INLET_NOT_LIQUID"),
+    # colder than the storage: a liquid at 0.7 bar, where the stored propellant would boil
+    (dict(power=replace(POWER, fuel_inlet_pressure=0.7 * BAR), pump=replace(PUMP, fuel_inlet_temperature=100.0)),
+     "PUMP_INLET_BELOW_STORAGE_TEMPERATURE"),
     (dict(pump=TurbopumpInputs(), cooling=replace(COOLING, inlet_temperature=100.0)),
      "COOLANT_INLET_BELOW_STORAGE_TEMPERATURE"),
     (dict(cycle=None, cooling=replace(COOLING, inlet_pressure=400 * BAR)), "COOLANT_INLET_ABOVE_SUPPLY"),
@@ -267,6 +272,9 @@ def test_a_pressure_fed_coolant_may_be_stated_as_it_is_injected():
     assert injected < 0.9 * heated.row("closure.stored_density.fuel").value
     fuel = replace(FUEL, density=injected)
     assert codes(recorded(None, fuel=fuel, cooling=replace(COOLING, inlet_pressure=110 * BAR))) == []
+    # with no jacket heat nobody knows the density at the orifice, so nothing is said of it
+    unknown = recorded(None, fuel=fuel, cooling=CoolingInputs(coolant="fuel"))
+    assert not unknown.row("closure.injection_density.fuel").known and codes(unknown) == []
     # the pump of a pump-fed engine never sees it
     assert codes(recorded(fuel=fuel)) == ["DENSITY_DIFFERS_FROM_FLUID_MODEL"]
 
