@@ -113,6 +113,8 @@ def test_the_rows_by_hand_from_the_upstream_records(engine):
     assert value(r, "coolant_outlet_temperature") == pytest.approx(
         120.0 + heat / (flow * 3500.0), rel=1e-12)
     assert value(r, "coolant_outlet_pressure") == pytest.approx(168 * BAR, rel=1e-14)
+    assert value(r, "coolant_heat_ceiling") == pytest.approx(
+        flow * 3500.0 * (800.0 - 120.0), rel=1e-12)
     assert row(r, "coolant").text == f"{point.fuel} (fuel)"
     stated = {"wall_temperature": 800.0, "throat_curvature": 1.5, "cooled_area_ratio": 6.0,
               "diverging_half_angle": math.radians(15.0), "coolant_share": 0.9,
@@ -171,6 +173,8 @@ NEEDED = {
     "coolant_share": ("coolant_share", ("coolant_flow",), "coolant share not stated"),
     "inlet_temperature": ("coolant_inlet_temperature", (), "coolant inlet temperature not stated"),
 }
+#: what the most heat the coolant can take needs
+CEILING = {"wall_temperature", "coolant", "coolant_share", "inlet_temperature"}
 
 
 @pytest.mark.parametrize("field", NEEDED)
@@ -184,6 +188,9 @@ def test_each_missing_input_opens_its_row_and_what_needs_it(engine, field):
         assert row(r, key).state is U, key
         assert (words in row(r, key).reason) or "heat load not known" in row(r, key).reason
     open_rows = {own, *dependents, "coolant_outlet_temperature", "coolant_temperature_rise"}
+    if field in CEILING:
+        open_rows.add("coolant_heat_ceiling")
+        assert words in row(r, "coolant_heat_ceiling").reason
     assert {x.key for x in r.rows_of("cooling") if not x.known} == open_rows
 
 
@@ -376,3 +383,27 @@ def test_the_chain_with_the_real_providers(gateway):
     assert 2.0e7 < value(r, "throat_heat_flux") < 2.0e8
     assert 1.0e-5 < value(r, "gas_viscosity") < 1.0e-3
     assert value(r, "chamber_heat_flux") < value(r, "throat_heat_flux")
+
+
+# ===========================================================================
+# what the wall can give, and where the coolant goes next
+# ===========================================================================
+
+@requires_fluids
+def test_heat_beyond_the_fluid_model_is_a_warning(engine):
+    """Methane's model ends at 625 K, below this wall: the outlet is not known, the excess is."""
+    small = replace(COOLING, coolant_cp=None, coolant_share=0.1)
+    r = recorded(engine, small)
+    assert "beyond the range" in row(r, "coolant_outlet_temperature").reason
+    assert value(r, "heat_load") > value(r, "coolant_heat_ceiling") > 0.0
+    assert "where the fluid model ends; the wall is at 800 K" in row(r, "coolant_heat_ceiling").note
+    assert codes(r) == ["COOLANT_HEAT_ABOVE_CEILING"]
+    assert codes(ConceptRecord.from_json(r.to_json())) == codes(r)
+    # a colder wall is inside the model: the limit is the wall itself
+    cold = recorded(engine, replace(small, wall_temperature=600.0))
+    assert "leave at the wall's 600 K" in row(cold, "coolant_heat_ceiling").note
+    assert codes(cold) == ["COOLANT_HEAT_ABOVE_CEILING"]
+    assert codes(recorded(engine, replace(COOLING, coolant_cp=None))) == []
+    # a record from before the row still reads
+    old = replace(r, rows=tuple(x for x in r.rows if x.key != "coolant_heat_ceiling"))
+    assert codes(old) == []

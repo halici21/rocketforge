@@ -542,6 +542,73 @@ def test_a_coolant_above_its_pumps_discharge_is_a_warning(stub_gateway):
     assert codes(high) == ["COOLANT_INLET_ABOVE_DISCHARGE"]
 
 
+def test_a_gas_generators_pump_is_checked_too(stub_gateway):
+    """Its pump delivers LIQ-6's required pressure (LIQ-8 §3.1)."""
+    c = chain(CyclePreference.GAS_GENERATOR, fuel=with_jacket(concept_tests.FUEL))
+    power = replace(PUMPS, drive_mixture_ratio=0.35, drive_pressure=60 * BAR,
+                    turbine_pressure_ratio=16.0, temperature_limit=1e4)
+    discharge = liq6(c, "fuel")["required_pressure"]
+    for scale, expected in ((0.999, []), (1.001, ["COOLANT_INLET_ABOVE_DISCHARGE"])):
+        r = recorded(c, power, replace(COOLING, inlet_pressure=scale * discharge))
+        assert codes(r) == expected, scale
+    # a loss LIQ-6 does not know leaves the discharge unknown, and its known part is no limit
+    partial = with_jacket(replace(concept_tests.FUEL, loss_modes={
+        **concept_tests.FUEL.loss_modes, "valve_loss": LossMode.UNRESOLVED}))
+    unknown = chain(CyclePreference.GAS_GENERATOR, fuel=partial)
+    assert codes(recorded(unknown, power, replace(COOLING, inlet_pressure=900 * BAR))) == []
+    # the other branch has its own pump, and a pressure-fed engine has none
+    c = chain(CyclePreference.GAS_GENERATOR)
+    discharge = liq6(c, "oxidiser")["required_pressure"]
+    assert discharge != liq6(c, "fuel")["required_pressure"]
+    for scale, expected in ((0.999, []), (1.001, ["COOLANT_INLET_ABOVE_DISCHARGE"])):
+        r = recorded(c, power, replace(COOLING, coolant="oxidiser", inlet_pressure=scale * discharge))
+        assert codes(r) == expected, scale
+    fed = concept_tests.chain(replace(concept_tests.BASE, feed=FeedArchitecture.PRESSURE_FED, cycle=None),
+                              with_feed=False, fuel=with_jacket(concept_tests.FUEL))
+    assert codes(recorded(fed, PowerInputs(), replace(COOLING, inlet_pressure=900 * BAR))) == []
+
+
+def outlet_codes(c, power, outlet, **cooling):
+    """The jacket-outlet warnings with the coolant leaving at ``outlet`` Pa."""
+    r = recorded(c, power, replace(COOLING, inlet_pressure=outlet + JACKET, **cooling))
+    return [w.code for w in service.cooling_warnings(r) if w.code.startswith("COOLANT_OUTLET")]
+
+
+def test_a_coolant_that_burns_in_a_preburner_must_reach_it(stub_gateway):
+    """Staged, rich branch: p_pb (1 + phi) and not the main injector's pressure."""
+    c = chain(STAGED, fuel=with_jacket(concept_tests.FUEL))
+    whole = replace(RICH, preburner_share=1.0)
+    feed = 1.15 * value(recorded(c, whole, COOLING), "drive_pressure")
+    injector = 115 * BAR
+    assert feed > 1.05 * injector
+    assert outlet_codes(c, whole, 0.99 * feed) == ["COOLANT_OUTLET_BELOW_PREBURNER"]
+    assert outlet_codes(c, whole, 1.01 * feed) == []
+    assert outlet_codes(c, whole, 0.99 * injector) == ["COOLANT_OUTLET_BELOW_INJECTOR"]
+    # a fifth of the branch passes the preburner by, and a small coolant flow may be that fifth
+    feed = 1.15 * value(recorded(c, RICH, COOLING), "drive_pressure")
+    assert outlet_codes(c, RICH, 0.99 * feed, coolant_share=0.19) == []
+    assert outlet_codes(c, RICH, 0.99 * feed, coolant_share=0.21) == ["COOLANT_OUTLET_BELOW_PREBURNER"]
+    # the loop is open: nothing is known of the preburner
+    assert outlet_codes(c, replace(whole, turbine_efficiency=None), 0.99 * feed) == []
+
+
+def test_the_other_branch_of_a_staged_engine_feeds_the_main_injector(stub_gateway):
+    c = chain(STAGED, ox=with_jacket(concept_tests.OX))
+    injector = 120 * BAR
+    for outlet, expected in ((1.01 * injector, []), (0.99 * injector, ["COOLANT_OUTLET_BELOW_INJECTOR"])):
+        assert outlet_codes(c, RICH, outlet, coolant="oxidiser") == expected
+
+
+def test_a_full_flow_coolant_must_reach_the_higher_preburner(stub_gateway):
+    c = chain(FULL, fuel=with_jacket(concept_tests.FUEL))
+    r = recorded(c, TWO, COOLING)
+    burners = [value(r, f"drive_pressure.{b}") for b in ("oxidiser", "fuel")]
+    low, high = (1.15 * p for p in sorted(burners))
+    assert 0.99 * high > low
+    assert outlet_codes(c, TWO, 0.99 * high) == ["COOLANT_OUTLET_BELOW_PREBURNER"]
+    assert outlet_codes(c, TWO, 1.01 * high) == []
+
+
 def test_the_page_always_shows_what_the_numbers_leave_out(staged, expander):
     rows = {x["rowKey"]: x for x in service.ledger_rows(recorded(staged, RICH))}
     assert "kJ/kg of pump work" in rows["cycle.turbine_gas_temperature"]["rowReason"]

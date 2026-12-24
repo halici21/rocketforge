@@ -18,6 +18,7 @@ from rocketforge.engineering.heat_transfer import (
     Throat,
     adiabatic_wall_temperature,
     contour_heat,
+    coolant_heat_ceiling,
     coolant_outlet,
     heat_flux,
     heat_transfer_coefficient,
@@ -229,3 +230,29 @@ def test_two_phase_out_of_range_and_unknown_inlets_are_refused():
     for bad in (0.0, -1.0, math.inf):
         with pytest.raises(ValueError):
             outlet(bad)
+
+
+def ceiling(wall, **change):
+    return coolant_heat_ceiling(LinearFluid(), METHANE, **{
+        "inlet_temperature": 110.0, "inlet_pressure": 2.0e7, "outlet_pressure": 1.5e7,
+        "wall_temperature": wall, **change})
+
+
+def test_the_most_heat_a_wall_gives_by_hand():
+    # 40 K of liquid, the latent heat, 350 K of gas, and 500 J/kg for the lower pressure
+    heat, reached = ceiling(500.0)
+    assert reached == 500.0
+    assert heat == pytest.approx(3000.0 * 40.0 + 4.0e5 + 2000.0 * 350.0 + 500.0, rel=1e-12)
+    # it is the heat that makes the coolant leave at the wall temperature
+    assert outlet(heat).temperature == pytest.approx(500.0, abs=1e-6)
+    assert ceiling(130.0)[0] == pytest.approx(3000.0 * 20.0 + 500.0, rel=1e-12)
+    # a wall no hotter than the coolant gives nothing
+    assert ceiling(100.0) == (0.0, 100.0)
+
+
+def test_the_most_heat_stops_where_the_fluid_model_ends():
+    heat, reached = ceiling(900.0)
+    assert 599.9 <= reached <= 600.0
+    assert heat == ceiling(reached)[0] <= ceiling(600.0)[0]
+    with pytest.raises(CoolantError, match="at the inlet"):
+        ceiling(900.0, inlet_temperature=700.0)

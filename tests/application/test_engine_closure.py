@@ -478,3 +478,53 @@ def test_the_rows_with_the_real_providers(gateway):
     assert value(r, "injection_area.fuel") > value(r, "flow_area.fuel", "injector")
     assert "NASA CEA" in r.provenance["LIQ-13 expansions"]
     assert row(r, "density.fuel", "injector").state is S and JACKET > 0.0
+
+
+# ===========================================================================
+# heat the wall cannot give (LIQ-9 §3.4)
+# ===========================================================================
+
+def cp_for_outlet(c, temperature):
+    """The stated cp at which the test jacket's coolant leaves at ``temperature``."""
+    heat = value(recorded(c), "heat_load", "cooling")
+    return heat / (flow(c, "fuel_mass_flow") * (temperature - COOLING.inlet_temperature))
+
+
+def test_heat_that_would_take_the_coolant_past_the_wall_is_not_returned(stub_gateway):
+    c = cooled(GG)
+    below = recorded(c, GENERATOR, replace(COOLING, coolant_cp=cp_for_outlet(c, 799.9)))
+    above = recorded(c, GENERATOR, replace(COOLING, coolant_cp=cp_for_outlet(c, 800.1)))
+    assert value(below, "jacket_heat_returned") == value(below, "heat_load", "cooling")
+    assert row(below, "injected_impulse").known
+    assert value(above, "heat_load", "cooling") == value(below, "heat_load", "cooling")
+    for key in ("jacket_heat_returned", "enthalpy_gain", "injected_impulse", "injected_cstar",
+                "injected_temperature", "injection_temperature.fuel"):
+        assert row(above, key).state is U and "not below the most heat" in row(above, key).reason, key
+    # what does not depend on that heat stays
+    for key in ("shaft_power_retained", "stored_impulse_equilibrium", "injector_face_pressure"):
+        assert value(above, key) == value(below, key), key
+
+
+def test_heat_that_nothing_shows_the_coolant_to_take_is_not_returned(stub_gateway):
+    r = recorded(cooled(GG), GENERATOR, replace(COOLING, inlet_temperature=None))
+    assert row(r, "heat_load", "cooling").known
+    assert row(r, "jacket_heat_returned").reason == (
+        "LIQ-9 does not show that the coolant takes its heat load "
+        "(coolant inlet temperature not stated)")
+    assert row(r, "injected_impulse").state is U
+
+
+def test_an_expander_does_not_run_on_a_coolant_hotter_than_its_wall(stub_gateway, ideal_coolant):
+    c = cooled(EXPANDER)
+    good = recorded(c, PUMPS, replace(COOLING, coolant_cp=cp_for_outlet(c, 799.9)))
+    bad = recorded(c, PUMPS, replace(COOLING, coolant_cp=cp_for_outlet(c, 800.1)))
+    assert row(good, "turbine_flow", "cycle").known
+    for key in ("turbine_gas_temperature", "turbine_flow", "turbine_power"):
+        assert not row(bad, key, "cycle").known, key
+    assert "not below the most heat" in row(bad, "turbine_gas_temperature", "cycle").reason
+
+
+def test_a_preburner_leaves_out_heat_the_coolant_cannot_take(stub_gateway):
+    c = cooled(STAGED)
+    r = recorded(c, RICH, replace(COOLING, coolant_cp=cp_for_outlet(c, 800.1)))
+    assert "jacket heat (LIQ-9's heat load" in row(r, "turbine_gas_temperature", "cycle").note

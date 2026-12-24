@@ -43,7 +43,7 @@ from .engine_power_service import Ledger
 if TYPE_CHECKING:
     from .engine_concept_service import ConceptBasis
 
-__all__ = ["CLOSURE_NOTE_ROWS", "JacketHeat", "closure_rows", "jacket_heat"]
+__all__ = ["CLOSURE_NOTE_ROWS", "JacketHeat", "closure_rows", "jacket_heat", "untaken_heat"]
 
 S, C, U, NA = RowState.STATED, RowState.COMPUTED, RowState.UNRESOLVED, RowState.NOT_APPLICABLE
 _BRANCHES = ("oxidiser", "fuel")
@@ -97,6 +97,25 @@ class JacketHeat:
         return self.heat == 0.0 and not self.branch
 
 
+def untaken_heat(cooling: Iterable[ConceptRow]) -> str:
+    """Why LIQ-9's heat load cannot be counted as the coolant's, or an empty string.
+
+    Heat flows from the hotter side, so a coolant that would have to leave above
+    the wall temperature does not take the heat (LIQ-9 §3.4). Without the
+    coolant's side of the balance nothing shows that it does.
+    """
+    rows = {row.key: row for row in cooling}
+    heat, ceiling = rows["heat_load"], rows["coolant_heat_ceiling"]
+    if ceiling.state is NA or heat.value is None:
+        return ""
+    if ceiling.value is None:
+        return f"LIQ-9 does not show that the coolant takes its heat load ({ceiling.reason})"
+    if heat.value < ceiling.value:
+        return ""
+    return (f"LIQ-9's heat load ({heat.value * 1.0e-3:,.4g} kW) is not below the most heat the "
+            f"coolant can take ({ceiling.value * 1.0e-3:,.4g} kW)")
+
+
 def jacket_heat(basis: "ConceptBasis", cooling: Iterable[ConceptRow],
                 coolant: str | None) -> JacketHeat:
     """LIQ-9's heat load and the branch that carries it."""
@@ -106,10 +125,12 @@ def jacket_heat(basis: "ConceptBasis", cooling: Iterable[ConceptRow],
         if len(declared) == 2 and all(s == "not_applicable" for s in declared):
             return JacketHeat(0.0, reason=NO_JACKET)
         return JacketHeat(None, reason=NO_COOLANT)
+    cooling = tuple(cooling)
     row = next(r for r in cooling if r.key == "heat_load")
     if row.value is None:
         return JacketHeat(None, coolant, f"no heat load from LIQ-9 ({row.reason})")
-    return JacketHeat(row.value, coolant)
+    refused = untaken_heat(cooling)
+    return JacketHeat(None if refused else row.value, coolant, refused)
 
 
 # =============================================================================

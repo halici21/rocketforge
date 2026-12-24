@@ -307,6 +307,7 @@ COOLING_ROWS: Final[tuple[tuple[str, str, str], ...]] = (
     ("coolant_inlet_pressure", "Coolant inlet pressure", "Pa"),
     ("coolant_outlet_pressure", "Coolant outlet pressure", "Pa"),
     ("coolant_cp", "Coolant mean cp", "J/(kg·K)"),
+    ("coolant_heat_ceiling", "Most heat the coolant can take", "W"),
     ("coolant_outlet_temperature", "Coolant outlet temperature", "K"),
     ("coolant_temperature_rise", "Coolant temperature rise", "K"),
     ("coolant_temperature_limit", "Coolant outlet temperature limit", "K"),

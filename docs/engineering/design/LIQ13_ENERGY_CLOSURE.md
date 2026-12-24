@@ -144,7 +144,7 @@ New group **Energy and pressure at the injector**, after Cooling, source gate LI
 
 | Row | Per branch | When it does not exist |
 | --- | --- | --- |
-| Heat the coolant brings to the injector | | Not applicable when LIQ-6 declares no jacket on either branch and no coolant is stated |
+| Heat the coolant brings to the injector | | Not applicable when LIQ-6 declares no jacket on either branch and no coolant is stated. Unresolved unless LIQ-9 shows that the coolant can take the heat (LIQ-9 §3.4) |
 | Shaft work left in the propellants | | Not applicable, pressure-fed |
 | Enthalpy gain, storage to injector | | |
 | Temperature and density at the injector, orifice area at that density | B | Not applicable when neither jacket heat nor turbine exhaust enters the branch |

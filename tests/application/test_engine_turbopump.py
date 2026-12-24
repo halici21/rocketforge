@@ -38,6 +38,7 @@ from rocketforge.engine.concept import (
     turbine_size_rows,
 )
 from rocketforge.engine.concept_motor import read_concept
+from rocketforge.engine.cooling import CoolingInputs
 from rocketforge.engine.requirement import CyclePreference, FeedArchitecture, RequirementFormatError
 from rocketforge.engine.turbopump import OXIDISER_TURBINE_FIELDS, TURBOPUMP_FIELDS, TurbopumpInputs
 from rocketforge.physics.fluids import (
@@ -361,6 +362,19 @@ def test_warnings_come_from_the_rows_at_the_sources_values(gg):
     assert PITCH_LINE_LIMIT == pytest.approx(548.64, abs=1e-12)
     assert at(**{"turbopump.pitch_line_velocity": 548.64}) == []
     assert at(**{"turbopump.pitch_line_velocity": 548.65}) == ["TURBINE_PITCH_LINE_ABOVE_LIMIT"]
+
+
+@pytest.mark.parametrize("branch", ["fuel", "oxidiser"])
+def test_a_coolant_colder_than_its_pump_delivers_it_is_a_warning(gg, branch):
+    delivered = value(recorded(gg), "discharge_temperature", branch)
+    assert delivered > getattr(PUMP, f"{branch}_inlet_temperature")
+    for step, expected in ((-1.1, ["COOLANT_INLET_BELOW_PUMP_DISCHARGE"]), (-0.9, []), (30.0, [])):
+        cooling = CoolingInputs(coolant=branch, inlet_temperature=delivered + step)
+        assert codes(recorded(gg, cooling=cooling)) == expected, step
+    # no turbopump inputs, no discharge temperature, no check
+    bare = concept_tests.record(gg, ConceptInputs(power=power_tests.POWER, cooling=CoolingInputs(
+        coolant=branch, inlet_temperature=50.0)))
+    assert service.turbopump_warnings(bare) == ()
 
 
 def test_version_nine_round_trips_and_a_hand_edit_is_refused(gg):

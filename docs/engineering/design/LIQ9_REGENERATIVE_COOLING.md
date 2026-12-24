@@ -195,6 +195,20 @@ state a mean cp; then T_o = T_i + Q/(ṁ_c cp_c) and no pressure is needed. A
 stated cp always replaces the fluid model, and the row says it is stated.
 Coking and decomposition are not modelled.
 
+**The most heat the coolant can take** (added 2026-12-24). Q is the heat that
+holds the wall at the stated T_w; it does not depend on the coolant. Heat flows
+from the hotter side, so the coolant cannot leave above T_w:
+
+    Q_max = ṁ_c [h(T_w, p_o) − h(T_i, p_i)]
+
+or ṁ_c cp_c (T_w − T_i) with a stated cp. Where the equation of state ends below
+T_w (methane at 625 K), Q_max is taken at its end and the row says so. With
+Q ≥ Q_max this flow does not hold that wall temperature. The heat load and the
+outlet temperature stay as they are, with a warning, but nothing uses that heat:
+LIQ-13 returns none of it, a preburner's gas is taken without it, and an expander
+has no turbine inlet temperature. The same holds while Q_max is not known. A
+LIQ-15 channel needs no such check, because its wall temperature is a result.
+
 ### 3.5 What is not fed back
 
 The heat the coolant returns to the injector would raise the chamber enthalpy
@@ -226,6 +240,7 @@ Group **Cooling**, source gate LIQ-9. C = Computed, S = Stated.
 | Coolant inlet temperature, inlet pressure | S |
 | Coolant outlet pressure | C |
 | Coolant mean cp | S; Not applicable when the fluid model gives the enthalpy |
+| Most heat the coolant can take | C; Not applicable with a LIQ-15 channel |
 | Coolant outlet temperature | C |
 | Coolant temperature rise | C |
 | Coolant outlet temperature limit | S |
@@ -250,7 +265,9 @@ Conditions that do not stop it are warnings:
 | `COOLANT_OVER_LIMIT` | T_o > T_lim |
 | `COOLANT_LIMIT_NOT_STATED` | T_o is known and no limit is stated |
 | `COOLANT_HOTTER_THAN_WALL` | T_o ≥ T_w: the wall could not heat the coolant to that |
+| `COOLANT_HEAT_ABOVE_CEILING` | Q ≥ Q_max while T_o is not known, such as beyond the range of the fluid model |
 | `COOLANT_OUTLET_BELOW_INJECTOR` | p_o below chamber pressure plus that branch's injector drop |
+| `COOLANT_OUTLET_BELOW_PREBURNER` | p_o above that and more than 0.1 % (the closure of LIQ-10's loop) below p_pb (1 + φ), when the coolant's branch feeds a preburner; the higher p_pb of a full-flow engine. Not given when the coolant fits into the part of a staged engine's branch that passes the preburner by |
 
 They are derived from the record's own rows.
 
