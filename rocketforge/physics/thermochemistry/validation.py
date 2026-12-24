@@ -30,6 +30,7 @@ from .composition import (
     ElementalInventoryBasis,
     compare_elemental_inventories,
     elemental_inventory,
+    gas_molar_mass,
     mass_to_mole_fractions,
     mole_to_mass_fractions,
 )
@@ -466,7 +467,7 @@ def validate_chamber_gas(
             state.composition, species, tolerances=tolerances))
         checks.append(check_mean_molar_mass_paths(
             state.composition, species, tolerances=tolerances))
-        mixture_mass = state.composition.mean_molar_mass(species)
+        mixture_mass = gas_molar_mass(state.composition, species)
         checks.append(IdentityCheck(
             identity="state M = composition M",
             passed=_relative(state.molar_mass, mixture_mass)

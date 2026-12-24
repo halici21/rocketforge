@@ -173,7 +173,7 @@ def test_example5_against_direct_cea_is_identical(cea_module):
         database_version=_installed_thermo(cea_module), origin=CaseOrigin.LIVE,
         inputs={}, tolerance_rel=0.0, quantities=(
             ReferenceQuantity("chamber_temperature", direct["T"], "K"),
-            ReferenceQuantity("molar_mass", direct["MW"], "kg/kmol"),
+            ReferenceQuantity("molar_mass", direct["M"], "kg/kmol"),
             ReferenceQuantity("gamma_s", direct["gamma_s"], "1"),
             ReferenceQuantity("characteristic_velocity", direct["c_star"], "m/s"),
             ReferenceQuantity("mole_fraction:AL2O3(L)", direct["x_al2o3"], "1")))
@@ -207,7 +207,7 @@ def _direct_example5(cea) -> dict:
     rocket = cea.RocketSolver(prod, reactants=reac)
     rsol = cea.RocketSolution(rocket)
     rocket.solve(rsol, weights, pc, [10.0], iac=True, hc=h0 / cea.R)
-    return {"T": float(sol.T), "MW": float(sol.MW), "gamma_s": float(sol.gamma_s),
+    return {"T": float(sol.T), "M": float(sol.M), "gamma_s": float(sol.gamma_s),
             "c_star": float(rsol.c_star[0]),
             "x_al2o3": float(sol.mole_fractions["AL2O3(L)"])}
 

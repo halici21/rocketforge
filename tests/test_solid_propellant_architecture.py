@@ -161,8 +161,8 @@ def test_the_solid_work_added_nothing_inside_a_frozen_package():
     import json
 
     for root in FROZEN_ROOTS:
-        stem = ("freeze_thermochemistry_api_v1"
-                if "thermochemistry" in root else "freeze_cea_provider_v1_1")
+        stem = ("freeze_thermochemistry_api_v1_1"
+                if "thermochemistry" in root else "freeze_cea_provider_v1_2")
         # The tracked manifests, not the local acceptance/ evidence: this test
         # must mean the same thing in a fresh clone and in CI.
         found = sorted((ROOT / "tests" / "acceptance" / "freeze").rglob(f"{stem}.json"))

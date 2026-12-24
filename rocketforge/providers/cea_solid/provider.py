@@ -409,7 +409,7 @@ def to_solid_chamber_gas(raw: CEARawChamberResult,
     An equivalence test pins this function against the frozen one so the two
     cannot drift apart.
     """
-    molar_mass = molar_mass_to_si(raw.molar_mass_kg_per_kmol)
+    molar_mass = molar_mass_to_si(raw.molar_mass_1_over_n)
     composition = Composition.from_fractions(
         raw.mole_fractions,
         CompositionBasis.MOLE_FRACTION,

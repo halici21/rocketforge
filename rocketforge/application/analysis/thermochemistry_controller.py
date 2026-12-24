@@ -1265,7 +1265,7 @@ class ThermochemistryController(QObject):
 
         Never derived from a count of candidate condensed species: the
         canonical production case has candidates in its product set and
-        6.24e-08 of mass actually present (Phase 5D §4, §51, §52).
+        6.24e-08 of mass present with provider v1.1 (Phase 5D §4, §51, §52).
 
         The two "not present" states are kept apart. A measured 6.24e-08 is not
         zero, so it is reported as *below the reporting threshold* -- with both

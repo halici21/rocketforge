@@ -218,6 +218,8 @@ class ChamberGas:
             valid input to a single-gamma handshake, because the handshake's
             correctness depends on knowing which gamma this is
             (``12`` section 4, precondition P1).
+        molar_mass: Mixture mass per mole of **gas**, so that ``R = Ru / M``
+            holds with condensed products too (RP-1311's ``1/n``).
         gamma_equilibrium: The equilibrium isentropic exponent
             ``-(d ln p / d ln v)_s``, when the provider supplies it. Phase 5B-0
             measured this differing from the frozen ratio by **5.7 %** on a real

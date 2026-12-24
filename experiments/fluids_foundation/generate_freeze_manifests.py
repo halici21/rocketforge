@@ -1,4 +1,4 @@
-"""Freeze manifests for the fluids foundation, and the CEA provider's v1.1.
+"""Freeze manifests for the fluids foundation, and the CEA provider's v1.2.
 
 The algorithm is ``rocketforge.core.freeze``'s current one
 (``rocketforge-freeze-manifest/2``, canonical text), restated in every file it
@@ -7,7 +7,8 @@ writes. Production ``.py`` only: no test, no harness, no artifact, no QML.
 **The CEA provider is versioned, not overwritten.** Its v1.0 manifest stays
 exactly where it is, as the historical record of what was accepted at the Phase
 5G freeze. This writes a *new* v1.1 manifest beside it. Nothing here rewrites
-a digest that was published. The fluid domain and the CoolProp provider went to
+a digest that was published. v1.2 followed when the audit of 2026-12 found soot
+counted as gas; v1.1 stays as its record. The fluid domain and the CoolProp provider went to
 v1.1 the same way when LIQ-13 added parahydrogen.
 """
 from __future__ import annotations
@@ -60,23 +61,24 @@ CONTRACTS = {
         "note": "propellant-to-fluid binding, validated stream density, "
                 "additive-volume bulk density, density impulse",
     },
-    "freeze_cea_provider_v1_1": {
+    "freeze_cea_provider_v1_2": {
         "contract": "NASA CEA PROVIDER",
-        "version": "1.1",
+        "version": "1.2",
         "roots": ["rocketforge/providers/cea"],
-        "note": "v1.0 plus the reactant sensible-enthalpy correction. "
-                "Additive: the v1.0 native policy is the default and "
-                "reproduces every v1.0 result bit for bit.",
-        "supersedes": "freeze_cea_provider_v1",
+        "note": "v1.1 with condensed products counted as condensed. A "
+                "correction, not an addition: results with soot or liquid "
+                "water in the chamber change; others move by rounding and by "
+                "the smaller truncation (dTc 5e-04 K at LOX/CH4 3.4).",
+        "supersedes": "freeze_cea_provider_v1_1",
         "change": [
-            "added rocketforge/providers/cea/enthalpy_coupling.py",
-            "CEAChamberInput gained a defaulted `enthalpy_correction` field, "
-            "appended last so v1.0 field order is unchanged",
-            "solve_chamber_raw adds that correction to CEA's own mixture "
-            "enthalpy before the HP constraint is formed",
-            "build_chamber_input gained a defaulted keyword argument",
-            "solve_chamber gained three defaulted keyword arguments",
-            "provenance always records the reactant enthalpy policy",
+            "CHO_PRODUCT_SPECIES: 28 -> 53 species, condensed species last "
+            "(C(gr) stood among the gases and CEA counted it as one)",
+            "HO_PRODUCT_SPECIES gained H2O(L) and H2O(cr)",
+            "added gases_first; select_product_species and run_rocket_oracle "
+            "order every list with it",
+            "molar_mass is CEA's M (1/n), not MW, so R = Ru/M is the R of "
+            "p = rho R T with condensed products too",
+            "CEA_FORMULAS gained the C/H/O formulae that cea_liquid held",
         ],
     },
 }

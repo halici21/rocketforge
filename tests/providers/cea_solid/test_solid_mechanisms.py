@@ -82,16 +82,17 @@ def _weights_input(names, fractions, temperatures, pressure_bar,
 
 
 @requires_cea
-def test_the_weights_path_is_bit_identical_to_the_frozen_of_path(cea_module):
+def test_the_weights_path_agrees_with_the_frozen_of_path_to_rounding(cea_module):
     """The one piece of solver code the solid path could not share.
 
     ``mapping.solve_chamber_raw`` derives weights with ``of_ratio_to_weights``
     and is byte-frozen, so the solid path carries its own invocation. Given the
     canonical LOX/LCH4 case expressed as explicit weights -- same reactants,
     same proportions, same temperatures, same product set -- every field of the
-    raw result must be identical, not merely close. The frozen path hands CEA
-    un-normalised weights (they sum to about 48) and the solid path normalised
-    ones; identity here also shows CEA depends only on the proportions.
+    raw result must agree to rounding. The frozen path hands CEA un-normalised
+    weights (they sum to about 48) and the solid path normalised ones, so this
+    also shows that CEA depends only on the proportions. (With the 28 species
+    of provider v1.1 they agreed bit for bit; with 53 the last digits move.)
     """
     import numpy as np
 
@@ -125,7 +126,8 @@ def test_the_weights_path_is_bit_identical_to_the_frozen_of_path(cea_module):
         product_species=frozen_input.product_species))
 
     for field in dataclasses.fields(frozen):
-        assert getattr(solid, field.name) == getattr(frozen, field.name), field.name
+        ours, theirs = getattr(solid, field.name), getattr(frozen, field.name)
+        assert ours == pytest.approx(theirs, rel=1e-10, abs=1e-14), field.name
 
 
 # ===========================================================================
