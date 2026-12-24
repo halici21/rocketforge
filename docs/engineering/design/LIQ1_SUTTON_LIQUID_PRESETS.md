@@ -92,6 +92,11 @@ own `products_from_reactants`:
 | H/N/F | LF₂ / N₂H₄ | CEA's complete 30 | zero |
 | C/H/O/N | LOX/UDMH, NTO/A-50, NTO/RP-1, NTO/MMH | 77 of 161 (≥ 1e-10 anywhere in the nozzle, 5–200 bar, 0.5–2× O/F) | ΔTc ≤ 1.2e-7 K |
 
+Measured again on 2026-12-24 for every pair above at O/F 0.02 to 15 and 1, 50 and
+300 bar: no pair returns a state away from CEA's own (ΔT ≤ 1.9e-5 K; 0.08 K for
+HTP-90/RP-1 at O/F 0.05, 195 K). NTO/RP-1 is refused as not converged at O/F 0.15
+and below, where CEA's own selection solves from 0.05.
+
 A pair whose element system has no curated set (LF₂ with a carbon fuel, for
 example) is refused.
 
