@@ -9,6 +9,11 @@ is not feature-complete, so a 1.0.0 would overstate it — see
 ## [Unreleased]
 
 ### Added
+- Engine Concept: checks between the phases of one record. New warnings name a stated density that is not the propellant's,
+  a pump inlet where the propellant boils, a pump or jacket inlet colder than the storage, a jacket above the tank supply
+  of a pressure-fed engine, and a dumped exhaust with more Isp than its heat allows. Two new rows give the vapour pressure
+  and density of each propellant as stored. No computed value changes. See
+  [docs/engineering/design/V1_PHASE_AGREEMENT.md](docs/engineering/design/V1_PHASE_AGREEMENT.md).
 - Engine Concept, **Export…**: a recorded concept as files for CFD and other programs. The wall (points and exact curves), the
   conditions on its edges, the gas, the nozzle wall pressure and the cooling channel, as CSV and JSON in one new folder. Every
   rebuilt table is checked against the record, and the manifest names what is absent and why. See

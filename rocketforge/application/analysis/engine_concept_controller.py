@@ -641,7 +641,8 @@ class EngineConceptController(QObject):
                 + service.envelope_warnings(self._record)
                 + service.contour_warnings(self._record)
                 + service.channel_warnings(self._record)
-                + service.turbopump_warnings(self._record))
+                + service.turbopump_warnings(self._record)
+                + service.agreement_warnings(self._record))
 
     @Property("QVariantList", notify=resultChanged)
     def warnings(self):
