@@ -11,12 +11,13 @@ Rectangle {
     property bool dark: false
     property bool still: false                   // a captured picture: no easing
     property bool playing: true
+    property string look_at: ""                // set by the tour
+    onLook_atChanged: look(look_at)
     property real yaw: -32
     property real pitch: -14
     property real distance: 1500
     property vector3d target: Qt.vector3d(0, 120, 0)
     readonly property bool cut: mode === "gas" || (mode === "engine" && section)
-    readonly property string tag: cut ? "half" : "full"
     readonly property bool ghost: mode === "cooling"
     readonly property color ink: dark ? "#eef0f3" : "#1c2026"
     readonly property color soft: dark ? "#9aa3b0" : "#5c6572"
@@ -28,9 +29,9 @@ Rectangle {
     }
 
     function look(name) {
-        if (name === "engine") { yaw = -32; pitch = -14; distance = 1500; target = Qt.vector3d(0, 135, 0) }
-        else if (name === "cooling") { yaw = -28; pitch = -12; distance = 1420; target = Qt.vector3d(20, 135, 0) }
-        else if (name === "gas") { yaw = -16; pitch = -7; distance = 1950; target = Qt.vector3d(0, 5, 0) }
+        if (name === "engine") { yaw = -32; pitch = -14; distance = 1760; target = Qt.vector3d(0, 136, 0) }
+        else if (name === "cooling") { yaw = -28; pitch = -12; distance = 1760; target = Qt.vector3d(0, 136, 0) }
+        else if (name === "gas") { yaw = -16; pitch = -7; distance = 2420; target = Qt.vector3d(0, 10, 0) }
         else if (name === "throat") { yaw = -14; pitch = -8; distance = 330; target = Qt.vector3d(-20, 10, 0) }
         else if (name === "injector") { yaw = -24; pitch = -16; distance = 480; target = Qt.vector3d(0, 325, 0) }
     }
@@ -48,6 +49,7 @@ Rectangle {
     component Metal: PrincipledMaterial {
         property color tone: "#b9b6b0"
         baseColor: tone; metalness: 1; roughness: 0.36
+        vertexColorsEnabled: false
         cullMode: Material.NoCulling
     }
     component Part: Node {
@@ -61,29 +63,43 @@ Rectangle {
         property bool shown: true
         y: lift * root.explode
         visible: shown
+        // Qt 6.12 stops drawing a Model whose geometry changes, so whole and cut are separate models.
         Model {
-            objectName: part.name; pickable: true
-            visible: !root.ghost
-            geometry: (shapes[part.name + "." + root.tag] ?? null)
+            objectName: part.name; pickable: visible
+            visible: !root.ghost && !root.cut
+            geometry: shapes[part.name + ".full"] ?? null
+            materials: [skinMaterial]
+        }
+        Model {
+            objectName: part.name; pickable: visible
+            visible: root.cut
+            geometry: shapes[part.name + ".half"] ?? null
             materials: Metal { id: skinMaterial }
         }
         Model {
+            objectName: part.name; pickable: visible
             visible: root.cut && geometry !== null
-            geometry: (shapes[part.name + ".half.cap"] ?? null)
+            geometry: shapes[part.name + ".half.cap"] ?? null
             materials: PrincipledMaterial { baseColor: part.cap; metalness: 0; roughness: 0.85; cullMode: Material.NoCulling
                 baseColorMap: Texture { source: "hatch.png"; tilingModeHorizontal: Texture.Repeat; tilingModeVertical: Texture.Repeat; generateMipmaps: true; mipFilter: Texture.Linear } }
         }
         Model {                                  // clear shell of the cooling view
             visible: root.ghost
-            geometry: (shapes[part.name + ".full"] ?? null)
+            geometry: shapes[part.name + ".full"] ?? null
             materials: PrincipledMaterial { baseColor: root.dark ? "#c8d2de" : "#6d7784"; opacity: 0.055; lighting: PrincipledMaterial.NoLighting; cullMode: Material.NoCulling; depthDrawMode: Material.NeverDepthDraw }
             castsShadows: false
         }
         Model {
-            geometry: (shapes[part.name + "." + root.tag + ".edge"] ?? null)
-            visible: geometry !== null
+            visible: !root.cut && geometry !== null
+            geometry: shapes[part.name + ".full.edge"] ?? null
             castsShadows: false
-            materials: PrincipledMaterial { baseColor: root.dark && root.ghost ? "#aab4c0" : "#20242a"; opacity: root.ghost ? 0.26 : 0.55; lighting: PrincipledMaterial.NoLighting }
+            materials: [edgeMaterial]
+        }
+        Model {
+            visible: root.cut && geometry !== null
+            geometry: shapes[part.name + ".half.edge"] ?? null
+            castsShadows: false
+            materials: PrincipledMaterial { id: edgeMaterial; baseColor: root.dark && root.ghost ? "#aab4c0" : "#20242a"; opacity: root.ghost ? 0.26 : 0.55; lighting: PrincipledMaterial.NoLighting }
         }
     }
     component Flat: PrincipledMaterial { vertexColorsEnabled: true; lighting: PrincipledMaterial.NoLighting; cullMode: Material.NoCulling }
@@ -111,7 +127,7 @@ Rectangle {
         Node {
             position: root.target
             eulerRotation: Qt.vector3d(root.pitch, root.yaw, 0)
-            PerspectiveCamera { id: eye; z: root.distance; fieldOfView: 24; clipNear: 10; clipFar: 8000 }
+            PerspectiveCamera { id: eye; z: root.distance * (1 + 0.85 * root.explode); fieldOfView: 24; clipNear: 10; clipFar: 8000 }
         }
         DirectionalLight { eulerRotation: Qt.vector3d(-42, -48, 0); brightness: 0.85; castsShadow: true; shadowFactor: 45
             shadowMapQuality: Light.ShadowMapQualityVeryHigh; shadowMapFar: 4000; softShadowQuality: Light.PCF16; pcfFactor: 3; shadowBias: 12 }
@@ -130,14 +146,18 @@ Rectangle {
         Part { name: "line"; tone: "#c9cbcd"; rough: 0.25 }
         Node {                                    // copper liner, it slides out downwards
             y: -330 * root.explode
-            Model { objectName: "liner"; pickable: true; visible: !root.ghost; geometry: (shapes["liner." + root.tag + ".out"] ?? null); materials: Metal { tone: "#d08a62"; roughness: 0.34 } }
-            Model { objectName: "liner"; pickable: true; visible: !root.ghost; geometry: (shapes["liner." + root.tag + ".in"] ?? null); materials: Metal { tone: "#d08a62"; roughness: 0.30; vertexColorsEnabled: false } }
+            Repeater3D { model: ["full.out", "full.in", "half.out", "half.in"]
+                Model { required property string modelData
+                    objectName: "liner"; pickable: visible
+                    visible: !root.ghost && (modelData[0] === "h") === root.cut
+                    geometry: shapes["liner." + modelData] ?? null
+                    materials: Metal { tone: "#d08a62"; roughness: 0.32 } } }
             Model { visible: root.cut; geometry: (shapes["liner.half.cap"] ?? null)
                 materials: PrincipledMaterial { baseColor: "#d98a5a"; metalness: 0; roughness: 0.85; cullMode: Material.NoCulling } }
         }
         Node {
             visible: root.mode === "cooling"
-            Model { objectName: "fuel"; pickable: true; geometry: (shapes["fuel"] ?? null); castsShadows: false
+            Model { objectName: "fuel"; pickable: visible; geometry: (shapes["fuel"] ?? null); castsShadows: false
                 materials: PrincipledMaterial { vertexColorsEnabled: true; metalness: 0; roughness: 0.45; cullMode: Material.NoCulling } }
             Model { geometry: (shapes["lox"] ?? null); castsShadows: false
                 materials: PrincipledMaterial { vertexColorsEnabled: true; metalness: 0; roughness: 0.4; opacity: 0.55; cullMode: Material.NoCulling } }
@@ -145,8 +165,11 @@ Rectangle {
         }
         Node {
             visible: root.mode === "gas"
-            Model { geometry: (shapes["gas." + root.quantity + ".a"] ?? null); castsShadows: false; receivesShadows: false; materials: Flat {} }
-            Model { geometry: (shapes["gas." + root.quantity + ".b"] ?? null); castsShadows: false; receivesShadows: false; materials: Flat { opacity: 0.5 } }
+            Repeater3D { model: ["speed", "temperature", "mach", "pressure"]
+                Node { required property string modelData
+                    visible: root.quantity === modelData
+                    Model { geometry: shapes["gas." + parent.modelData + ".a"] ?? null; castsShadows: false; receivesShadows: false; materials: Flat {} }
+                    Model { geometry: shapes["gas." + parent.modelData + ".b"] ?? null; castsShadows: false; receivesShadows: false; materials: Flat { opacity: 0.5 } } } }
             Model { geometry: (shapes["gas.lines"] ?? null); castsShadows: false
                 materials: PrincipledMaterial { baseColor: "white"; opacity: 0.22; lighting: PrincipledMaterial.NoLighting } }
             Model { geometry: (shapes["gas.marks"] ?? null); castsShadows: false; materials: Marks {} }
@@ -163,9 +186,9 @@ Rectangle {
         return Qt.vector3d(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, 0)
     }
     readonly property var partNames: ({
-        dome: "Oxygen dome", lox_nut: "Oxygen inlet nut", lox_line: "Oxygen line", bolts: "Flange bolt " + facts.structure[1][1],
+        dome: "Oxygen dome", lox_nut: "Oxygen inlet nut", lox_line: "Oxygen line", bolts: "Flange bolt " + facts.structure[6][1],
         posts: "Oxygen post, one of " + facts.injector[0][1].split(" ")[0], block: "Injector body", seals: "Seal", flange: "Chamber flange",
-        jacket: "Jacket, " + facts.structure[0][1], ring: "Methane inlet ring", nut: "Methane inlet nut", line: "Methane line", liner: "Copper liner" })
+        jacket: "Jacket, " + root.g.t_jacket.toFixed(1) + " mm", ring: "Methane inlet ring", nut: "Methane inlet nut", line: "Methane line", liner: "Copper liner" })
     function read(px, py) {
         pointer = Qt.point(px, py); readHeight = -9999
         if (mode === "gas") {
@@ -212,7 +235,7 @@ Rectangle {
         property string text
         property real dx: 120
         property real dy: -40
-        readonly property vector3d s: { root.yaw; root.pitch; root.distance; root.target; root.width; root.height; return ready.on > 0 ? view.mapFrom3DScene(at) : Qt.vector3d(-999, -999, 0) }
+        readonly property vector3d s: { root.width; root.height; return follow.count > 0 ? view.mapFrom3DScene(at) : Qt.vector3d(-999, -999, 0) }
         Rectangle { x: pin.s.x - 4; y: pin.s.y - 4; width: 8; height: 8; radius: 4; color: root.ink; border.color: "white" }
         Rectangle { x: pin.s.x; y: pin.s.y; width: Math.hypot(pin.dx, pin.dy); height: 1.2; color: root.ink; transformOrigin: Item.TopLeft; rotation: Math.atan2(pin.dy, pin.dx) * 180 / Math.PI; antialiasing: true }
         Rectangle {
@@ -221,7 +244,14 @@ Rectangle {
             Text { id: caption; anchors.centerIn: parent; text: pin.text; color: "white"; font { family: "Segoe UI"; pixelSize: 14 } }
         }
     }
-    Timer { id: ready; property int on: 0; interval: 200; repeat: true; running: on < 5; onTriggered: on++ }
+    Connections {                                // the labels move after the camera has moved, not with the wish to move it
+        id: follow
+        property int count: 0
+        target: eye
+        function onSceneTransformChanged() { Qt.callLater(() => follow.count++) }
+    }
+    onDistanceChanged: Qt.callLater(() => follow.count++)
+    Timer { interval: 300; running: true; onTriggered: follow.count++ }
     readonly property var g: facts.layout
     Pin { visible: root.mode === "cooling"; at: Qt.vector3d(root.g.reach + 30, root.g.ring_z, 0); text: facts.tags.fuel_in; dx: 40; dy: 70 }
     Pin { visible: root.mode === "cooling"; at: Qt.vector3d(-root.g.outer, root.g.z_top - 4, 0); text: facts.tags.fuel_out; dx: -70; dy: 60 }
@@ -248,7 +278,7 @@ Rectangle {
     Column {
         x: 28; y: 22; spacing: 3
         Label { text: "LOX / methane engine, " + facts.engine[0][1]; font.pixelSize: 25; font.weight: Font.DemiBold }
-        Label { text: root.mode === "engine" ? "Solid model. Each part size comes from a calculation." : root.mode === "cooling" ? "Methane through the inlet ring, the milled channels and the injector." : "Gas on the section plane. Marks move with the local flow speed, slowed down."; color: root.soft }
+        Label { text: root.mode === "engine" ? "Solid model. Every size that carries load, heat or flow is calculated." : root.mode === "cooling" ? "Methane through the inlet ring, the milled channels and the injector." : "Gas on the section plane. Marks move with the local flow speed, slowed down."; color: root.soft }
     }
     Bar {
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 22 }
@@ -300,22 +330,22 @@ Rectangle {
                         Label { anchors.right: parent.right; text: parent.modelData[1] } } }
             }
             component Scale: Column {
-                id: scale
+                id: ramp
                 property var info: ({ label: "", unit: "", lo: 0, hi: 1, stops: ["#000", "#fff"] })
                 width: stack.width; spacing: 5
-                Label { text: scale.info.label; font.weight: Font.DemiBold }
-                Canvas { width: parent.width; height: 12; property var stops: scale.info.stops; onStopsChanged: requestPaint()
+                Label { text: ramp.info.label; font.weight: Font.DemiBold }
+                Canvas { width: parent.width; height: 12; property var stops: ramp.info.stops; onStopsChanged: requestPaint()
                     onPaint: { const c = getContext("2d"), f = c.createLinearGradient(0, 0, width, 0); stops.forEach((s, i) => f.addColorStop(i / (stops.length - 1), s)); c.fillStyle = f; c.fillRect(0, 0, width, height) } }
                 Item { width: parent.width; height: 18
                     Repeater { model: 3
                         Label { required property int index; color: root.soft; font.pixelSize: 13; x: index * (parent.width - width) / 2
-                            text: Number(scale.info.lo + index * (scale.info.hi - scale.info.lo) / 2).toLocaleString(Qt.locale("C"), "f", 0).replace(",", "\u2009") + " " + scale.info.unit } } }
+                            text: Number(ramp.info.lo + index * (ramp.info.hi - ramp.info.lo) / 2).toLocaleString(Qt.locale("C"), "f", 0).replace(",", "\u2009") + " " + ramp.info.unit } } }
             }
             Scale { visible: root.mode === "gas"; info: facts.gas[root.quantity] }
             Scale { visible: root.mode === "cooling"; info: facts.cool }
             Table { visible: root.mode !== "cooling"; title: "Engine"; rows: facts.engine }
             Table { visible: root.mode === "engine"; title: "Injector"; rows: facts.injector }
-            Table { visible: root.mode === "engine"; title: "Structure"; rows: facts.structure }
+            Table { visible: root.mode === "engine"; title: "Structure: needed → made"; rows: facts.structure }
             Table { visible: root.mode === "cooling"; title: "Cooling"; rows: facts.cooling }
             Column {
                 visible: root.mode === "cooling"; width: parent.width; spacing: 5
@@ -344,7 +374,7 @@ Rectangle {
             Label { width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 12; color: root.soft
                 text: root.mode === "gas" ? "Above the throat: one-dimensional. Nozzle and jet: two-dimensional, no friction, no mixing."
                     : root.mode === "cooling" ? "LIQ-15 channel march with real methane properties. Expected accuracy 10 to 20 %."
-                    : "Not drawn, because no calculation exists: igniter, valves, sensors, thrust mount." }
+                    : "Chosen, not calculated: fitting shapes, line lengths, corner radii. A wall is at least 2 mm. Not drawn, because no calculation exists: igniter, valves, sensors, thrust mount." }
         }
     }
     Rectangle {

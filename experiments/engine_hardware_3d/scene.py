@@ -1,7 +1,7 @@
 """The engine as an interactive 3D scene. Everything drawn is read from the files the solvers wrote.
 
     .venv-qt612-prod/Scripts/python.exe experiments/engine_hardware_3d/scene.py
-    ... scene.py --shot NAME VIEW [section=1] [explode=0.5] [quantity=temperature] ...   (one picture)
+    ... scene.py --tour FOLDER      (tries the pointer and saves a picture of each view)
 
 Scene axes in millimetres: y is up along the engine, the section plane is z = 0.
 """
@@ -12,8 +12,10 @@ import math
 import os
 import pathlib
 import sys
+import time
 
 import numpy as np
+import shiboken6
 from PySide6.QtCore import QByteArray, QObject, Qt, QTimer, QUrl, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPen, QVector3D
 from PySide6.QtQuick import QQuickView
@@ -182,7 +184,7 @@ def fluids():
         fuel.add(ring(np.array([0.0, room]), np.array([h] * 2), hours), outlet)
     for k in range(24):
         a = TAU * (k + 0.5) / 24
-        p0, p1 = (np.array([q * math.cos(a), q * math.sin(a), h]) for q, h in ((outer - 0.5, h1 + 2), (room - 4, h2 + 5)))
+        p0, p1 = (np.array([q * math.cos(a), q * math.sin(a), h]) for q, h in ((outer - 0.5, h1 + 2), (room - 4, h2 + G["cavity"] / 2)))
         d = (p1 - p0) / np.linalg.norm(p1 - p0)
         side = np.array([-math.sin(a), math.cos(a), 0.0])
         up, t = np.cross(d, side), np.linspace(0, TAU, 17)[:, None]
@@ -325,6 +327,7 @@ class Engine(QObject):
     @Slot(result="QVariantMap")
     def facts(self):
         mm = lambda k, d=1: f"{E[k] * M:.{d}f} mm"                   # noqa: E731
+        made = lambda key, drawn: f"{E[key] * M:.1f} → {G[drawn]:.1f} mm"   # noqa: E731 - needed, then made
         names = {k: dict(label=v[0], unit=v[1], lo=v[3], hi=v[4], stops=["#%02x%02x%02x" % s for s in v[5]]) for k, v in GAS.items()}
         fine = np.linspace(SZ.max(), SZ.min(), 120)
         return dict(
@@ -344,8 +347,65 @@ class Engine(QObject):
                      ["Peak heat flux", f"{E['throat_flux'] / 1e6:.0f} MW/m²"]],
             injector=[["Elements", f"{S['elements']} coaxial"], ["Oxygen post bore", mm("post_id", 2)], ["Fuel sleeve bore", mm("sleeve_id", 2)],
                       ["Oxygen / methane", f"{E['lox_velocity']:.0f} / {E['fuel_velocity']:.0f} m/s"]],
-            structure=[["Jacket", f"{G['t_jacket']:.1f} mm"], ["Flange bolts", f"{E['bolts']} × {S['bolt']}"],
-                       ["Separating load", f"{E['separating_load'] / 1e3:.0f} kN"], ["Inlet ring bore", mm("inlet_ring")]])
+            structure=[["Jacket", made("jacket", "t_jacket")], ["Flange", made("flange", "t_flange")], ["Dome", made("dome", "t_dome")],
+                       ["Injector face plate", made("face_plate", "face_t")], ["Plate between propellants", made("middle_plate", "plate")],
+                       ["Methane line wall", made("fuel_line_wall", "t_fuel")], ["Flange bolts", f"{E['bolts']} × {S['bolt']}"],
+                       ["Separating load", f"{E['separating_load'] / 1e3:.0f} kN"]])
+
+
+def tour(app, view, folder):
+    """Every view in one start: a list of (picture, page properties, pointer action)."""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+    root, folder = view.rootObject(), pathlib.Path(folder)
+    root.setProperty("still", True)
+    middle, press, wheel = QPoint(900, 560), Qt.MouseButton.LeftButton, []
+
+    def drag(dx, dy, button=press):
+        QTest.mousePress(view, button, Qt.KeyboardModifier.NoModifier, middle)
+        QTest.mouseMove(view, middle + QPoint(dx // 2, dy // 2))
+        QTest.mouseMove(view, middle + QPoint(dx, dy))
+        QTest.mouseRelease(view, button, Qt.KeyboardModifier.NoModifier, middle + QPoint(dx, dy))
+
+    click = lambda x, y: QTest.mouseClick(view, press, Qt.KeyboardModifier.NoModifier, QPoint(x, y))  # noqa: E731
+    hover = lambda x, y: (QTest.mouseMove(view, QPoint(x - 9, y)), QTest.mouseMove(view, QPoint(x, y)))  # noqa: E731
+    steps = [
+        ("1_section", dict(mode="engine", section=True), None),
+        ("2_outside", dict(section=False), None),
+        ("3_exploded", dict(section=True, explode=1.0), None),
+        ("4_injector", dict(explode=0.0), lambda: root.setProperty("look_at", "injector")),
+        ("5_cooling", dict(mode="cooling"), lambda: hover(900, 500)),
+        ("6_throat", {}, lambda: root.setProperty("look_at", "throat")),
+        ("7_speed", dict(mode="gas", quantity="speed"), lambda: hover(870, 760)),
+        ("8_temperature", dict(quantity="temperature", dark=True), None),
+        ("9_orbit", dict(mode="engine", dark=False, section=True), lambda: (drag(260, 120), hover(900, 420))),
+        ("10_click_tab", {}, lambda: click(899, 44)),
+    ]
+    state = dict(k=-1, frames=0)
+
+    def frame():
+        state["frames"] += 1
+        if state["frames"] < 70:
+            view.update()
+            return
+        if state["k"] >= 0:
+            name = steps[state["k"]][0]
+            view.grabWindow().save(str(folder / f"{name}.png"))
+            print(f"{name:14s} mode {root.property('mode'):8s} yaw {root.property('yaw'):7.1f} pitch {root.property('pitch'):6.1f} "
+                  f"reading {root.property('reading')!r}", flush=True)
+        state["k"] += 1
+        state["frames"] = 0
+        if state["k"] == len(steps):
+            view.frameSwapped.disconnect(frame)
+            QTimer.singleShot(0, app.quit)
+            return
+        _, values, act = steps[state["k"]]
+        for key, value in values.items():
+            root.setProperty(key, value)
+        if act:
+            QTimer.singleShot(400, act)                              # after the new view is on the screen
+        view.update()
+    view.frameSwapped.connect(frame)
 
 
 def main():
@@ -353,16 +413,17 @@ def main():
     # show() holds, and the window never draws.
     os.environ.setdefault("QSG_RENDER_LOOP", "basic")
     app = QGuiApplication(sys.argv[:1])
+    app.setApplicationName("rocketforge-engine-hardware")            # the compiled materials are kept under this name
+    start = time.perf_counter()
     studio(HERE / "studio.hdr"), hatch(HERE / "hatch.png")
     engine, view = Engine(), QQuickView()
-    options = dict(a.split("=") for a in sys.argv[4:]) if "--shot" in sys.argv else {}
-    view.rootContext().setContextProperty("engine", engine)
     # Qt 6.12 crashes when a slot hands a geometry to a Model, so the page reads them from a table.
+    view.rootContext().setContextProperty("engine", engine)
     view.rootContext().setContextProperty("shapes", {k: q for k, q in engine.kept.items() if q is not None})
     view.rootContext().setContextProperty("facts", engine.facts())
     view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
     view.setTitle("RocketForge — engine hardware (prototype)")
-    shot = "--shot" in sys.argv
+    shot = "--tour" in sys.argv
     if shot:                                                         # a corner of the window stays on the screen, else nothing is drawn
         view.setFlags(Qt.WindowType.Tool | Qt.WindowType.WindowDoesNotAcceptFocus | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnBottomHint)
         corner = app.primaryScreen().geometry()
@@ -372,20 +433,15 @@ def main():
         print(*[e.toString() for e in view.errors()], sep="\n")
         return 1
     view.resize(1800, 1050)
+    print(f"shapes ready after {time.perf_counter() - start:.1f} s; the first start also compiles the materials (about 20 s)", flush=True)
+    once = lambda: (view.frameSwapped.disconnect(once), print(f"first picture after {time.perf_counter() - start:.1f} s", flush=True))  # noqa: E731
+    view.frameSwapped.connect(once)
     view.show()
     if shot:
-        root = view.rootObject()
-        root.setProperty("still", True)
-        root.setProperty("mode", sys.argv[3])
-        for key, value in options.items():
-            root.setProperty(key, value if key in ("quantity",) else value == "1" if key in ("section", "dark") else float(value))
-
-        def grab():
-            view.grabWindow().save(sys.argv[2])
-            app.quit()
-        QTimer.singleShot(5000, grab)
+        tour(app, view, sys.argv[sys.argv.index("--tour") + 1])
     code = app.exec()
     view.setSource(QUrl())
+    shiboken6.delete(view)                                           # Qt writes its material cache here
     return code
 
 

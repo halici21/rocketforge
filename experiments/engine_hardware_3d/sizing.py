@@ -40,7 +40,8 @@ STATED = dict(thrust=20.0e3, chamber_pressure=40.0 * BAR, mixture_ratio=2.8, are
               discharge=0.75, post_wall=0.6e-3, lox_temperature=92.0, liquid_velocity=8.0,
               gas_velocity=60.0, jacket_allowable=400.0e6, dome_allowable=250.0e6,
               safety=1.5, bolt="M8", bolt_diameter=8.0e-3, bolt_pitch=1.25e-3,
-              bolt_proof=580.0e6, bolt_preload=0.65, bolt_safety=2.0)
+              bolt_proof=580.0e6, bolt_preload=0.65, bolt_safety=2.0,
+              feed_velocity=110.0, feed_holes=24, least_wall=2.0e-3)
 
 
 def _radius(x: float, ahead, behind, angle: float) -> float:
@@ -95,14 +96,32 @@ def solve(s: dict) -> dict:
     rc = rt * math.sqrt(s["contraction_ratio"])
     outer = rc + s["wall"] + s["chamber_depth"]
     jacket = s["safety"] * s["coolant_pressure"] * outer / s["jacket_allowable"]
-    dome = s["safety"] * (pc + drop) * outer / (2 * s["dome_allowable"])
+    dome = s["safety"] * (pc + drop) * outer / s["dome_allowable"]      # 2:1 ellipse: p r / t at its top
     area = math.pi / 4 * (s["bolt_diameter"] - 0.9382 * s["bolt_pitch"]) ** 2
     seal = outer + 6.0 * MM
     load = math.pi * seal ** 2 * (pc + drop)
     bolts = math.ceil(s["bolt_safety"] * load / (area * s["bolt_proof"] * s["bolt_preload"]))
     bolts += bolts % 2
-    inlet = methane.state(s["coolant_inlet"], s["coolant_pressure"])
     pipe = lambda m, rho, v: math.sqrt(4 * m / (rho * v * math.pi))  # noqa: E731
+    # --- new: plates, flange, pipes. The allowable stress is the dome's.
+    need = lambda pressure, r, solid: r * math.sqrt(0.75 * s["safety"] * pressure / (solid * s["dome_allowable"]))  # noqa: E731
+    room = rc - 2.0 * MM                                             # radius of the fuel cavity
+    rings = round((math.sqrt(12 * n - 3) - 3) / 6)                   # hexagonal pattern: 1 + 3k(k+1) elements
+    pitch = (rc - sleeve_id / 2 - 4.5 * MM) / rings
+    # clamped round plate, weakened by its holes; the plate between the propellants must hold one side empty
+    face_plate = need(drop, room, 1 - sleeve_id / pitch)
+    middle_plate = need(pc + drop, room, 1 - post_od / pitch)
+    bolt_circle = seal + 5.0 * MM + 0.9 * s["bolt_diameter"]
+    # a free ring twisted by the couple between bolts and seal, 6 m R / (w t^2), without the bolt-hole width
+    rim = bolt_circle + 1.4 * s["bolt_diameter"]
+    couple = load * (bolt_circle - seal) / (2 * math.pi)             # m R
+    width = rim - outer - s["bolt_diameter"] - 1.0 * MM
+    flange = math.sqrt(6 * s["safety"] * couple / (width * s["dome_allowable"]))
+    hoop = lambda pressure, r: s["safety"] * pressure * r / s["dome_allowable"]  # noqa: E731
+    feed_hole = math.sqrt(4 * mf / (fuel_state.density * s["feed_velocity"] * s["feed_holes"] * math.pi))
+    open_share = 1 - 6 * rings * post_od / (2 * math.pi * rings * pitch)
+    cavity = mf / (fuel_state.density * s["gas_velocity"] * 2 * math.pi * room * open_share)
+    inlet = methane.state(s["coolant_inlet"], s["coolant_pressure"])
     return dict(
         stated=s, chamber_temperature=hot.temperature, gamma=hot.gamma, viscosity=hot.viscosity,
         cstar=hot.characteristic_velocity, thrust_coefficient=cf, nozzle_efficiency=flow.efficiency,
@@ -116,6 +135,11 @@ def solve(s: dict) -> dict:
         fastest_coolant=max(c.velocity for c in channel.stations),
         post_id=post_id, post_od=post_od, sleeve_id=sleeve_id, lox_velocity=lox.injection_velocity,
         fuel_velocity=ch4.injection_velocity, fuel_density=fuel_state.density,
+        face_plate=face_plate, middle_plate=middle_plate, flange=flange, bolt_circle=bolt_circle,
+        feed_hole=feed_hole, cavity=max(cavity, feed_hole + 3.0 * MM), element_pitch=pitch,
+        fuel_line_wall=hoop(s["coolant_pressure"], pipe(mf, inlet.density, s["liquid_velocity"]) / 2),
+        ring_wall=hoop(s["coolant_pressure"], pipe(mf / 2, inlet.density, s["liquid_velocity"]) / 2),
+        lox_line_wall=hoop(pc + drop, pipe(mo, lox_state.density, s["liquid_velocity"]) / 2),
         jacket=jacket, dome=dome, bolts=bolts, separating_load=load, seal_radius=seal,
         # each half of the inlet ring carries half the flow
         inlet_ring=pipe(mf / 2, inlet.density, s["liquid_velocity"]),

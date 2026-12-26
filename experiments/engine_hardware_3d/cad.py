@@ -51,12 +51,14 @@ td, cd, ed = (S[k] * M for k in ("throat_depth", "chamber_depth", "end_depth"))
 ed = cd if ed > 2 * cd else ed
 depth = np.where(z > 0, td + (cd - td) * np.clip(root, 0, 1), td + (ed - td) * np.clip(root_n, 0, 1))
 lz, lr = z + nz * (skin + depth), r + nr * (skin + depth)           # over the ribs
-t_jacket = max(E["jacket"] * M, 2.0)
+made = lambda key, step=0.5: math.ceil(max(E[key], S["least_wall"]) * M / step - 1e-9) * step   # noqa: E731 - rounded up
+t_jacket = made("jacket", 0.1)
 jz, jr = z + nz * (skin + depth + t_jacket), r + nr * (skin + depth + t_jacket)
 outer = float(lr[-1])                                               # liner over the ribs, chamber
 D = S["bolt_diameter"] * M
-seal, t_flange = E["seal_radius"] * M, 14.0
-bolt_circle = seal + 3.0 + 0.9 * D + 2
+seal, t_flange = E["seal_radius"] * M, made("flange")
+t_fuel, t_lox, t_ring = made("fuel_line_wall"), made("lox_line_wall"), made("ring_wall")
+bolt_circle = E["bolt_circle"] * M
 rim = bolt_circle + 1.4 * D
 
 # ---- coolant inlet ring, on the first centimetres of the nozzle ------------------------------
@@ -65,13 +67,13 @@ end = float(np.interp(z_exit, z, lr))
 ring_z = z_exit + bore + 5.0
 rib_at = lambda h: float(np.interp(h, lz, lr))                      # noqa: E731
 ring_r = rib_at(ring_z) + bore + 4.0
-low = ring_z + bore + 3.0                                           # the jacket starts here
+low = ring_z + bore + t_ring                                           # the jacket starts here
 circle = lambda c, h, q, n=72: [(c + q * math.cos(a), h + q * math.sin(a))   # noqa: E731
                                 for a in np.linspace(0, 2 * math.pi, n, endpoint=False)]
 hs = np.linspace(z_exit, low + 6.0, 24)
 land = [(rib_at(h) + 0.02, h) for h in hs]
-body = rev(land + [(rib_at(low + 6) + t_jacket, low + 6.0), (ring_r, ring_z + bore + 3.0)]
-           + [(ring_r + (bore + 3) * math.cos(a), ring_z + (bore + 3) * math.sin(a))
+body = rev(land + [(rib_at(low + 6) + t_jacket, low + 6.0), (ring_r, ring_z + bore + t_ring)]
+           + [(ring_r + (bore + t_ring) * math.cos(a), ring_z + (bore + t_ring) * math.sin(a))
               for a in np.linspace(math.pi / 2, -math.pi / 2, 40)]
            + [(rib_at(z_exit) + 3.0, z_exit)])
 slot = rev([(rib_at(ring_z - 5) - 3, ring_z - 5), (ring_r, ring_z - 5), (ring_r, ring_z + 5),
@@ -79,13 +81,13 @@ slot = rev([(rib_at(ring_z - 5) - 3, ring_z - 5), (ring_r, ring_z - 5), (ring_r,
 hollow = rev(circle(ring_r, ring_z, bore))
 pipe = E["inlet_pipe"] * M / 2
 reach = ring_r + bore + 30
-stub = Location((ring_r, 0, ring_z)) * Rot(0, 90, 0) * extrude(Circle(pipe + 2.5), reach - ring_r)
+stub = Location((ring_r, 0, ring_z)) * Rot(0, 90, 0) * extrude(Circle(pipe + t_fuel), reach - ring_r)
 flow = Location((ring_r, 0, ring_z)) * Rot(0, 90, 0) * extrude(Circle(pipe), reach - ring_r + 60)
 ring = body + stub - hollow - slot - flow
-nut = Location((reach - 16, 0, ring_z)) * Rot(0, 90, 0) * hexagon(2 * pipe + 16, 22) \
-    - Location((reach - 20, 0, ring_z)) * Rot(0, 90, 0) * extrude(Circle(pipe + 2.5), 40)
+nut = Location((reach - 16, 0, ring_z)) * Rot(0, 90, 0) * hexagon(2 * (pipe + t_fuel) + 11, 22) \
+    - Location((reach - 20, 0, ring_z)) * Rot(0, 90, 0) * extrude(Circle(pipe + t_fuel), 40)
 line = Location((reach + 0.2, 0, ring_z)) * Rot(0, 90, 0) * (
-    extrude(Circle(pipe + 2.5), 45) - extrude(Circle(pipe), 45))
+    extrude(Circle(pipe + t_fuel), 45) - extrude(Circle(pipe), 45))
 
 # ---- jacket and its flange -------------------------------------------------------------------
 keep = (jz > low + 6.0) & (z < z_top - 0.5)
@@ -98,22 +100,21 @@ jacket = rev(jacket_profile)
 flange = tube(rim, outer + 0.02, z_top - t_flange, z_top)
 
 # ---- injector body: face plate, fuel cavity, interpropellant plate ---------------------------
-face_t, cavity, plate = 6.0, 12.0, 7.0
+face_t, cavity, plate = made("face_plate"), made("cavity"), made("middle_plate")
 z1, z2, z3 = z_top + face_t, z_top + face_t + cavity, z_top + face_t + cavity + plate
 room = rc - 2.0                                                      # radius of the fuel cavity
 block = tube(rim, 0.0, z_top + 0.05, z3)
 collect = tube(outer + 1.5, rc + skin * 0.6, z_top, z_top + 5.0)     # over the open channel ends
 tools = [tube(room, 0.0, z1, z2), collect]
-holes = 24
-hole = math.sqrt(4 * E["fuel_flow"] / (E["fuel_density"] * 110.0) / holes / math.pi) * M
+holes, hole = S["feed_holes"], E["feed_hole"] * M
 for k in range(holes):                                               # collector to cavity, slanted
     a = 2 * math.pi * (k + 0.5) / holes
     p0 = np.array([(outer - 0.5) * math.cos(a), (outer - 0.5) * math.sin(a), z_top + 2.0])
-    p1 = np.array([(room - 4) * math.cos(a), (room - 4) * math.sin(a), z1 + 5.0])
+    p1 = np.array([(room - 4) * math.cos(a), (room - 4) * math.sin(a), z1 + cavity / 2])
     d = p1 - p0
     tools.append(Plane(origin=tuple(p0), z_dir=tuple(d)) * extrude(Circle(hole / 2), float(np.linalg.norm(d))))
 rings = 3
-pitch = (rc - E["sleeve_id"] * M / 2 - 4.5) / rings
+pitch = E["element_pitch"] * M
 spots = [(0.0, 0.0)] + [(k * pitch * math.cos(2 * math.pi * (j + 0.5 * (k % 2)) / (6 * k)),
                          k * pitch * math.sin(2 * math.pi * (j + 0.5 * (k % 2)) / (6 * k)))
                         for k in range(1, rings + 1) for j in range(6 * k)]
@@ -125,23 +126,23 @@ post = extrude(Circle(od), z3 - z_top - 1.5) - extrude(Circle(bore_e), 60)
 post = Pos(0, 0, z_top + 1.5) * post
 
 # ---- oxidiser dome, its inlet, the seal ------------------------------------------------------
-t_dome = max(E["dome"] * M, 3.0)
+t_dome = made("dome")
 lox = E["lox_pipe"] * M / 2
 rise = 0.5 * rc                                                      # 2:1 ellipse
 arc = lambda a, b, n: [(a * math.cos(q), z3 + 3 + b * math.sin(q)) for q in n]   # noqa: E731
 q1 = math.acos(lox / rc)
-q2 = math.acos((lox + 3.0) / (rc + t_dome))
+q2 = math.acos((lox + t_lox) / (rc + t_dome))
 neck = z3 + 3 + rise + 26
-dome = rev([(rc, z3 + 0.05)] + arc(rc, rise, np.linspace(0, q1, 40)) + [(lox, neck), (lox + 3.0, neck)]
+dome = rev([(rc, z3 + 0.05)] + arc(rc, rise, np.linspace(0, q1, 40)) + [(lox, neck), (lox + t_lox, neck)]
            + arc(rc + t_dome, rise + t_dome, np.linspace(q2, 0.32, 40))
-           + [(rc + t_dome + 2.5, z3 + 13), (rim, z3 + 13), (rim, z3 + 0.05)])
-lox_nut = Pos(0, 0, neck - 18) * hexagon(2 * lox + 18, 24) \
-    - Pos(0, 0, neck - 30) * extrude(Circle(lox + 3.0), 60)
-lox_line = tube(lox + 3.0, lox, neck + 0.2, neck + 50)
+           + [(rc + t_dome + 2.5, z3 + t_flange), (rim, z3 + t_flange), (rim, z3 + 0.05)])
+lox_nut = Pos(0, 0, neck - 18) * hexagon(2 * (lox + t_lox) + 12, 24) \
+    - Pos(0, 0, neck - 30) * extrude(Circle(lox + t_lox), 60)
+lox_line = tube(lox + t_lox, lox, neck + 0.2, neck + 50)
 seals = Compound(children=[rev(circle(seal, z_top, 1.3, 24)), rev(circle(seal, z3, 1.3, 24))])
 
 # ---- bolts through the three flanges ---------------------------------------------------------
-stack = (z_top - t_flange, z3 + 13)
+stack = (z_top - t_flange, z3 + t_flange)
 bolt = Pos(0, 0, stack[0] - 8 - 7) * extrude(Circle(D / 2), stack[1] - stack[0] + 15 + 1) \
     + Pos(0, 0, stack[1]) * hexagon(13, 5.3) + Pos(0, 0, stack[0] - 6.8) * hexagon(13, 6.8)
 washer = lambda h: tube(8.0, D / 2, h, h + 1.6)                      # noqa: E731
@@ -229,7 +230,8 @@ for name, (one, places_) in COPIES.items():                          # fasteners
     print(f"{name:9s} {len(places_):3d} copies  {one.volume / 1e3:8.2f} cm3 each  {time.time() - clock:.0f} s", flush=True)
 layout = dict(z_top=z_top, z_exit=z_exit, rc=rc, z1=z1, z2=z2, z3=z3, ring_r=ring_r, ring_z=ring_z, reach=reach,
               neck=neck, rim=rim, outer=outer, room=room, t_jacket=t_jacket, bolt_circle=bolt_circle, sleeve=sleeve,
-              post=bore_e, bore=bore, pipe=pipe, lox=lox, rise=rise, hole=hole, seal=seal)
+              post=bore_e, bore=bore, pipe=pipe, lox=lox, rise=rise, hole=hole, seal=seal, t_flange=t_flange, t_dome=t_dome, t_fuel=t_fuel,
+              t_lox=t_lox, face_t=face_t, plate=plate, cavity=cavity)
 np.savez_compressed(HERE / "parts.npz", spots=np.array(spots), liner=np.stack([z, r, nz, nr, depth], 1), **data)
 (HERE / "layout.json").write_text(json.dumps(layout, indent=1), encoding="utf-8")
 export_step(Compound(children=[Compound(label=k, children=list(v.solids())) for k, v in PARTS.items()]
