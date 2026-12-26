@@ -191,7 +191,7 @@ def holes_from_diameter(sizing: OrificeSizing, hole_diameter: float) -> Solution
     d = float(hole_diameter)
     count = sizing.flow_area / (math.pi * d * d / 4.0)
     diagnostics = ()
-    if count < 1.0:
+    if count < 1.0 - WHOLE_COUNT_TOLERANCE:      # not one hole that misses by its last digit
         diagnostics = (Diagnostic(
             code="HOLE_LARGER_THAN_REQUIRED_AREA", severity=Severity.WARNING,
             message=(f"One hole of this diameter is {1.0 / count:.4g} times the required "

@@ -68,6 +68,19 @@ def test_a_count_that_misses_a_whole_number_by_rounding_is_that_number():
     assert above > 20                                      # rounding did fall above a whole number
 
 
+def test_one_hole_is_no_warning_and_many_holes_keep_their_count():
+    below = 0
+    for flow in np.linspace(0.5, 20.0, 200):
+        sizing = hydraulics.orifice_sizing(float(flow), 1141.0, 2.0e6, 0.8).value
+        split = hydraulics.holes_from_diameter(sizing, hydraulics.holes_from_count(sizing, 1).value.hole_diameter)
+        below += split.value.hole_count < 1.0
+        assert split.value.whole_hole_count == 1 and not split.diagnostics
+    assert below > 20                                      # rounding did fall below one hole
+    for n in range(20_000, 20_200):                        # the last digit of a large count is a larger number
+        split = hydraulics.holes_from_diameter(sizing, hydraulics.holes_from_count(sizing, n).value.hole_diameter)
+        assert split.value.whole_hole_count == n
+
+
 def test_a_hole_just_smaller_than_the_flow_area_is_no_warning():
     sizing = hydraulics.orifice_sizing(1.0, 1141.0, 2.0e6, 0.8).value
     for count, codes in ((1.02, 0), (0.98, 1)):
@@ -379,6 +392,20 @@ def test_a_small_throat_arc_still_has_its_area(arc):
     joint = 1.0 + arc * (1.0 - math.cos(0.5))
     cone = math.pi * (3.0 - joint ** 2) / math.sin(0.5)
     assert math.fsum(a for _ratio, a in ahead.stations()) == pytest.approx(ring + cone, rel=1e-9)
+
+
+def test_a_short_shallow_bell_finds_its_own_points():
+    """A/At 1.1: the parabola's legs are a few hundredths of the throat radius."""
+    bell = wall.bell_wall(1.0, 1.1, 0.8, 0.0, 0.45, 0.15)
+    for x in np.linspace(0.0, bell.length, 9):
+        assert bell.position(bell.radius(float(x)) ** 2) == pytest.approx(float(x), abs=1e-9)
+    # the same parabola, from its three points
+    corner = (math.sqrt(1.1) - 1.0 - bell.length * math.tan(0.15)) / (math.tan(0.45) - math.tan(0.15))
+    middle = (corner, 1.0 + corner * math.tan(0.45))
+    t = 0.3
+    x = 2.0 * t * (1.0 - t) * middle[0] + t * t * bell.length
+    r = (1.0 - t) ** 2 + 2.0 * t * (1.0 - t) * middle[1] + t * t * math.sqrt(1.1)
+    assert bell.radius(x) == pytest.approx(r, rel=1e-12)
 
 
 def test_the_throat_arc_may_come_up_to_the_exit_radius_and_no_further():
