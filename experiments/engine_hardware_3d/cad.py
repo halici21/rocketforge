@@ -24,10 +24,10 @@ E = json.loads((HERE / "engine.json").read_text(encoding="utf-8"))
 S, M = E["stated"], 1.0e3
 
 
-def rev(points):
+def rev(points, arc=360.0):
     """The solid swept by a closed (r, z) polygon."""
     kept = [p for p, before in zip(points, points[-1:] + points[:-1]) if math.dist(p, before) > 1e-4]
-    return revolve(make_face(Plane.XZ * Polyline(*kept, close=True)), Axis.Z)
+    return revolve(make_face(Plane.XZ * Polyline(*kept, close=True)), Axis.Z, arc)
 
 
 def tube(outer, inner, z0, z1):
@@ -90,10 +90,11 @@ line = Location((reach + 0.2, 0, ring_z)) * Rot(0, 90, 0) * (
 # ---- jacket and its flange -------------------------------------------------------------------
 keep = (jz > low + 6.0) & (z < z_top - 0.5)
 inner = [(float(np.interp(h, lz, lr)) + 0.02, h) for h in np.linspace(low + 6.0, z_top - t_flange, 120)]
-jacket = rev([(float(a), float(b)) for a, b in inner]
+jacket_profile = ([(float(a), float(b)) for a, b in inner]
              + [(outer + t_jacket + 6, z_top - t_flange), (outer + t_jacket, z_top - t_flange - 6)]
              + [(float(a), float(b)) for a, b in zip(jr[keep][::-1], jz[keep][::-1])
                 if b < z_top - t_flange - 7])
+jacket = rev(jacket_profile)
 flange = tube(rim, outer + 0.02, z_top - t_flange, z_top)
 
 # ---- injector body: face plate, fuel cavity, interpropellant plate ---------------------------
@@ -197,13 +198,14 @@ def halves(shape):
     """The y > 0 side of every solid."""
     out = []
     for b in shape.solids():
-        side = b.split(Plane.XZ, keep=Keep.BOTTOM)
-        got = side.solids() if hasattr(side, "solids") else [s for s in side or []]
-        out += [s for s in got if s.center().Y > 0]
-    if not out:
-        for b in shape.solids():
-            out += [s for s in b.split(Plane.XZ, keep=Keep.TOP).solids() if s.center().Y > 0]
+        side = b.split(Plane.XZ, keep=Keep.BOTH)
+        out += [s for s in (side.solids() if hasattr(side, "solids") else side) if s and s.center().Y > 0]
     return Compound(children=out)
+
+
+#: OpenCascade returns nothing when it cuts the jacket through its seam, so its half is swept by half a turn.
+swept = rev(jacket_profile, 180.0)
+HALVES = dict(jacket=swept if swept.center().Y > 0 else Rot(0, 0, 180) * swept)
 
 
 def store(name, tag, arrays):
@@ -211,10 +213,12 @@ def store(name, tag, arrays):
 
 
 for name, shape in PARTS.items():
-    half, volume = halves(shape), sum(b.volume for b in shape.solids())
+    half, volume = HALVES.get(name) or halves(shape), sum(b.volume for b in shape.solids())
+    share = sum(b.volume for b in half.solids()) / volume
+    assert 0.45 < share < 0.55, (name, share)
     store(name, "full", mesh(shape, False)), store(name, "half", mesh(half, True))
     print(f"{name:9s} {len(shape.solids()):3d} solids  {volume / 1e3:8.1f} cm3  valid={all(b.is_valid for b in shape.solids())}  "
-          f"half/full={sum(b.volume for b in half.solids()) / volume:.3f}  {time.time() - clock:.0f} s", flush=True)
+          f"half/full={share:.3f}  {time.time() - clock:.0f} s", flush=True)
 for name, (one, places_) in COPIES.items():                          # fasteners are not cut, posts on the plane are
     whole, cut = mesh(one, False), mesh(halves(one), True)
     move = lambda m, x, y: (m[0] + (x, y, 0), m[1], m[2], m[3] + (x, y, 0))   # noqa: E731

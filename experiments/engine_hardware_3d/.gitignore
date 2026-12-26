@@ -1,0 +1,8 @@
+# Written by sizing.py, cad.py, flow.py and scene.py
+engine.step
+parts.npz
+layout.json
+field.npz
+studio.hdr
+hatch.png
+_t_*.qml
