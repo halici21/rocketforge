@@ -69,6 +69,17 @@ is not feature-complete, so a 1.0.0 would overstate it — see
 - Engine Concept, three missing warnings: a coolant that leaves the jacket below the pressure its preburner needs, a
   coolant that enters the jacket above the discharge pressure of a gas-generator engine's pump, and a coolant that enters
   colder than its pump delivers it.
+- Control Surfaces and the controlled flights: a fin with an aspect ratio below 0.577 above Mach 0.5 is refused, and a
+  flight stops there, because the relation for the centre of pressure has no valid value. Before, it could put the
+  centre of pressure many chords ahead of the fin, or stop with an internal error.
+- Fin Design: the sized span no longer depends on the span stated first. A target that was refused from a large stated
+  span is now found.
+- Vehicle Sizing: with a vacuum exhaust velocity stated and a site above sea level, the rocket lifts off with the stated
+  thrust-to-weight ratio. Before, it flew with more (3.08 for a stated 3.0 at 1500 m). A new row shows the thrust there.
+- Flight Dispersion: the shares below 1 calibre and below the least rail speed count the flights that stopped at the edge
+  of the aerodynamic data too. Before, they were left out, and the shares could be far too high.
+- Fin Actuators: a stepper that only lags under its load is no longer reported as having lost a step.
+- Vehicle Stability: a negative pitch inertia of the propellant is refused.
 
 ### Changed
 - Engine Concept: a liquid-hydrogen pump whose inlet temperature is stated now takes the real propellant's work in the

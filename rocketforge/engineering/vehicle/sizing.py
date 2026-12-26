@@ -5,10 +5,13 @@ density, a structural coefficient, a liftoff thrust-to-weight ratio and the
 body's proportions. One unknown is left, the propellant mass ``m_p``:
 
     m_s = eps m_p / (1 - eps)          m_0 = m_PL + m_s + m_p
-    F   = (T/W) m_0 g_site             t_b = m_p c / F
+    F_s = (T/W) m_0 g_site             t_b = m_p c / F
     L_M = 4 m_p / (rho phi pi d^2)     L   = f_N d + L_PL + L_M
 
-``d`` is stated, or follows from a stated ``L/d``. The tail-fin span is the
+``F_s`` is the thrust at the site and ``F`` the one at the stated exhaust
+velocity ``c``; they differ only when a vacuum exhaust velocity is stated and
+the site is not at 101 325 Pa. ``d`` is stated, or follows from a stated
+``L/d``. The tail-fin span is the
 smallest that gives the stated static margin at its worst instant, so the
 fins grow and shrink with the body. Every trial vehicle is flown by the
 point-mass ascent (:mod:`ascent`), and the smallest ``m_p`` whose apogee is
@@ -30,11 +33,13 @@ from dataclasses import dataclass, replace
 from rocketforge.core.numerics import brent
 from rocketforge.core.result import Diagnostic, Severity, Solution, Status
 from rocketforge.physics.aerodynamics import FinProfile, NoseShape
+from rocketforge.physics.atmosphere import standard_atmosphere
 from rocketforge.physics.flight import WGS84_SPHERICAL
 from rocketforge.physics.flight.ascent import burnout_speed, vertical_apogee
 
 from .ascent import Ascent, AscentStart, fly_point_mass
 from .drag import DragInputs, drag_model
+from .fin_design import ATMOSPHERE_MODEL
 from .geometry import BodyTube, FinSet, MassItem, Motor, NoseCone, Vehicle, validate
 from .mass import fin_set_mass, mass_properties
 from .stability import aero_components
@@ -138,6 +143,7 @@ class Trial:
     structure_mass: float
     liftoff_mass: float
     thrust: float                    # N, at the stated exhaust velocity
+    site_thrust: float               # N, at the site's air pressure: T/W is stated for this one
     mass_flow: float
     burn_time: float
     exit_area: float | None          # m^2, when a vacuum exhaust velocity is stated
@@ -277,10 +283,24 @@ def _masses(inputs: SizingInputs, propellant: float) -> tuple[float, float]:
     return structure, inputs.mission.payload_mass + structure + propellant
 
 
+def _site_exhaust_velocity(inputs: SizingInputs) -> float:
+    """The effective exhaust velocity at the site's air pressure.
+
+    ``c + (1 - p_site / p_ref) (c_vac - c)``: the pressure term the flight adds
+    (AER-6a F9), per unit of mass flow.
+    """
+    p = inputs.propulsion
+    if p.vacuum_exhaust_velocity is None:
+        return p.exhaust_velocity
+    air = standard_atmosphere(ATMOSPHERE_MODEL, inputs.mission.site_altitude).value
+    return p.exhaust_velocity + (1.0 - air.pressure / SEA_LEVEL_PRESSURE) * (
+        p.vacuum_exhaust_velocity - p.exhaust_velocity)
+
+
 def _ideal_apogee(inputs: SizingInputs, propellant: float) -> float:
     _, liftoff = _masses(inputs, propellant)
     g = _site_gravity(inputs)
-    c = inputs.propulsion.exhaust_velocity
+    c = _site_exhaust_velocity(inputs)
     burn = propellant * c / (inputs.propulsion.thrust_to_weight * liftoff * g)
     return vertical_apogee(c, liftoff / (liftoff - propellant), burn, g)
 
@@ -340,8 +360,9 @@ def build_trial(inputs: SizingInputs, propellant: float) -> Trial:
     """The vehicle for one propellant mass, its fin span sized for the margin."""
     m, p, b, f = inputs.mission, inputs.propulsion, inputs.body, inputs.fins
     structure, liftoff = _masses(inputs, propellant)
-    thrust = p.thrust_to_weight * liftoff * _site_gravity(inputs)
-    flow = thrust / p.exhaust_velocity
+    site_thrust = p.thrust_to_weight * liftoff * _site_gravity(inputs)
+    flow = site_thrust / _site_exhaust_velocity(inputs)
+    thrust = flow * p.exhaust_velocity
     burn = propellant / flow
     exit_area = None
     if p.vacuum_exhaust_velocity is not None:
@@ -388,8 +409,8 @@ def build_trial(inputs: SizingInputs, propellant: float) -> Trial:
         raise _Refused(errors[0].code, errors[0].message, errors[0].field)
     span = _first_crossing(residual, low, high, f.margin, d)
     sized = vehicle(span)
-    return Trial(propellant, structure, liftoff, thrust, flow, burn, exit_area, d, length, nose,
-                 section, span, residual(span) + f.margin, sized)
+    return Trial(propellant, structure, liftoff, thrust, site_thrust, flow, burn, exit_area, d,
+                 length, nose, section, span, residual(span) + f.margin, sized)
 
 
 def _first_crossing(residual: Callable[[float], float], low: float, high: float,

@@ -91,7 +91,11 @@ clearance (scope §5).
   scans 41 spans in [0.2 s₀, 4 s₀] and solves with `brent()` on the first
   crossing: the **smallest span** that reaches the target, so the lightest
   fin. A target above the scanned peak is refused (`TARGET_NOT_BRACKETED`,
-  with the peak named), never extrapolated.
+  with the peak named), never extrapolated. **Corrected 2026-12-26:** the
+  bracket moves by its own ratio of 20, up to three times, down until it
+  starts below the target on the rising side and up while the margin still
+  rises at its end. Before, 2 cal gave 52.8 mm from a stated 70 mm and was
+  refused from a stated 300 mm; now the answer does not depend on s₀.
 - **F7. Explicit action.** The sizing solves a root and scans 41 spans, so
   the page computes on **Compute** only, like the Liquid Engine pages.
 
@@ -101,7 +105,8 @@ clearance (scope §5).
 | --- | --- | --- |
 | `FIN_STIFFNESS_NOT_STATED` | error (flutter only) | no thickness or shear modulus |
 | `FLIGHT_CONDITION_INVALID` | error | Mach ≤ 0, altitude outside ENV-1, |α| ≥ 90° |
-| `TARGET_NOT_BRACKETED` | error (sizing only) | target margin not reached in [0.2 s₀, 4 s₀] |
+| `TARGET_NOT_BRACKETED` | error (sizing only) | target margin not reached at any span searched (F6) |
+| `TARGET_ALREADY_EXCEEDED` | error (sizing only) | the smallest span searched already gives more than the target |
 | `FLUTTER_INDEX_BELOW_FLIGHT_SPEED` | warning | V_f < V at the stated condition |
 | `FLUTTER_INDEX_MARGIN_SMALL` | info | V_f/V < 1.5: inside the region where the report's own data scatter |
 | `FIN_LOAD_SUPERSONIC` | info | M ≥ 1: the subsonic fin relation gives no load |

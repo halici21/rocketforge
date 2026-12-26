@@ -93,12 +93,25 @@ condition is subsonic (M 0.8 at 7 km), because AER-4 is subsonic (C4).
 | `CONTROL_FIN_COUNT_NOT_FOUR` | error | the chosen fin set does not have four fins |
 | `CONTROL_INPUT_INVALID` | error | hinge outside the root chord, δ_max not in (0°, 30°], gimbal point or δ_T not stated positive |
 | `CONTROL_SUPERSONIC` | error | M ≥ 1 |
+| `CONTROL_CP_NOT_KNOWN` | error | M > 0.5 and an aspect ratio Æ = 2s²/A below 1/√3 = 0.577 (Eq. 3.35 outside its range, see below) |
 | `HINGE_OVERBALANCED` | warning | the panel CP is ahead of the hinge at either CP position |
 | `TRIM_ABOVE_LINEAR` | info | the trim α is set by the 10° linear limit, not by δ_max |
 | `CONTROL_SURFACE_AT_CG` | warning | the control force acts within 0.1 caliber of the CG: no useful moment |
 | `ACTUATOR_TORQUE_SHORT` | warning | stated torque below the design hinge moment |
 | `PITCH_INERTIA_INCOMPLETE` | info | f_n not formed |
 | `CANARD_TAIL_INTERFERENCE_UNRESOLVED` | info | the vehicle has a fin set ahead of and behind the CG |
+
+**Range of Eq. 3.35 (corrected 2026-12-26).** The relation is the linear
+theory of a rectangular wing, (Æβ − 2/3)/(2Æβ − 1). It holds while the Mach
+line from one tip meets the trailing edge before the other tip, Æβ ≥ 1; there
+it gives 1/3 of the chord. Below that it falls without limit and has a pole at
+Æβ = 1/2. Eq. 3.36 takes its value and slope at M 2, so between M 0.5 and 2 the
+condition is Æ ≥ 1/√3. The first version refused only past the pole: a fin of
+Æ 0.291 had its CP 60 chords ahead of its leading edge at M 0.6. No source at
+hand gives the CP of a lower aspect ratio there, so the page refuses, and a
+flight of AER-8 to AER-11 stops at M 0.5 (`FLIGHT_STOPPED`). Both examples have
+Æ above 1.5. Known limit: for Æ from 0.577 to about 0.69 the polynomial of
+Eq. 3.36 dips below 25 % of the chord between M 0.5 and 2, by 5.5 % at most.
 
 ## 5. Teaching layer
 

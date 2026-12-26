@@ -248,7 +248,10 @@ def summary_rows(r: SizingResult) -> list[dict]:
         _row("apogee", "Apogee above the site", a.apogee, "m", "", 6),
     ]
     if t.exit_area is not None:
-        rows.insert(8, _row("exit_diameter", "Nozzle exit diameter implied",
+        rows.insert(5, _row("site_thrust", "Thrust at the site's pressure",
+                            t.site_thrust / 1e3, "kN",
+                            "The stated thrust-to-weight ratio is for this thrust."))
+        rows.insert(9, _row("exit_diameter", "Nozzle exit diameter implied",
                             1e3 * math.sqrt(4.0 * t.exit_area / math.pi), "mm",
                             "A_e = ṁ (c_vac − c) / 101 325 Pa."))
     return rows
@@ -259,7 +262,8 @@ def check_rows(r: SizingResult) -> list[dict]:
     if s is None:
         return []
     rows = [_row("ideal_apogee", "Straight up, no drag, constant g", s.ideal_apogee, "m",
-                 "The same rocket by the closed-form equations, with one exhaust velocity.", 5)]
+                 "The same rocket by the closed-form equations, with the exhaust velocity at "
+                 "the site.", 5)]
     if s.ideal_propellant is not None:
         rows.append(_row("ideal_propellant", "Propellant without drag", s.ideal_propellant, "kg"))
     if r.check_apogee is not None:
@@ -346,6 +350,7 @@ def equations(r: SizingResult) -> list[dict]:
     if s is None:
         return []
     t, a, b, p = s.trial, s.ascent, s.budget, s.inputs.propulsion
+    c_s = t.site_thrust / t.mass_flow          # the exhaust velocity at the site's pressure
     tm = "NASA TM X-52390 (Evvard, 1966-67)"
     return [
         {"title": "Structure from the stated coefficient",
@@ -355,25 +360,28 @@ def equations(r: SizingResult) -> list[dict]:
                         f"{1 - p.structural_coefficient:g} = {t.structure_mass:.4g} kg. The mass "
                         f"ratio can never pass 1/ε = {1 / p.structural_coefficient:.3g}."},
         {"title": "Thrust and burn time",
-         "equation": "<i>F</i> = (<i>T/W</i>) <i>m</i><sub>0</sub> <i>g</i>,   "
-                     "<i>t</i><sub>b</sub> = <i>m</i><sub>p</sub> <i>c</i> / <i>F</i>",
-         "source": "Definitions; constant thrust and propellant flow",
-         "substituted": f"F = {_text(t.thrust)} N, t_b = {t.propellant_mass:.4g} × "
-                        f"{p.exhaust_velocity:g} / {_text(t.thrust)} = {t.burn_time:.4g} s"},
+         "equation": "<i>F</i><sub>s</sub> = (<i>T/W</i>) <i>m</i><sub>0</sub> <i>g</i>,   "
+                     "<i>t</i><sub>b</sub> = <i>m</i><sub>p</sub> <i>c</i><sub>s</sub> / "
+                     "<i>F</i><sub>s</sub>",
+         "source": "Definitions at the site's air pressure (s); constant propellant flow",
+         "substituted": f"F_s = {_text(t.site_thrust)} N, t_b = {t.propellant_mass:.4g} × "
+                        f"{c_s:.5g} / {_text(t.site_thrust)} = "
+                        f"{t.burn_time:.4g} s"},
         {"title": "Body length from the propellant's volume",
          "equation": "<i>L</i><sub>M</sub> = 4 <i>m</i><sub>p</sub> / (ρ φ π <i>d</i>²)",
          "source": "Geometry; φ is the share of the section filled with propellant",
          "substituted": f"d = {t.diameter:.4g} m → L_M = {t.propulsion_length:.4g} m, "
                         f"L = {t.length:.4g} m"},
         {"title": "Speed at burnout, no drag",
-         "equation": "<i>v</i><sub>b</sub> = <i>c</i> ln(<i>m</i><sub>0</sub>/"
+         "equation": "<i>v</i><sub>b</sub> = <i>c</i><sub>s</sub> ln(<i>m</i><sub>0</sub>/"
                      "<i>m</i><sub>f</sub>) − <i>g t</i><sub>b</sub>",
          "source": f"{tm}, Eq. (24), p. 12",
-         "substituted": f"c ln {t.mass_ratio:.4g} = "
-                        f"{_text(p.exhaust_velocity * math.log(t.mass_ratio))} m/s before gravity"},
+         "substituted": f"{c_s:.5g} ln {t.mass_ratio:.4g} = "
+                        f"{_text(c_s * math.log(t.mass_ratio))} m/s before gravity"},
         {"title": "Apogee, no drag",
-         "equation": "<i>h</i> = <i>c t</i><sub>b</sub> [1 − ln <i>R</i> / (<i>R</i> − 1)] − "
-                     "<i>g t</i><sub>b</sub>²/2 + <i>v</i><sub>b</sub>²/(2<i>g</i>)",
+         "equation": "<i>h</i> = <i>c</i><sub>s</sub> <i>t</i><sub>b</sub> "
+                     "[1 − ln <i>R</i> / (<i>R</i> − 1)] − <i>g t</i><sub>b</sub>²/2 + "
+                     "<i>v</i><sub>b</sub>²/(2<i>g</i>)",
          "source": "TM X-52390, Eq. (25) p. 12 and p. 13; R = m₀/m_f",
          "substituted": f"{_text(s.ideal_apogee, 5)} m without drag, "
                         f"{_text(a.apogee, 5)} m with it"},

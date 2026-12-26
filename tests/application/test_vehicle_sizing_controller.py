@@ -7,6 +7,7 @@ Vehicle pages read it there, as in the application.
 from __future__ import annotations
 
 import math
+import re
 import time
 
 import pytest
@@ -113,6 +114,25 @@ def test_the_roughness_belongs_to_the_estimate_and_the_table_to_the_table(pair):
 
 
 # -- sizing ---------------------------------------------------------------------------
+
+
+def test_the_drag_free_cards_agree_with_each_other_at_a_high_site(pair):
+    # The printed exhaust velocity, burn time and mass ratio must give the printed apogee.
+    _, c = pair
+    c.loadExample("large")
+    c.setInput("site_altitude", "1500")
+    c.size()
+    cards = {r["title"]: r["substituted"] for r in _rows(c.equationModel).values()}
+    c_s, ratio = (float(x) for x in re.match(r"(\S+) ln (\S+) =",
+                                             cards["Speed at burnout, no drag"]).groups())
+    burn = float(re.search(r"= (\S+) s$", cards["Thrust and burn time"]).group(1))
+    printed = float(cards["Apogee, no drag"].split(" m ")[0])
+    assert 2350.0 < c_s < 2750.0
+    g = 9.80
+    speed = c_s * math.log(ratio) - g * burn
+    apogee = (c_s * burn * (1.0 - math.log(ratio) / (ratio - 1.0)) - g * burn ** 2 / 2.0
+              + speed ** 2 / (2.0 * g))
+    assert apogee == pytest.approx(printed, rel=3e-3)
 
 
 def test_the_rows_are_the_engineering_result(pair):

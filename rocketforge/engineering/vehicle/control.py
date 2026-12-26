@@ -30,6 +30,7 @@ from rocketforge.physics.aerodynamics import (
     body_carryover_deflection,
     fin_body_interference,
     fin_cp_fraction,
+    fin_cp_known,
     panel_in_body_alpha,
     panel_in_body_deflection,
     radius_to_semispan,
@@ -169,17 +170,15 @@ def _error(code: str, message: str, field: str) -> Diagnostic:
     return Diagnostic(code, Severity.ERROR, message, field)
 
 
+def cp_aspect(fins) -> float:
+    """The two-panel aspect ratio of Eq. 3.35, ``2 s^2 / A_fin``."""
+    return 2.0 * fins.span ** 2 / fins.fin_area
+
+
 def cp_travel(vehicle: Vehicle, index: int, machs) -> list[tuple[float, float]]:
     """``X_f/c`` against Mach for one fin set (Eqs. 3.34-3.36), for the chart."""
-    fins = vehicle.fin_sets[index]
-    aspect = 2.0 * fins.span ** 2 / fins.fin_area
-    out = []
-    for m in machs:
-        try:
-            out.append((m, fin_cp_fraction(m, aspect)))
-        except ValueError:
-            continue
-    return out
+    aspect = cp_aspect(vehicle.fin_sets[index])
+    return [(m, fin_cp_fraction(m, aspect)) for m in machs if fin_cp_known(m, aspect)]
 
 
 def _check(vehicle: Vehicle, surface: ControlSurface, condition: FlightCondition,
@@ -217,13 +216,21 @@ def _check(vehicle: Vehicle, surface: ControlSurface, condition: FlightCondition
             "CONTROL_SUPERSONIC",
             f"M = {condition.mach:g}: the panel slope (Eq. 3.40) is subsonic, so control "
             "power, trim and hinge moment are not formed at or above M 1.", "condition.mach"))
+    elif not fin_cp_known(condition.mach, cp_aspect(fins)):
+        errors.append(_error(
+            "CONTROL_CP_NOT_KNOWN",
+            f"{fins.label}: above M 0.5 the panel CP is known only for an aspect ratio 2s²/A of "
+            f"{1.0 / math.sqrt(3.0):.3f} or more (Eq. 3.35); this fin has "
+            f"{cp_aspect(fins):.3g}. State a Mach number up to 0.5 or a larger span.",
+            "condition.mach"))
     return errors
 
 
 def control_power(vehicle: Vehicle, surface: ControlSurface, mach: float) -> ControlPower:
     """The pitch pair's normal force per radian of deflection and where it acts (C1-C3).
 
-    Valid on 0 <= M < 1; the flight of AER-8 evaluates it at its own Mach.
+    Valid on 0 <= M < 1 where the panel CP is known (``fin_cp_known``); the
+    flight of AER-8 evaluates it at its own Mach.
     """
     fins = vehicle.fin_sets[surface.fin_index]
     radius = fin_root_section(vehicle, fins).diameter_fore / 2.0
@@ -233,7 +240,7 @@ def control_power(vehicle: Vehicle, surface: ControlSurface, mach: float) -> Con
     k_w, k_b = panel_in_body_deflection(x), body_carryover_deflection(x)
     mac, _, x_le = trapezoidal_fin_mac(fins.root_chord, fins.tip_chord, fins.span,
                                        fins.sweep_distance)
-    aspect = 2.0 * fins.span ** 2 / fins.fin_area
+    aspect = cp_aspect(fins)
     x_delta = fins.root_leading_edge + x_le + fin_cp_fraction(mach, aspect) * mac
     return ControlPower(fins.label, x, cn1, panel_in_body_alpha(x), body_carryover_alpha(x),
                         k_w, k_b, fin_body_interference(fins.span, radius),
@@ -245,7 +252,7 @@ def _hinge(vehicle: Vehicle, surface: ControlSurface, power: ControlPower,
     fins = vehicle.fin_sets[surface.fin_index]
     mac, _, x_le = trapezoidal_fin_mac(fins.root_chord, fins.tip_chord, fins.span,
                                        fins.sweep_distance)
-    aspect = 2.0 * fins.span ** 2 / fins.fin_area
+    aspect = cp_aspect(fins)
     low, here = fin_cp_fraction(0.0, aspect), fin_cp_fraction(state.mach, aspect)
     x_low, x_here = x_le + low * mac, x_le + here * mac
     arm_low, arm = x_low - surface.hinge_from_root_le, x_here - surface.hinge_from_root_le

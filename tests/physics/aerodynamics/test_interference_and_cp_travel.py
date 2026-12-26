@@ -10,6 +10,7 @@ from rocketforge.physics.aerodynamics import (
     body_carryover_alpha,
     body_carryover_deflection,
     fin_cp_fraction,
+    fin_cp_known,
     panel_in_body_alpha,
     panel_in_body_deflection,
     radius_to_semispan,
@@ -91,3 +92,28 @@ def test_cp_fraction_tends_to_half_chord():
     assert fin_cp_fraction(50.0, 10.0) == pytest.approx(0.5, abs=2e-3)
     with pytest.raises(ValueError):
         fin_cp_fraction(-0.1, 1.0)
+
+
+def test_the_cp_is_refused_where_the_tip_mach_lines_cross():
+    # Rectangular-wing theory gives 1/3 of the chord at AR*beta = 1 (the source rounds
+    # 2/3 to 0.67, so 0.33) and has a pole at 1/2; at M 2 the limit is AR = 1/sqrt(3).
+    limit = 1.0 / math.sqrt(3.0)
+    assert fin_cp_fraction(2.0, limit * (1.0 + 1e-12)) == pytest.approx(0.33)
+    for mach in (0.6, 0.9, 1.5, 2.0):
+        assert fin_cp_known(mach, limit * 1.001) and not fin_cp_known(mach, limit * 0.999)
+        for aspect in (0.2, 0.27, 0.291, 0.336, 0.5):
+            with pytest.raises(ValueError, match="AR"):
+                fin_cp_fraction(mach, aspect)
+    # up to M 0.5 the quarter chord needs no supersonic anchor
+    assert fin_cp_known(0.5, 0.2) and fin_cp_fraction(0.5, 0.2) == 0.25
+    # above M 2 the condition follows the flight's own Mach: beta(3) = sqrt(8)
+    assert fin_cp_known(3.0, 1.001 / math.sqrt(8.0))
+    assert not fin_cp_known(3.0, 0.999 / math.sqrt(8.0))
+
+
+@pytest.mark.parametrize("aspect", [0.578, 0.6, 0.7, 1.0])
+def test_a_known_cp_stays_on_the_forward_half_of_the_chord(aspect):
+    # The polynomial of Eq. 3.36 dips below the quarter chord for AR under 0.7,
+    # by 0.055 at most (measured at the limit); from 0.7 it only moves aft.
+    values = [fin_cp_fraction(0.5 + 0.01 * i, aspect) for i in range(400)]
+    assert all((0.19 if aspect < 0.7 else 0.25) <= v < 0.5 for v in values)

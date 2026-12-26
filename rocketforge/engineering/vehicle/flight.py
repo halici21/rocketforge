@@ -781,6 +781,10 @@ def _diagnose(vehicle, inputs, flight: Flight) -> tuple[Status, tuple[Diagnostic
             "control": ("The control power of all-moving fins is a subsonic relation and ends "
                         f"at M 1; the flight reaches it at t = {last.time:.3g} s, "
                         f"{last.altitude:.4g} m above the site."),
+            "control_cp": ("The CP of all-moving fins with an aspect ratio 2s²/A below "
+                           f"{1.0 / math.sqrt(3.0):.3f} is known only up to M 0.5; the flight "
+                           f"passes it at t = {last.time:.3g} s, {last.altitude:.4g} m above the "
+                           "site."),
             "control_lost": (f"|α| has grown to {math.degrees(last.total_alpha):.3g}° at t = "
                              f"{last.time:.3g} s with the air still carrying load: nothing holds "
                              "the vehicle any more."),

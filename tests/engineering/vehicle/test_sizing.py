@@ -26,6 +26,7 @@ from rocketforge.engineering.vehicle.sizing import (
     trade_variable,
 )
 from rocketforge.physics.aerodynamics import NoseShape
+from rocketforge.physics.atmosphere import standard_atmosphere
 from rocketforge.physics.flight import WGS84_SPHERICAL, vertical_apogee
 
 
@@ -314,3 +315,19 @@ def test_the_structural_coefficient_stops_below_one_and_an_unstated_value_is_an_
     assert max(values) < 1.0 and len(values) == 7
     with pytest.raises(ValueError, match="fineness"):
         next(trade_variable(small_sizing(), "fineness"))
+
+
+@pytest.mark.parametrize("altitude", [0.0, 1500.0, 3000.0])
+def test_the_flown_thrust_to_weight_is_the_stated_one_at_any_site(altitude):
+    s = size_vehicle(_with(large_sizing(), "mission", site_altitude=altitude)).value
+    first = s.ascent.samples[0]
+    g = WGS84_SPHERICAL.acceleration(altitude)
+    assert first.thrust / (first.mass * g) == pytest.approx(3.0, rel=1e-12)
+    assert first.thrust == pytest.approx(s.trial.site_thrust, rel=1e-12)
+    # the nozzle: F at the stated c, plus the pressure it no longer pushes against
+    p = standard_atmosphere("ussa1976", altitude).value.pressure
+    assert s.trial.site_thrust == pytest.approx(
+        s.trial.thrust + (SEA_LEVEL_PRESSURE - p) * s.trial.exit_area, rel=1e-12)
+    assert s.trial.thrust == pytest.approx(
+        s.trial.mass_flow * s.inputs.propulsion.exhaust_velocity, rel=1e-12)
+    assert (s.trial.site_thrust > s.trial.thrust) == (altitude > 0.0)

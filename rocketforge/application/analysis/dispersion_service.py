@@ -96,11 +96,12 @@ def fraction_rows(summary: DispersionSummary | None, d: Dispersion) -> list[dict
               "H2"),
     ]
     if summary.low_margin is not None:
-        k = round(summary.low_margin * summary.reached)
-        rows.append(share(k, summary.reached, "low_margin", "Least margin below 1 calibre"))
+        k = round(summary.low_margin * summary.margin_runs)
+        rows.append(share(k, summary.margin_runs, "low_margin", "Least margin below 1 calibre",
+                          "a stopped run counts up to its stop" if summary.stopped else ""))
     if summary.low_rail_speed is not None and d.min_rail_speed is not None:
-        k = round(summary.low_rail_speed * summary.reached)
-        rows.append(share(k, summary.reached, "low_rail",
+        k = round(summary.low_rail_speed * summary.rail_runs)
+        rows.append(share(k, summary.rail_runs, "low_rail",
                           f"Rail exit speed below {d.min_rail_speed:g} m/s"))
     return rows
 

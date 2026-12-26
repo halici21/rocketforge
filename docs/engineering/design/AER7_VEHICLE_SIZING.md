@@ -39,8 +39,10 @@ every other statement fixed, the propellant mass m_p decides the rocket:
 | --- | --- |
 | structure | m_s = ε m_p / (1 − ε), fins included |
 | liftoff mass | m_0 = m_PL + m_s + m_p |
-| thrust | F = (T/W) m_0 g at the site |
-| flow and burn time | ṁ = F / c, t_b = m_p / ṁ |
+| thrust at the site | F_s = (T/W) m_0 g |
+| exhaust velocity at the site | c_s = c + (1 − p_site/p_ref)(c_vac − c); c_s = c without a stated c_vac |
+| flow and burn time | ṁ = F_s / c_s, t_b = m_p / ṁ |
+| thrust at the stated c | F = ṁ c |
 | propulsion section | L_M = 4 m_p / (ρ φ π d²), φ the share filled with propellant |
 | body | L = f_N d + L_PL + L_M |
 | diameter | stated, or the one positive root of (L/d − f_N) d³ − L_PL d² − 4 m_p/(ρ φ π) = 0 |
@@ -64,7 +66,11 @@ rest:
 with WGS 84 spherical gravity, the ENV-1 atmosphere, a launch rail, and
 fourth-order Runge-Kutta steps of 0.03 times the time scale |v|/|a|. When a
 vacuum exhaust velocity is stated, the thrust gains (p_ref − p_a) A_e with
-p_ref = 101 325 Pa and A_e = ṁ (c_vac − c) / p_ref (AER-6a F9).
+p_ref = 101 325 Pa and A_e = ṁ (c_vac − c) / p_ref (AER-6a F9). At the site
+this is F_s, so the flown thrust-to-weight ratio is the stated one at any
+altitude. Until 2026-12-26 the flow came from c instead of c_s: at a site of
+1500 m a stated 3.0 flew as 3.084, and the propellant of the large example was
+245.9 kg instead of 248.5 kg. At sea level nothing changes.
 
 C_D comes from the AER-6a estimate, or from a stated table C_D(M) on the body
 cross-section. A flight that leaves the range of its source stops; it is

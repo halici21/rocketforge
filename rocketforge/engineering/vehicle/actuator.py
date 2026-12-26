@@ -453,7 +453,7 @@ def _stepper(spec: StepperSpec, load: PanelLoad, step: float, duration: float) -
             ds.append(theta / ratio)
             cs.append(tc / ratio)
             ls.append(angle)
-    lost = round((commanded - theta) / full)
+    lost = lost_full_steps(n_r * (command(duration) - theta))
     metrics = _metrics(ts, ds, commanded / ratio, peak_w)
     max_rate = spec.max_step_rate * full / ratio
     rate_at_load = _pullout_speed(spec, load.design_moment) / ratio
@@ -465,6 +465,15 @@ def _stepper(spec: StepperSpec, load: PanelLoad, step: float, duration: float) -
     return StepperResult(spec, n_r, full / ratio, micro / ratio, hold_out, k_m, wn, static,
                          rate_at_load, max_rate, tuple(ts), tuple(ds), tuple(cs), tuple(ls),
                          metrics, peak_angle, lost, target, _stepper_curve(spec, max_rate), eq)
+
+
+def lost_full_steps(load_angle: float) -> int:
+    """Full steps a rotor this many electrical radians behind has lost for good.
+
+    The rotor rests only once per electrical cycle, four full steps (A9): an
+    angle inside the stable half cycle is the load's lag, not a loss.
+    """
+    return 4 * round(load_angle / math.tau)
 
 
 def _rest_lag(t0: float, n_r: int, commanded: float, load_motor) -> float | None:

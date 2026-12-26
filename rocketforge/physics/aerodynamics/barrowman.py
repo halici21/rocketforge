@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 __all__ = [
     "fin_cp_fraction",
+    "fin_cp_known",
     "FIN_FIN_INTERFERENCE",
     "FIN_CP_MACH_ADVISORY",
     "ComponentNormalForce",
@@ -149,11 +150,21 @@ def _supersonic_cp_fraction(mach: float, aspect: float) -> tuple[float, float]:
     """Eq. 3.35 and its Mach derivative, for ``M > 1``."""
     beta = math.sqrt(mach * mach - 1.0)
     g = aspect * beta
-    if 2.0 * g - 1.0 <= 0.0:
-        raise ValueError("Eq. 3.35 needs 2*AR*beta > 1")
     value = (g - 0.67) / (2.0 * g - 1.0)
     slope = 0.34 / (2.0 * g - 1.0) ** 2 * aspect * mach / beta
     return value, slope
+
+
+def fin_cp_known(mach: float, aspect: float) -> bool:
+    """Whether Eqs. 3.34-3.36 give a CP for this fin at this Mach number.
+
+    Eq. 3.35 is the linear theory of a rectangular wing, ``(AR beta - 2/3) /
+    (2 AR beta - 1)``. It holds while the Mach line from one tip meets the
+    trailing edge before the other tip, ``AR beta >= 1``; below that it falls
+    without limit and has a pole at 1/2. Eq. 3.36 is fitted to it at M 2, so
+    between M 0.5 and 2 the condition is the one at M 2, ``AR >= 1/sqrt(3)``.
+    """
+    return mach <= 0.5 or aspect * math.sqrt(max(mach, 2.0) ** 2 - 1.0) >= 1.0
 
 
 def fin_cp_fraction(mach: float, aspect: float) -> float:
@@ -165,11 +176,15 @@ def fin_cp_fraction(mach: float, aspect: float) -> float:
     * between: the fifth-order polynomial of Eq. 3.36 with ``p(0.5) = 0.25``,
       ``p'(0.5) = 0`` and value, slope, second and third derivative matched
       to Eq. 3.35 at M 2 (the last two set to zero).
+
+    Raises ``ValueError`` where :func:`fin_cp_known` is false.
     """
     if mach < 0.0 or aspect <= 0.0:
         raise ValueError("Mach must be >= 0 and the aspect ratio > 0")
     if mach <= 0.5:
         return 0.25
+    if not fin_cp_known(mach, aspect):
+        raise ValueError("Eq. 3.35 needs AR*beta >= 1, at M 2 for a Mach number below 2")
     if mach >= 2.0:
         return _supersonic_cp_fraction(mach, aspect)[0]
     f2, df2 = _supersonic_cp_fraction(2.0, aspect)

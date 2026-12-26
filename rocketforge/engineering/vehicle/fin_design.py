@@ -60,6 +60,8 @@ ATMOSPHERE_MODEL = "ussa1976"
 SPAN_BRACKET = (0.2, 4.0)
 #: Spans scanned across the bracket before the root is polished.
 SPAN_SCAN = 41
+#: How often the sizing moves its bracket by its own ratio, down or up, to find the target.
+SPAN_MOVES = 3
 #: Display threshold for an INFO line (record section 4); not a safety factor.
 FLUTTER_INFO_RATIO = 1.5
 #: Barrowman's linear range, quoted by the AER-2 sources.
@@ -256,16 +258,38 @@ def size_span(vehicle: Vehicle, index: int, target_margin: float,
     # The margin is not monotonic in span: the fins' own mass moves the CG aft,
     # so past some span the margin falls again. Scan the bracket and solve on
     # the first crossing, which is the smallest (lightest) span that reaches
-    # the target (record decision F6).
-    spans = [lo + (hi - lo) * i / (SPAN_SCAN - 1) for i in range(SPAN_SCAN)]
-    values = [residual(x) for x in spans]
-    crossing = next((i for i in range(SPAN_SCAN - 1) if values[i] <= 0.0 < values[i + 1]
-                     or values[i] == 0.0), None)
+    # the target (record decision F6). The bracket follows the stated span, so
+    # it is moved down until it starts below the target on the rising side, and
+    # up while the margin still rises at its end: the answer must not depend on
+    # the stated span.
+    step = SPAN_BRACKET[1] / SPAN_BRACKET[0]
+    start = residual(lo)
+    for _ in range(SPAN_MOVES):
+        if start <= 0.0 and residual(lo / 2.0) <= start:
+            break
+        lo, hi = lo / step, lo
+        start = residual(lo)
+    if start > 0.0:
+        return Solution(None, Status.NO_SOLUTION, (_error(
+            "TARGET_ALREADY_EXCEEDED",
+            f"The lowest margin is already {start + target_margin:.3g} cal at the smallest span "
+            f"searched, {lo:.4g} m: no fin span brings it down to {target_margin:g} cal. State "
+            "a higher target or move the fins.", "target_margin"),))
+    low = lo
+    for move in range(SPAN_MOVES + 1):
+        spans = [lo + (hi - lo) * i / (SPAN_SCAN - 1) for i in range(SPAN_SCAN)]
+        values = [residual(x) for x in spans]
+        crossing = next((i for i in range(SPAN_SCAN - 1) if values[i] <= 0.0 < values[i + 1]
+                         or values[i] == 0.0), None)
+        rising = values[-1] == max(values)
+        if crossing is not None or not rising or move == SPAN_MOVES:
+            break
+        lo, hi = hi, hi * step
     if crossing is None:
         best = max(range(SPAN_SCAN), key=lambda i: values[i])
         return Solution(None, Status.NO_SOLUTION, (_error(
             "TARGET_NOT_BRACKETED",
-            f"A margin of {target_margin:g} cal is not reached for spans from {lo:.4g} m to "
+            f"A margin of {target_margin:g} cal is not reached for spans from {low:.4g} m to "
             f"{hi:.4g} m. The highest is {values[best] + target_margin:.3g} cal at "
             f"{spans[best]:.4g} m. Change the chords, the position or the target.",
             "target_margin"),))
