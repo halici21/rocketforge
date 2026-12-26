@@ -125,7 +125,11 @@ def _drive() -> dict:
 
     marker = named("axisMarker_three_axis").property("y")
     named("axisPlay").clicked.emit()
-    settle(0.6)
+    # The player starts at its own playhead, so wait for the frame, not for a time.
+    end = time.perf_counter() + 20
+    while s.property("frameIndex") <= 45 and time.perf_counter() < end:
+        settle(0.05)
+    settle(0.1)
     out["plays"] = s.property("frameIndex") > 45
     named("axisPlay").clicked.emit()
     settle(0.1)
