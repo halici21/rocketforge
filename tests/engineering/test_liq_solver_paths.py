@@ -502,3 +502,15 @@ def test_the_adiabatic_wall_is_between_the_static_and_the_total_temperature():
         assert bartz.adiabatic_wall_temperature(mach, replace(GAS, prandtl=1.0)) == pytest.approx(3500.0, rel=1e-12)
         assert static < bartz.adiabatic_wall_temperature(mach, GAS) < 3500.0
     assert bartz.adiabatic_wall_temperature(1.0e-6, GAS) == pytest.approx(3500.0, rel=1e-9)
+
+
+def test_a_compression_is_answered_wherever_it_starts():
+    """The temperature search stops at the last digits of the enthalpy, not below them."""
+    fluid = Fluid(SI, boiling=1.0e4)                       # an ideal gas that the model calls a liquid
+    for temperature in np.linspace(20.0, 1500.0, 75):
+        found = compression.fluid_compression(
+            fluid, METHANE, inlet_temperature=float(temperature), inlet_pressure=3.0e5,
+            discharge_pressure=1.5e6, efficiency=0.7)
+        ideal = 2500.0 * temperature * (5.0 ** (500.0 / 2500.0) - 1.0)
+        assert found.isentropic_work == pytest.approx(ideal, rel=1e-5)
+        assert found.discharge_temperature == pytest.approx(temperature + ideal / 0.7 / 2500.0, rel=1e-6)
