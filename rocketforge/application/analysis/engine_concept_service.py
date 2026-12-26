@@ -74,6 +74,7 @@ from .engine_closed_cycle_service import (
     closed_cycle_rows,
     closed_cycle_warnings,
 )
+from .engine_agreement_service import agreement_warnings
 from .engine_closure_service import CLOSURE_NOTE_ROWS, closure_rows
 from .engine_channel_service import (
     CHANNEL_NOTE_ROWS,
@@ -99,6 +100,7 @@ __all__ = [
     "ConceptIssue",
     "PAIR_TOKENS",
     "CYCLE_TOKENS",
+    "agreement_warnings",
     "balanced_cycle",
     "channel_warnings",
     "closed_cycle_warnings",

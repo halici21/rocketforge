@@ -38,6 +38,7 @@ from rocketforge.engineering.power_cycle import chamber_enthalpy_gain
 from rocketforge.physics.fluids import FluidError, FluidProperty, FluidStateRequest
 from rocketforge.physics.thermochemistry import ProviderError
 
+from .engine_agreement_service import stored_rows
 from .engine_power_service import Ledger
 
 if TYPE_CHECKING:
@@ -50,7 +51,7 @@ _BRANCHES = ("oxidiser", "fuel")
 
 #: Rows whose notes the page shows at all times.
 CLOSURE_NOTE_ROWS = frozenset({
-    "jacket_heat_returned", "injection_temperature", "injection_area", "injector_face_pressure",
+    "stored_density", "jacket_heat_returned", "injection_temperature", "injection_area", "injector_face_pressure",
     "stored_impulse_equilibrium", "injected_temperature", "injected_impulse"})
 
 NO_JACKET = "no cooling jacket: LIQ-6 declares its loss not applicable on both branches"
@@ -391,6 +392,7 @@ def closure_rows(basis: "ConceptBasis", cooling: CoolingInputs,
     """The group's rows, and the provenance of the expansions."""
     ledger = Ledger(CLOSURE_ROWS, "closure", CLOSURE_GATE)
     rows = {f"{r.key}.{r.branch}" if r.branch else r.key: r for r in cycle_group}
+    stored_rows(basis, rows, ledger)
     jacket = jacket_heat(basis, cooling_group, cooling.coolant)
     if jacket.absent:
         ledger.put("jacket_heat_returned", NA, reason=jacket.reason)

@@ -37,7 +37,10 @@ from rocketforge.physics.fluids import (
     FluidStateRequest,
 )
 
-__all__ = ["CompressionError", "FluidCompression", "PumpCurve", "RealPump", "fluid_compression"]
+__all__ = ["NOT_PUMPED", "CompressionError", "FluidCompression", "PumpCurve", "RealPump", "fluid_compression"]
+
+#: How the refusal of a propellant that is not a liquid at the inlet begins.
+NOT_PUMPED = "the propellant reaches the pump as"
 
 _STEPS = 24
 _NEWTON_STEPS = 40
@@ -97,7 +100,7 @@ def fluid_compression(provider: FluidPropertyProvider, fluid: FluidDefinition, *
     inlet = state(inlet_temperature, inlet_pressure)
     if inlet.phase not in _PUMPED:
         phase = "an unknown phase" if inlet.phase is None else f"a {inlet.phase.value.replace('_', ' ')}"
-        raise CompressionError(f"the propellant reaches the pump as {phase}, at {inlet_temperature:,.2f} K "
+        raise CompressionError(f"{NOT_PUMPED} {phase}, at {inlet_temperature:,.2f} K "
                                f"and {inlet_pressure / 1.0e5:.4g} bar")
     h = inlet.values[FluidProperty.SPECIFIC_ENTHALPY]
     temperature, outlet = inlet_temperature, inlet
