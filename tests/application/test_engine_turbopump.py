@@ -215,7 +215,10 @@ def test_one_record_reads_each_state_once_per_step(gg, liquids):
 # 2. what is missing, refused or not used
 # =============================================================================
 
-def test_nothing_stated_writes_no_row_and_reads_no_fluid(gg, liquids):
+def test_nothing_stated_writes_no_row_and_reads_no_fluid(gg, liquids, monkeypatch):
+    from rocketforge.application.analysis import engine_agreement_service as agreement
+
+    monkeypatch.setattr(agreement, "coolant_fluid", lambda _propellant: None)    # V1's rows read it for themselves
     r = recorded(gg, TurbopumpInputs())
     assert r.rows_of("turbopump") == () and r.schema_version < 9 and liquids.calls == 0
 

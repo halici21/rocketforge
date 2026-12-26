@@ -384,6 +384,8 @@ def turbine_size_rows(branched: bool) -> tuple[tuple[str, str, str, bool], ...]:
 
 #: (key, label, SI unit, per branch). Filled by LIQ-13 (LIQ-13 §6).
 CLOSURE_ROWS: Final[tuple[tuple[str, str, str, bool], ...]] = (
+    ("stored_vapour_pressure", "Vapour pressure of the propellant as stored", "Pa", True),
+    ("stored_density", "Density of the propellant as stored", "kg/m³", True),
     ("jacket_heat_returned", "Heat the coolant brings to the injector", "W", False),
     ("shaft_power_retained", "Shaft work left in the chamber propellants", "W", False),
     ("enthalpy_gain", "Enthalpy gain, storage to injector", "J/kg", False),

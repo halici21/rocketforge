@@ -445,9 +445,10 @@ def test_version_six_round_trips_and_its_number_must_match(stub_gateway):
 def test_the_page_says_what_each_number_is(stub_gateway):
     r = recorded(cooled(GG), GENERATOR)
     shown = {x["rowKey"]: x for x in service.ledger_rows(r)}
-    first = shown["closure.jacket_heat_returned"]
+    first = shown["closure.stored_vapour_pressure"]
     assert first["firstInGroup"] and first["groupTitle"] == "Energy and pressure at the injector"
-    assert first["rowUnit"] == "MW" and first["rowValue"] == format(
+    heat = shown["closure.jacket_heat_returned"]
+    assert heat["rowUnit"] == "MW" and heat["rowValue"] == format(
         value(r, "jacket_heat_returned") * 1e-6, ",.4g")
     gain = shown["closure.enthalpy_gain"]
     assert (gain["rowUnit"], gain["rowValue"]) == ("kJ/kg", format(

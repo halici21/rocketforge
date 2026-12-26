@@ -21,7 +21,14 @@ from .closed_cycle import (
     solve_loop,
     staged_split,
 )
-from .compression import CompressionError, FluidCompression, PumpCurve, RealPump, fluid_compression
+from .compression import (
+    NOT_PUMPED,
+    CompressionError,
+    FluidCompression,
+    PumpCurve,
+    RealPump,
+    fluid_compression,
+)
 from .energy import chamber_enthalpy_gain, mixed_enthalpy_gain
 from .expansion import ExpansionError, FluidExpansion, fluid_expansion
 from .gas_generator import (
@@ -38,6 +45,7 @@ from .gas_generator import (
 
 __all__ = [
     "BalanceError",
+    "NOT_PUMPED",
     "CompressionError",
     "Demand",
     "ExpansionError",
