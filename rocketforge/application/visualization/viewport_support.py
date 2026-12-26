@@ -31,13 +31,14 @@ def register_viewport_types() -> tuple[bool, str]:
     try:
         from PySide6.QtQml import qmlRegisterType
 
-        from .geometry_qml import RFRevolvedGeometry, RFRingGeometry
+        from .geometry_qml import RFRevolvedGeometry, RFRingGeometry, RFSolidGeometry
     except ImportError:
         _REGISTERED["reason"] = ("The 3D view needs the Qt Quick 3D module, which is not "
                                  "installed (requirements-3d.txt).")
         return False, _REGISTERED["reason"]
     qmlRegisterType(RFRevolvedGeometry, QML_URI_3D, 1, 0, "RFRevolvedGeometry")
     qmlRegisterType(RFRingGeometry, QML_URI_3D, 1, 0, "RFRingGeometry")
+    qmlRegisterType(RFSolidGeometry, QML_URI_3D, 1, 0, "RFSolidGeometry")
     _REGISTERED["ok"] = True
     return True, ""
 

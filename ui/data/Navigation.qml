@@ -124,6 +124,11 @@ QtObject {
         { key: "engineanimation", label: "Engine Animation", page: "EngineAnimationPage.qml",
           computed: true, solverNote: "Teaching view of the Engine Concept record",
           computedNote: "Moving marks show direction only; values are the record's rows, and the lesson has none" },
+        // Engine Hardware (HW-1): the recorded concept, or a shipped example, as
+        // solid parts with calculated sizes, its coolant and its hot gas.
+        { key: "enginehardware", label: "Engine Hardware", page: "EngineHardwarePage.qml",
+          computed: true, solverNote: "Strength rules · LIQ-15 channel · 2-D nozzle flow",
+          computedNote: "Needed sizes are calculated and made sizes are the next half millimetre; fitting shapes are chosen" },
         // Propulsion System (SYS gates): what the stage carries and delivers to
         // the engine. Each computes only on its explicit Compute action.
         { key: "propellantinventory", label: "Propellant Inventory", page: "PropellantInventoryPage.qml",
@@ -254,7 +259,7 @@ QtObject {
             hasStatus: false,
             groups: [ { label: "", items: keys(["requirement", "propellanttrade", "chambersizing",
                                                  "chambergeometry", "injector", "engineconcept",
-                                                 "engineanimation"]) } ]
+                                                 "engineanimation", "enginehardware"]) } ]
         },
         {
             // The stage around the engine: inventory, tanks, propellant

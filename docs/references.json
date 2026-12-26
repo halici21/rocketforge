@@ -117,5 +117,97 @@
       "checked_at": "2026-12-22",
       "source": "NASA Technical Reports Server record"
     }
+  },
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-HUZEL-HUANG-1971",
+    "aliases": [
+      "NASA SP-125"
+    ],
+    "kind": "book",
+    "title": "Design of liquid propellant rocket engines",
+    "authors": [
+      "Huzel, D. K.",
+      "Huang, D. H."
+    ],
+    "year": 1971,
+    "edition": "2nd",
+    "identifiers": {
+      "url": "https://ntrs.nasa.gov/citations/19710019929"
+    },
+    "license": null,
+    "bibliographic_check": {
+      "status": "confirmed",
+      "checked_at": "2026-12-27",
+      "source": "NASA Technical Reports Server record"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-NASA-TM-X-73306",
+    "aliases": [
+      "Astronautic Structures Manual, Volume 2"
+    ],
+    "kind": "report",
+    "title": "Astronautic structures manual, volume 2",
+    "authors": [
+      "NASA Marshall Space Flight Center"
+    ],
+    "year": 1975,
+    "edition": null,
+    "identifiers": {
+      "url": "https://ntrs.nasa.gov/citations/19760071126"
+    },
+    "license": null,
+    "bibliographic_check": {
+      "status": "confirmed",
+      "checked_at": "2026-12-27",
+      "source": "NASA Technical Reports Server record"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-TIMOSHENKO-SM2-1956",
+    "aliases": [],
+    "kind": "book",
+    "title": "Strength of materials, part II: advanced theory and problems",
+    "authors": [
+      "Timoshenko, S."
+    ],
+    "year": 1956,
+    "edition": "3rd",
+    "identifiers": {
+      "url": "https://archive.org/details/in.ernet.dli.2015.133493"
+    },
+    "license": null,
+    "bibliographic_check": {
+      "status": "confirmed",
+      "checked_at": "2026-12-27",
+      "source": "Internet Archive scan of the book"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-SAND2008-0371",
+    "aliases": [],
+    "kind": "report",
+    "title": "Guideline for bolted joint design and analysis: version 1.0",
+    "authors": [
+      "Brown, K. H.",
+      "Morrow, C.",
+      "Durbin, S.",
+      "Baca, A."
+    ],
+    "year": 2008,
+    "edition": null,
+    "identifiers": {
+      "url": "https://www.osti.gov/servlets/purl/929124"
+    },
+    "license": null,
+    "bibliographic_check": {
+      "status": "confirmed",
+      "checked_at": "2026-12-27",
+      "source": "the report's title page"
+    }
   }
 ]

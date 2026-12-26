@@ -27,7 +27,7 @@ RocketForge does not depend on YKN. This is YKN's integration mode M1, one copie
 
 ## Marked functions
 
-State of 2026-12-22. Each printed equation was opened again and compared with the code.
+State of 2026-12-27. Each printed equation was opened again and compared with the code.
 
 | Function | Source | Place |
 | --- | --- | --- |
@@ -42,6 +42,11 @@ State of 2026-12-22. Each printed equation was opened again and compared with th
 | `channel.colburn_coefficient` | NASA TM-107318 | pp. 120-121, without the curvature factor (`adapts`) |
 | `nozzle_length.bell_nozzle_length` | NASA SP-8120 | p. 12, section 2.1.2 |
 | `wall.bell_wall` | NASA SP-8120 | p. 15, Fig. 5(a), which prints no equation (`adapts`) |
+| `walls.cylinder_thickness` | Huzel and Huang | p. 339, Eq. (8-30), without the weld efficiency |
+| `walls.ellipsoidal_dome_thickness` | Huzel and Huang | p. 338, Eq. (8-17) with Fig. 8-7 |
+| `walls.clamped_plate_thickness` | NASA TM X-73306 | section B9, p. 18, Table B9-3 |
+| `joints.bolt_stress_area` | SAND2008-0371 | p. 29, Eq. (37) |
+| `joints.ring_flange_thickness` | Timoshenko, part II | p. 141, Eq. (129) |
 
 ## Mark another function
 

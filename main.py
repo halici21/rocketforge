@@ -103,6 +103,9 @@ from rocketforge.application.analysis.engine_animation_controller import (
 from rocketforge.application.analysis.engine_concept_controller import (
     EngineConceptController,
 )
+from rocketforge.application.analysis.engine_hardware_controller import (
+    EngineHardwareController,
+)
 from rocketforge.application.analysis.fluid_property_controller import (
     FluidPropertyController,
 )
@@ -489,6 +492,12 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     engine_animation = EngineAnimationController(engine_concept, parent)
     qmlRegisterSingletonInstance(EngineAnimationController, QML_URI, 1, 0,
                                  "EngineAnimation", engine_animation)
+
+    # Engine Hardware (HW-1): the recorded concept, or a shipped example, as solid
+    # parts with calculated sizes. It builds only while its page is open.
+    engine_hardware = EngineHardwareController(engine_concept, parent)
+    qmlRegisterSingletonInstance(EngineHardwareController, QML_URI, 1, 0,
+                                 "EngineHardware", engine_hardware)
 
     # Vehicle Stability (AER-1/AER-2): Barrowman CP, CG over the burn and the
     # static margin of a stated vehicle. Closed-form algebra; it evaluates on

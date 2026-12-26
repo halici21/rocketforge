@@ -158,6 +158,9 @@ a = Analysis(
         # obeys its sources' shipping policy -- the evidence loader refuses one
         # that does not -- and verify_package.py checks the copy again.
         (EVIDENCE_DIR, os.path.join("rocketforge", "data", "evidence")),
+        # The Engine Hardware page's example engine (a recorded concept).
+        (os.path.join(ROOT, "rocketforge", "data", "engines"),
+         os.path.join("rocketforge", "data", "engines")),
         # Licences of copied source files (THIRD_PARTY_NOTICES.md). BSD
         # 3-Clause asks for the notice beside a binary.
         (os.path.join(ROOT, "LICENSES"), "LICENSES"),
