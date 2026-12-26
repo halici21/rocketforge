@@ -248,7 +248,10 @@ def summary_rows(r: SizingResult) -> list[dict]:
         _row("apogee", "Apogee above the site", a.apogee, "m", "", 6),
     ]
     if t.exit_area is not None:
-        rows.insert(8, _row("exit_diameter", "Nozzle exit diameter implied",
+        rows.insert(5, _row("site_thrust", "Thrust at the site's pressure",
+                            t.site_thrust / 1e3, "kN",
+                            "The stated thrust-to-weight ratio is for this thrust."))
+        rows.insert(9, _row("exit_diameter", "Nozzle exit diameter implied",
                             1e3 * math.sqrt(4.0 * t.exit_area / math.pi), "mm",
                             "A_e = ṁ (c_vac − c) / 101 325 Pa."))
     return rows
@@ -259,7 +262,8 @@ def check_rows(r: SizingResult) -> list[dict]:
     if s is None:
         return []
     rows = [_row("ideal_apogee", "Straight up, no drag, constant g", s.ideal_apogee, "m",
-                 "The same rocket by the closed-form equations, with one exhaust velocity.", 5)]
+                 "The same rocket by the closed-form equations, with the exhaust velocity at "
+                 "the site.", 5)]
     if s.ideal_propellant is not None:
         rows.append(_row("ideal_propellant", "Propellant without drag", s.ideal_propellant, "kg"))
     if r.check_apogee is not None:
@@ -355,11 +359,13 @@ def equations(r: SizingResult) -> list[dict]:
                         f"{1 - p.structural_coefficient:g} = {t.structure_mass:.4g} kg. The mass "
                         f"ratio can never pass 1/ε = {1 / p.structural_coefficient:.3g}."},
         {"title": "Thrust and burn time",
-         "equation": "<i>F</i> = (<i>T/W</i>) <i>m</i><sub>0</sub> <i>g</i>,   "
-                     "<i>t</i><sub>b</sub> = <i>m</i><sub>p</sub> <i>c</i> / <i>F</i>",
-         "source": "Definitions; constant thrust and propellant flow",
-         "substituted": f"F = {_text(t.thrust)} N, t_b = {t.propellant_mass:.4g} × "
-                        f"{p.exhaust_velocity:g} / {_text(t.thrust)} = {t.burn_time:.4g} s"},
+         "equation": "<i>F</i><sub>s</sub> = (<i>T/W</i>) <i>m</i><sub>0</sub> <i>g</i>,   "
+                     "<i>t</i><sub>b</sub> = <i>m</i><sub>p</sub> <i>c</i><sub>s</sub> / "
+                     "<i>F</i><sub>s</sub>",
+         "source": "Definitions at the site's air pressure (s); constant propellant flow",
+         "substituted": f"F_s = {_text(t.site_thrust)} N, t_b = {t.propellant_mass:.4g} × "
+                        f"{t.site_thrust / t.mass_flow:.5g} / {_text(t.site_thrust)} = "
+                        f"{t.burn_time:.4g} s"},
         {"title": "Body length from the propellant's volume",
          "equation": "<i>L</i><sub>M</sub> = 4 <i>m</i><sub>p</sub> / (ρ φ π <i>d</i>²)",
          "source": "Geometry; φ is the share of the section filled with propellant",

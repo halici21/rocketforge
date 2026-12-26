@@ -286,6 +286,11 @@ def validate(vehicle: Vehicle) -> tuple[Diagnostic, ...]:
             errors.append(_error("PROPELLANT_INVALID",
                                  "The propellant mass must be above zero and its position finite.",
                                  "motor.propellant_mass"))
+        own = motor.propellant_pitch_inertia
+        if own is not None and not (_finite(own) and own >= 0.0):
+            errors.append(_error("PROPELLANT_INVALID",
+                                 "The propellant's own pitch inertia, when stated, must be at "
+                                 "least zero.", "motor.propellant_pitch_inertia"))
     if not vehicle.mass_items and motor is None and not any(f.has_mass for f in vehicle.fin_sets):
         errors.append(_error("NO_MASS", "The vehicle has no stated mass.", "mass_items"))
     return tuple(errors)

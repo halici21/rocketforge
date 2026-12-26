@@ -204,3 +204,14 @@ def test_fins_with_mass_no_longer_leave_the_inertia_incomplete():
     props = mass_properties(simple(fin_sets=(fins,)), 0.0)
     assert props.lacking_inertia == ()
     assert props.pitch_inertia is not None
+
+
+@pytest.mark.parametrize("own, refused", [(None, False), (0.0, False), (0.01, False),
+                                          (-0.05, True), (math.nan, True), (math.inf, True)])
+def test_a_stated_propellant_inertia_must_be_at_least_zero(own, refused):
+    v = small_example()
+    r = analyse_vehicle(dataclasses.replace(v, motor=dataclasses.replace(
+        v.motor, propellant_pitch_inertia=own)))
+    found = [(d.code, d.field) for d in r.diagnostics if d.code == "PROPELLANT_INVALID"]
+    assert found == ([("PROPELLANT_INVALID", "motor.propellant_pitch_inertia")] if refused else [])
+    assert (r.value is None) == refused

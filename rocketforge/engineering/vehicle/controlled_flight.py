@@ -44,9 +44,10 @@ from dataclasses import dataclass
 import numpy as np
 
 from rocketforge.core.result import Diagnostic, Severity, Solution
+from rocketforge.physics.aerodynamics import fin_cp_known
 
 from .actuator import ServoSpec, StepperSpec, panel_inertia
-from .control import Actuator, ControlAnalysis, control_power
+from .control import Actuator, ControlAnalysis, control_power, cp_aspect
 from .fin_design import LINEAR_ANGLE_LIMIT
 from .flight import (
     _MACH_GRID,
@@ -263,7 +264,9 @@ class _Effector:
         self.fins = kind == "fins"
         self.area = vehicle.reference_area
         if self.fins:
-            rows = [control_power(vehicle, control.surface, m) for m in _MACH_GRID]
+            aspect = cp_aspect(vehicle.fin_sets[control.surface.fin_index])
+            self.grid = tuple(m for m in _MACH_GRID if fin_cp_known(m, aspect))
+            rows = [control_power(vehicle, control.surface, m) for m in self.grid]
             self.cn_delta = tuple(r.cn_delta for r in rows)
             self.x_delta = tuple(r.x_delta for r in rows)
             self.panel = tuple(r.single_fin_cn_alpha for r in rows)
@@ -274,21 +277,22 @@ class _Effector:
             self.gimbal = control.thrust_vector.gimbal_x
 
     def slope(self, q: float, mach: float, thrust: float) -> tuple[float, float]:
-        """``(Z_delta, X_delta)``; outside Mach 0.999 the fins have no relation."""
+        """``(Z_delta, X_delta)``; above Mach 0.999 the fins have no relation, and a fin of
+        low aspect ratio has no known CP above Mach 0.5."""
         if not self.fins:
             return thrust, self.gimbal
-        if mach > _MACH_GRID[-1]:
-            raise _OutOfDomain("control")
-        return (q * self.area * _interp(_MACH_GRID, self.cn_delta, mach),
-                _interp(_MACH_GRID, self.x_delta, mach))
+        if mach > self.grid[-1]:
+            raise _OutOfDomain("control" if mach > _MACH_GRID[-1] else "control_cp")
+        return (q * self.area * _interp(self.grid, self.cn_delta, mach),
+                _interp(self.grid, self.x_delta, mach))
 
     def hinge_moment(self, q: float, mach: float, alpha: float, delta: float) -> float:
         """AER-4 C6 at the flight's own condition: one panel, about its hinge line."""
-        if not self.fins or mach > _MACH_GRID[-1]:
+        if not self.fins or mach > self.grid[-1]:
             return 0.0
-        force = (q * self.area * _interp(_MACH_GRID, self.panel, mach)
+        force = (q * self.area * _interp(self.grid, self.panel, mach)
                  * (self.k_alpha * alpha + self.k_delta * delta))
-        return force * (_interp(_MACH_GRID, self.x_delta, mach) - self.hinge)
+        return force * (_interp(self.grid, self.x_delta, mach) - self.hinge)
 
 
 class _Law:

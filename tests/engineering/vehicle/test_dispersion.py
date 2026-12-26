@@ -189,3 +189,18 @@ def test_each_input_takes_its_own_draw():
         assert inputs.wind_speed == max(0.0, 4.0 + 0.7 * z.wind_speed)
         assert inputs.wind_from == math.radians(200.0) + 0.08 * z.wind_direction
         assert inputs.seed == z.gust_seed and not clipped
+
+
+def test_the_risk_shares_count_the_flights_that_stopped():
+    # Fast runs meet Mach 0.999 and stop, after they left the rail: dropping them
+    # would keep only the slow ones and overstate the share below the minimum.
+    v = small_example()
+    d = Dispersion(runs=24, seed=1, thrust_sigma=0.12, vary_gusts=False, min_rail_speed=24.5)
+    runs = list(run_dispersion(v, _calm(thrust_scale=1.35), d))
+    s = summarise(runs, None, d)
+    assert 0 < s.reached < 24 and s.stopped == 24 - s.reached
+    speeds = [r.flight.rail_exit_speed for r in runs]
+    assert s.rail_runs == s.margin_runs == 24
+    assert s.low_rail_speed == sum(x < 24.5 for x in speeds) / 24
+    slow_only = [r.flight.rail_exit_speed for r in runs if r.reached_apogee]
+    assert s.low_rail_speed < sum(x < 24.5 for x in slow_only) / len(slow_only)

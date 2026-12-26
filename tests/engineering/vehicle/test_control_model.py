@@ -15,6 +15,7 @@ from rocketforge.engineering.vehicle import (
     ThrustVector,
     analyse_control,
     analyse_vehicle,
+    cp_travel,
     flight_state,
     mass_properties,
     vehicle_aft_end,
@@ -217,3 +218,25 @@ def test_panel_alpha_factor_differs_from_barrowman_and_is_shown():
     r = _run("small").value
     assert r.power.panel_alpha == pytest.approx(panel_in_body_alpha(r.power.r_over_s))
     assert r.power.barrowman_factor == pytest.approx(1.0 + r.power.r_over_s)
+
+
+def _low_aspect(span):
+    vehicle = _inputs("small")[0]
+    fins = dataclasses.replace(vehicle.fin_sets[0], root_chord=0.12, tip_chord=0.10,
+                               sweep_distance=0.02, span=span)
+    return dataclasses.replace(vehicle, fin_sets=(fins,))
+
+
+def test_a_fin_of_low_aspect_ratio_has_no_control_result_above_mach_half():
+    # 2 s^2 / A with A = 0.11 s: span 20 mm gives 0.364, span 32 mm gives 0.582
+    condition = _inputs("small")[2]
+    at = lambda m: dataclasses.replace(condition, mach=m)  # noqa: E731
+    r = _run("small", vehicle=_low_aspect(0.020), condition=at(0.6))
+    assert r.value is None and [d.code for d in r.diagnostics] == ["CONTROL_CP_NOT_KNOWN"]
+    assert "0.364" in r.diagnostics[0].message and r.diagnostics[0].field == "condition.mach"
+    slow = _run("small", vehicle=_low_aspect(0.020), condition=at(0.5)).value
+    assert slow.hinge.cp_fraction == 0.25
+    # the travel curve ends where the relation ends, and starts at M 2 above its limit
+    assert max(m for m, _ in cp_travel(_low_aspect(0.020), 0, (0.0, 0.4, 0.6, 1.5, 2.0))) == 0.4
+    wide = _run("small", vehicle=_low_aspect(0.032), condition=at(0.6)).value
+    assert 0.24 < wide.hinge.cp_fraction < 0.34

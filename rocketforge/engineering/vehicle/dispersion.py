@@ -145,6 +145,8 @@ class DispersionSummary:
     spreads: tuple[Spread, ...]
     low_margin: float | None           # fraction with least margin below 1 calibre
     low_rail_speed: float | None       # fraction below the stated minimum
+    margin_runs: int                   # the runs low_margin is a fraction of
+    rail_runs: int                     # the runs low_rail_speed is a fraction of
     covariance: tuple[float, float, float] | None   # var(downrange), cov, var(cross)
     coarse: bool
 
@@ -299,12 +301,15 @@ def summarise(runs: list[DispersionRun], nominal: Flight | None,
             spreads.append(_spread(key, values,
                                    None if nominal is None else read(nominal)))
     n = len(reached)
-    margins = [f.min_margin for f in reached if f.min_margin is not None]
+    # A stopped run has met these risks as well: its rail exit is known, and its least
+    # margin is the one up to its stop.
+    flown = [r.flight for r in runs if r.flight is not None]
+    margins = [f.min_margin for f in flown if f.min_margin is not None]
     low_margin = sum(1 for m in margins if m < 1.0) / len(margins) if margins else None
+    speeds = [f.rail_exit_speed for f in flown if f.rail_exit_speed is not None]
     low_rail = None
-    if d.min_rail_speed is not None:
-        speeds = [f.rail_exit_speed for f in reached if f.rail_exit_speed is not None]
-        low_rail = sum(1 for v in speeds if v < d.min_rail_speed) / len(speeds) if speeds else None
+    if d.min_rail_speed is not None and speeds:
+        low_rail = sum(1 for v in speeds if v < d.min_rail_speed) / len(speeds)
     covariance = None
     if n > 1 and reached[0].six_dof:
         xs = [f.apogee_downrange for f in reached]
@@ -315,7 +320,8 @@ def summarise(runs: list[DispersionRun], nominal: Flight | None,
         cxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / (n - 1)
         covariance = (cxx, cxy, cyy)
     return DispersionSummary(len(runs), n, stopped, refused, sum(r.clipped for r in runs),
-                             tuple(spreads), low_margin, low_rail, covariance,
+                             tuple(spreads), low_margin, low_rail, len(margins), len(speeds),
+                             covariance,
                              n < COARSE_QUANTILE_RUNS)
 
 

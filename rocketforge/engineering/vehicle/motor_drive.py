@@ -38,7 +38,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from .actuator import ServoSpec, StepperSpec, _pullout_speed, stepper_torque
+from .actuator import ServoSpec, StepperSpec, _pullout_speed, lost_full_steps, stepper_torque
 
 __all__ = [
     "MOTOR_LABELS",
@@ -307,9 +307,6 @@ class StepperDrive:
         return _middle(first, swept, end, h), (end, w, p, v, count, peak)
 
     def lost(self, load_angle: float) -> tuple[int, float]:
-        """``(full steps, rad at the panel)`` a rotor this far behind has lost for good.
-
-        The rotor rests only once per electrical cycle, four full steps (A9).
-        """
-        steps = 4 * round(load_angle / math.tau)
+        """``(full steps, rad at the panel)`` a rotor this far behind has lost for good."""
+        steps = lost_full_steps(load_angle)
         return steps, steps * self.full / self.spec.gear_ratio

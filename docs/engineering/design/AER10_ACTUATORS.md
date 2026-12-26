@@ -78,7 +78,7 @@ how it is used here.
 | `SERVO_LOOP_UNSTABLE` | warning | `T_s K_p + H_δ ≤ 0` |
 | `SERVO_CURRENT_LIMITED` | info | the current reached its limit during the step |
 | `STEPPER_HOLD_SHORT` | warning | `η N T_H < |H|_max` |
-| `STEPPER_STEPS_LOST` | warning | the rotor ended whole steps behind the command |
+| `STEPPER_STEPS_LOST` | warning | the rotor ended whole electrical cycles (four full steps each) behind the command; a load angle inside the stable half cycle is lag, not loss (corrected 2026-12-26) |
 | `STEPPER_VOLTAGE_LOW` | warning | `V < R I_d` |
 | `STEPPER_RATE_ABOVE_PULLOUT` | info | the stated step rate is above the speed where pull-out meets `|H|_max` |
 

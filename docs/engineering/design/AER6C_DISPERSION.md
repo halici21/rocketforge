@@ -99,7 +99,12 @@ angle of attack) over the runs that reached apogee:
 
 Fractions (stopped, refused, least margin below 1 calibre, rail exit
 speed below a stated minimum) are reported with the binomial standard
-error √(p (1 − p) / n). The apogee position in 6-DOF is summarised by its
+error √(p (1 − p) / n). The last two count every flown run that has the
+value, stopped flights included (corrected 2026-12-26): a flight stops at
+the domain edge after it left the rail, and it is a fast one, so leaving it
+out overstates the slow share. In one case of 60 runs, 48.3 % were below the
+stated rail speed and the page said 100 %. A stopped flight's least
+margin is the one up to its stop. The apogee position in 6-DOF is summarised by its
 2×2 covariance and the 95 % ellipse (H5 source). Percentiles from fewer
 than 20 runs are reported but marked as coarse: with n runs the 5th and
 95th percentiles rest on the extreme one or two values.

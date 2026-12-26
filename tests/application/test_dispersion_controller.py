@@ -14,11 +14,13 @@ from rocketforge.application.analysis import dispersion_service  # noqa: E402
 from rocketforge.application.analysis.dispersion_controller import (  # noqa: E402
     FlightDispersionController,
 )
+from rocketforge.application.analysis.dispersion_service import fraction_rows  # noqa: E402
 from rocketforge.application.analysis.flight_controller import FlightController  # noqa: E402
 from rocketforge.engine.vehicle import EXAMPLE_VEHICLES  # noqa: E402
 from rocketforge.engineering.vehicle import analyse_vehicle  # noqa: E402
 from rocketforge.engineering.vehicle.dispersion import (  # noqa: E402
     Dispersion,
+    DispersionSummary,
     run_dispersion,
     summarise,
 )
@@ -178,3 +180,14 @@ def test_the_histogram_counts_every_run_and_the_convergence_band_narrows():
     width_late = upper["points"][-1]["y"] - lower["points"][-1]["y"]
     assert width_late < width_early
     assert width_late / 2 == pytest.approx(2 * s.spread("apogee").standard_error, rel=1e-9)
+
+
+def test_the_risk_rows_state_how_many_flights_they_count():
+    blank = dict.fromkeys(DispersionSummary.__dataclass_fields__)
+    s = DispersionSummary(**{**blank, "runs": 60, "reached": 29, "stopped": 31, "refused": 0,
+                             "clipped": 0, "spreads": (), "low_margin": 3 / 60,
+                             "low_rail_speed": 29 / 60, "margin_runs": 60, "rail_runs": 60})
+    rows = {r["key"]: r for r in fraction_rows(s, Dispersion(min_rail_speed=20.0))}
+    assert rows["low_rail"]["rowValue"] == "29 of 60" and "48.3 %" in rows["low_rail"]["unit"]
+    assert rows["low_margin"]["rowValue"] == "3 of 60"
+    assert "stopped" in rows["low_margin"]["note"]

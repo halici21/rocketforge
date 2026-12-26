@@ -189,3 +189,18 @@ def test_unreachable_target_is_refused():
 def test_shear_modulus_round_trips():
     v = small_example()
     assert vehicle_from_dict(vehicle_to_dict(v)).fin_sets[0].shear_modulus == v.fin_sets[0].shear_modulus
+
+
+@pytest.mark.parametrize("stated", [0.004, 0.02, 0.3, 1.2, 5.0])
+def test_the_sized_span_does_not_depend_on_the_stated_one(stated):
+    v = small_example()
+    first = size_span(v, 0, 2.0).value.sized_span
+    other = dataclasses.replace(v, fin_sets=(dataclasses.replace(v.fin_sets[0], span=stated),))
+    assert size_span(other, 0, 2.0).value.sized_span == pytest.approx(first, rel=1e-5)
+
+
+def test_a_target_below_every_span_is_refused_by_name():
+    # Without fins this vehicle already has more margin than -20 cal.
+    r = size_span(small_example(), 0, -20.0)
+    assert codes(r) == {"TARGET_ALREADY_EXCEEDED"}
+    assert "-20" in r.diagnostics[0].message

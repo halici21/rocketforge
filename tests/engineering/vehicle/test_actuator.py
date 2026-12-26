@@ -386,3 +386,23 @@ def test_refusals_name_the_field(change, code):
     r = analyse_actuators(vehicle, control, alpha, step, servo, stepper)
     assert r.value is None and r.status is Status.NO_SOLUTION
     assert code in [d.code for d in r.diagnostics]
+
+
+@pytest.mark.parametrize("degrees, steps", [
+    (0.0, 0), (52.1, 0), (89.0, 0), (179.0, 0), (181.0, 4), (360.0, 4), (-52.1, 0), (-360.0, -4),
+    (720.0 + 60.0, 8)])
+def test_only_whole_electrical_cycles_are_lost(degrees, steps):
+    assert act.lost_full_steps(math.radians(degrees)) == steps
+
+
+def test_a_rotor_that_only_lags_under_its_load_has_lost_nothing():
+    # A weak motor rests near 60 electrical degrees: more than half a full step
+    # (45 degrees) behind, but inside the stable half cycle.
+    vehicle, control, alpha = _control()
+    _, stepper, _ = _specs()
+    weak = dataclasses.replace(stepper, holding_torque=0.113)
+    r = analyse_actuators(vehicle, control, alpha, math.radians(12.0), None, weak)
+    m = r.value.stepper
+    assert math.radians(45.0) < m.load_angles[-1] < math.radians(90.0)
+    assert m.lost_steps == 0
+    assert "STEPPER_STEPS_LOST" not in [d.code for d in r.diagnostics]
