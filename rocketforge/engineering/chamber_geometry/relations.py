@@ -46,6 +46,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from rocketforge.core._scimeta import scientific_method, source
 from rocketforge.core.result import Diagnostic, Severity, Solution, Status
 
 __all__ = [
@@ -128,6 +129,9 @@ def _finite_above(value: float, floor: float) -> bool:
     return isinstance(value, (int, float)) and math.isfinite(value) and value > floor
 
 
+@scientific_method("rocketforge.chamber.cylindrical_conical", operation="chamber.geometry")
+@source("REF-SUTTON-BIBLARZ-9", where="p. 285, eq. (8-8); p. 287, eq. (8-9)", review="equation_read", relation="adapts",
+        note="with the 1/3 of a frustum that eq. (8-8) prints without")
 def cylindrical_conical_chamber(throat_area: float, characteristic_length: float,
                                 contraction_ratio: float, converging_half_angle: float
                                 ) -> Solution[ChamberGeometry]:

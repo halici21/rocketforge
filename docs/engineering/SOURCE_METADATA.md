@@ -39,7 +39,14 @@ State of 2026-12-27. Each printed equation was opened again and compared with th
 | `bartz.property_correction` | JPL TR 32-387 | p. 30, Eq. (49) |
 | `bartz.heat_transfer_coefficient` | JPL TR 32-387 | p. 30, Eq. (50) |
 | `bartz.adiabatic_wall_temperature` | JPL TR 32-387 | p. 39, Eq. (65) |
-| `channel.colburn_coefficient` | NASA TM-107318 | pp. 120-121, without the curvature factor (`adapts`) |
+| `channel.colburn_coefficient` | NASA TM-107318; Sutton, 9th ed.; NASA TN D-4332 | pp. 120-121, without the curvature factor (`adapts`); p. 318, Eq. (8-24) (`adapts`); pp. 1, 3, 6, which limit it (`background`) |
+| `similarity.specific_speed_si` | Sutton, 9th ed. | p. 381, Eq. (10-9) |
+| `gas_generator.turbine_expansion` | Sutton, 9th ed. | p. 389, Eq. (10-18) |
+| `hydraulics.orifice_sizing` | Sutton, 9th ed. | pp. 280-282, Eqs. (8-1), (8-2), (8-5) |
+| `hydraulics.dynamic_head` | Sutton, 9th ed. | p. 423, Eqs. (11-6), (11-7), the dynamic head |
+| `pressure_budget.branch_budget` | Sutton, 9th ed. | p. 377, Eq. (10-7) |
+| `relations.cylindrical_conical_chamber` | Sutton, 9th ed. | p. 285, Eq. (8-8), with the 1/3 it lacks; p. 287, Eq. (8-9) (`adapts`) |
+| `pressure_loss.combustion_pressure_ratio` | NASA TM-100785 | p. 3, Eq. (4) |
 | `nozzle_length.bell_nozzle_length` | NASA SP-8120 | p. 12, section 2.1.2 |
 | `wall.bell_wall` | NASA SP-8120 | p. 15, Fig. 5(a), which prints no equation (`adapts`) |
 | `walls.cylinder_thickness` | Huzel and Huang | p. 339, Eq. (8-30), without the weld efficiency |

@@ -249,8 +249,16 @@ def fin_efficiency(coefficient: float, depth: float, wall: ChannelWall) -> float
 @scientific_method("rocketforge.heat_transfer.colburn_coefficient", operation="coolant_side.heat_transfer_coefficient")
 @source("REF-NASA-TM-107318", where="pp. 120-121, section D.3.2", review="equation_read", relation="adapts",
         note="without the curvature factor")
+@source("REF-SUTTON-BIBLARZ-9", where="p. 318, eq. (8-24)", review="equation_read", relation="adapts",
+        note="the book has Pr^(1/3), which is Pr^(1/15) away")
+@source("REF-NASA-TN-D-4332", where="p. 1, the correlation; p. 3, Re_f; p. 6", review="equation_read",
+        relation="background", note="hydrogen data do not support this form for a wall much hotter than the coolant")
 def colburn_coefficient(film: CoolantState, mass_flux: float, diameter: float) -> float:
-    """h_c, W/(m^2 K), with properties at the film temperature."""
+    """h_c, W/(m^2 K), with properties at the film temperature.
+
+    High for a cold gas on a hot wall: NASA's hydrogen data ask for the film's density in the Reynolds
+    number, not the mass flux (``V3_SOURCES.md`` section 4).
+    """
     return (COLBURN_CONSTANT * film.conductivity / diameter
             * (film.cp * film.viscosity / film.conductivity) ** 0.4
             * (mass_flux * diameter / film.viscosity) ** 0.8)

@@ -234,5 +234,76 @@
       "checked_at": "2026-12-27",
       "source": "the report's title page"
     }
+  },
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-SUTTON-BIBLARZ-9",
+    "aliases": [
+      "Sutton 9th ed."
+    ],
+    "kind": "book",
+    "title": "Rocket propulsion elements",
+    "authors": [
+      "Sutton, G. P.",
+      "Biblarz, O."
+    ],
+    "year": 2017,
+    "edition": "9th",
+    "identifiers": {
+      "isbn": "9781118753651"
+    },
+    "license": null,
+    "bibliographic_check": {
+      "status": "confirmed",
+      "checked_at": "2026-12-27",
+      "source": "the book's title and copyright pages"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-NASA-TM-100785",
+    "aliases": [
+      "NASA TM-100785"
+    ],
+    "kind": "report",
+    "title": "Finite area combustor theoretical rocket performance",
+    "authors": [
+      "Gordon, S.",
+      "McBride, B. J."
+    ],
+    "year": 1988,
+    "edition": null,
+    "identifiers": {
+      "url": "https://ntrs.nasa.gov/citations/19880011868"
+    },
+    "license": null,
+    "bibliographic_check": {
+      "status": "confirmed",
+      "checked_at": "2026-12-27",
+      "source": "the report's title page"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-NASA-TN-D-4332",
+    "aliases": [
+      "NASA TN D-4332"
+    ],
+    "kind": "report",
+    "title": "Correlation of local heat-transfer coefficients for single-phase turbulent flow of hydrogen in tubes with temperature ratios to 23",
+    "authors": [
+      "Taylor, M. F."
+    ],
+    "year": 1968,
+    "edition": null,
+    "identifiers": {
+      "url": "https://ntrs.nasa.gov/citations/19680004771"
+    },
+    "license": null,
+    "bibliographic_check": {
+      "status": "confirmed",
+      "checked_at": "2026-12-27",
+      "source": "the report's title page"
+    }
   }
 ]

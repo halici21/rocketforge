@@ -40,6 +40,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from rocketforge.core._scimeta import scientific_method, source
 from rocketforge.core.result import Diagnostic, Severity, Solution, Status
 
 __all__ = [
@@ -113,6 +114,8 @@ class OrificeSizing:
     velocity_closure: float
 
 
+@scientific_method("rocketforge.injector.orifice_sizing", operation="injector.orifice_area")
+@source("REF-SUTTON-BIBLARZ-9", where="pp. 280-282, eqs. (8-1), (8-2), (8-5)", review="equation_read")
 def orifice_sizing(mass_flow: float, density: float, pressure_drop: float,
                    discharge_coefficient: float) -> Solution[OrificeSizing]:
     """The total orifice area and injection velocity for one branch."""
@@ -213,6 +216,8 @@ class DynamicHead:
     dynamic_head: float
 
 
+@scientific_method("rocketforge.injector.dynamic_head", operation="feed.dynamic_head")
+@source("REF-SUTTON-BIBLARZ-9", where="p. 423, eqs. (11-6), (11-7), the term 1/2 rho v^2", review="equation_read")
 def dynamic_head(mass_flow: float, density: float, line_diameter: float
                  ) -> Solution[DynamicHead]:
     """Sutton Eq. 11-6/11-7's dynamic flow head, 1/2 rho v^2, with
