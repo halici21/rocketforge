@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 
 import pytest
@@ -15,15 +16,23 @@ import test_engine_package as package_tests  # noqa: E402
 import test_engine_power as power_tests  # noqa: E402
 import test_engine_turbopump as pump_tests  # noqa: E402
 import test_injector as injector_tests  # noqa: E402
+import test_engine_contour as contour_tests  # noqa: E402
+import test_engine_cooling as cooling_tests  # noqa: E402
 from test_engine_concept import catalog, full  # noqa: E402, F401
+from test_liq_service_gaps import with_values  # noqa: E402
 
 from rocketforge.application.analysis import chamber_geometry_service, chamber_sizing_service
 from rocketforge.application.analysis import engine_channel_service as channel_service
 from rocketforge.application.analysis import engine_concept_service as service
-from rocketforge.engine.concept import MassBasis
+from rocketforge.application.analysis import engine_package_service as package_service
+from rocketforge.application.analysis.engine_contour_service import RADIUS_TOLERANCE
+from rocketforge.application.analysis.engine_cooling_service import CORRELATION_NOTE
+from rocketforge.application.analysis.engine_envelope_service import CONTOUR_NOTE, LOSS_NOTE
+from rocketforge.engine.concept import ConceptInputs, MassBasis
 from rocketforge.engine.cooling_channel import ChannelRoute
-from rocketforge.engine.injector import HoleMode
+from rocketforge.engine.injector import HoleMode, LedgerLine, LossMode
 from rocketforge.engine.requirement import CyclePreference
+from rocketforge.engine.sensitivity import edge_offset, slope
 
 engine = package_tests.engine
 liquids = pump_tests.liquids
@@ -132,3 +141,150 @@ def test_a_refusal_other_than_the_volume_keeps_its_own_words():
     assert chamber_geometry_service._refusal_text(replace(error, detail={"throat_area": -1.0})) == error.message
     assert geometry_tests.geometry(geometry_tests.sizing(), replace(
         geometry_tests.STATED, characteristic_length=0.2)).message.startswith("The converging section alone")
+
+
+# ===========================================================================
+# the domain of the inputs, just inside and just outside
+# ===========================================================================
+
+@pytest.mark.parametrize("key, code, inside, outside", [
+    ("discharge_coefficient", "DISCHARGE_COEFFICIENT", (0.01, 1.0), (0.0, 1.001)),
+    ("pressure_drop", "PRESSURE_DROP", (0.01,), (0.0,)),
+    ("density", "DENSITY", (0.01,), (0.0,)),
+])
+def test_the_injectors_inputs_end_where_the_page_says(stub_gateway, key, code, inside, outside):
+    sized = injector_tests.sizing()
+    for values, found in ((inside, []), (outside, [f"{code}_INVALID"])):
+        for value in values:
+            assert injector_tests.codes(sized, ox=replace(injector_tests.OX, **{key: value})) == found, value
+
+
+def test_a_loss_may_be_zero_or_small_and_not_negative(stub_gateway):
+    sized = injector_tests.sizing()
+    for value, found in ((0.0, []), (0.01, []), (-0.01, ["TERM_INVALID"])):
+        ox = cooling_tests.with_jacket(injector_tests.OX, LossMode.STATED, value)
+        assert injector_tests.codes(sized, ox=ox) == found, value
+    for value in (0.0, 0.01):
+        assert LedgerLine("line", "Line", "resolved", value, "stated", "").value == value
+    for value in (-0.01, float("inf"), float("nan")):
+        with pytest.raises(ValueError, match="at or above zero"):
+            LedgerLine("line", "Line", "resolved", value, "stated", "")
+
+
+def test_the_records_take_every_area_ratio_above_one(stub_gateway):
+    sized = injector_tests.sizing()
+    trade = sizing_tests.trade().definition
+    basis = geometry_tests.geometry(sized).definition.basis
+    point = replace(sized.definition.point, trade_area_ratio=None)
+    cases = {
+        "trade": lambda e: replace(trade, area_ratio=e),
+        "point": lambda e: replace(point, trade_area_ratio=e),
+        "sizing": lambda e: replace(sized.definition, point=replace(point, trade_area_ratio=e), area_ratio=e),
+        "throat": lambda e: replace(basis, area_ratio=e),
+    }
+    for name, make in cases.items():
+        assert make(1.001) is not None
+        for bad in (1.0, float("nan"), float("inf")):
+            with pytest.raises(ValueError, match="above 1"):
+                make(bad)
+
+
+def test_the_records_take_every_positive_number(stub_gateway):
+    sized = injector_tests.sizing()
+    basis = geometry_tests.geometry(sized).definition.basis
+    for record, key in ((sized.definition.point, "thrust"), (basis, "thrust"), (basis, "throat_area")):
+        assert getattr(replace(record, **{key: 0.001}), key) == 0.001
+        for bad in (0.0, float("nan"), float("inf")):
+            with pytest.raises(ValueError, match=key):
+                replace(record, **{key: bad})
+
+
+# ===========================================================================
+# a wall that is cooled a little beyond the throat
+# ===========================================================================
+
+def test_a_wall_cooled_just_beyond_the_throat_is_cooled_there(engine):
+    beyond = replace(cooling_tests.COOLING, cooled_area_ratio=1.02)
+    to_throat = replace(beyond, cooled_area_ratio=1.0)
+    # LIQ-9's cones
+    r = cooling_tests.recorded(engine, replace(beyond, diverging_half_angle=None))
+    assert cooling_tests.row(r, "heat_load").reason == "half-angle of the cooled diverging cone not stated"
+    for make in (cooling_tests.recorded, lambda c, cooling: contour_tests.recorded(c, cooling=cooling)):
+        more, less = make(engine, beyond), make(engine, to_throat)
+        for key in ("cooled_wall_area", "heat_load"):
+            assert more.row(f"cooling.{key}").value > 1.0005 * less.row(f"cooling.{key}").value, key
+    # LIQ-15's channel
+    cooling = replace(channel_tests.COOLING, cooled_area_ratio=1.02)
+    r = channel_tests.recorded(engine, cooling=cooling, channel=replace(channel_tests.CHANNEL, end_depth=None))
+    assert channel_tests.row(r, "highest_gas_wall").reason == "channel depth at the cooled end not stated"
+    r = channel_tests.recorded(engine, cooling=cooling)
+    assert max(p.area_ratio for p in r.profile if p.x > 0.0) == pytest.approx(1.02, rel=2e-3)
+    found = package_tests.rows(package_service.build_package(r), "cooling_channel.csv")
+    assert len(found) == len(r.profile)
+
+
+# ===========================================================================
+# notes and reasons
+# ===========================================================================
+
+def test_a_channel_with_one_pass_has_no_pass_number(engine):
+    r = package_tests.cooled(engine)
+    station = r.profile[0]
+    assert channel_service._place(station, 1).startswith("at A/At ") and "pass" not in channel_service._place(station, 1)
+    assert channel_service._place(station, 2).endswith(", pass 1")
+
+
+def test_a_stated_factor_is_in_the_notes_only_when_it_is_stated(engine):
+    for factor, end in ((None, CORRELATION_NOTE), (0.7, CORRELATION_NOTE + "; times the stated factor 0.7")):
+        r = cooling_tests.recorded(engine, replace(cooling_tests.COOLING, bartz_factor=factor))
+        assert cooling_tests.row(r, "throat_heat_flux").note == end
+
+
+def test_the_nozzle_length_says_which_nozzle_it_is(engine):
+    plain = concept_tests.record(engine, ConceptInputs(envelope=contour_tests.BELL))
+    drawn = contour_tests.recorded(engine)
+    assert plain.row("mass.nozzle_length").note == LOSS_NOTE
+    assert drawn.row("mass.nozzle_length").note == CONTOUR_NOTE
+
+
+@pytest.mark.parametrize("mode, value, state, reason", [
+    (LossMode.STATED, cooling_tests.JACKET, channel_tests.S, ""),
+    (LossMode.NOT_APPLICABLE, None, channel_tests.NA, "declared not applicable for the fuel branch in LIQ-6"),
+    (LossMode.UNRESOLVED, None, channel_tests.U, "not stated for the fuel branch in LIQ-6")])
+def test_the_stated_jacket_loss_is_liq6s_jacket_line(stub_gateway, mode, value, state, reason):
+    # the other lines of the branch are stated, so that a wrong line shows
+    fuel = concept_tests.FUEL
+    fuel = replace(fuel, loss_modes={**fuel.loss_modes, **dict.fromkeys(fuel.loss_modes, LossMode.STATED)},
+                   loss_values=dict.fromkeys(fuel.loss_modes, 1.0e4))
+    c = concept_tests.chain(with_feed=False, fuel=cooling_tests.with_jacket(fuel, mode, value))
+    r = concept_tests.record(c, ConceptInputs(channel=channel_tests.CHANNEL, cooling=channel_tests.COOLING))
+    found = channel_tests.row(r, "stated_loss")
+    assert (found.state, found.value, found.reason) == (state, value, reason)
+
+
+def test_the_radius_that_was_read_about_ends_at_its_two_limits(engine):
+    for radius, outside in ((0.59, True), (0.6, False), (1.5, False), (1.51, True)):
+        r = contour_tests.recorded(engine, contour=replace(contour_tests.CONTOUR, upstream_radius=radius))
+        note = contour_tests.row(r, "contour.divergence_efficiency").note
+        assert ("is outside 0.6 to 1.5" in note) == outside, radius
+
+
+def test_the_cooling_radius_may_be_either_of_the_walls_radii(engine):
+    r = contour_tests.recorded(engine)
+    low, high = sorted((r.row("contour.upstream_radius").value, r.row("contour.downstream_radius").value))
+    for curvature, warned in ((low, False), (high, False), (0.5 * (low + high), False),
+                              (low * (1.0 - 10.0 * RADIUS_TOLERANCE), True),
+                              (high * (1.0 + 10.0 * RADIUS_TOLERANCE), True), (0.98 * low, True), (1.02 * high, True)):
+        found = service.contour_warnings(with_values(r, cooling__throat_curvature=curvature))
+        assert ("THROAT_RADIUS_DIFFERS_FROM_COOLING" in [w.code for w in found]) == warned, curvature
+
+
+def test_one_lost_step_on_either_side_gives_a_one_sided_slope():
+    y = {k: math.exp(0.01 * k) for k in (-4, -2, -1, 0, 1, 2, 4)}
+    for lost in (-2, -1, 1, 2):
+        side = -1 if lost > 0 else 1
+        near = {k: v for k, v in y.items() if k in (-2, -1, 0, 1, 2) and k != lost}
+        assert edge_offset([near]) == (4 * side,)
+        found = slope({**near, 4 * side: y[4 * side]}, 1.0)
+        assert found is not None and found.side == side
+        assert found.value == pytest.approx(0.01, rel=1e-3) and found.check == pytest.approx(0.01, rel=1e-3)
