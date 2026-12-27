@@ -143,6 +143,11 @@ QtObject {
         { key: "tankpressurization", label: "Tank Pressurization", page: "TankPressurizationPage.qml",
           computed: true, solverNote: "RocketForge tank pressurization · Sutton §6.4, §6.5",
           computedNote: "Regulated stored gas and blowdown with a perfect gas; autogenous and warm gas are intent only" },
+        // Tank Hardware (HW-3): the computed tanks, or a shipped example, as solid
+        // parts with calculated walls, their expulsion and their stress.
+        { key: "tankhardware", label: "Tank Hardware", page: "TankHardwarePage.qml",
+          computed: true, solverNote: "Pressure-vessel rules · Huzel and Huang ch. 8 · SYS-4 gas",
+          computedNote: "Needed walls are calculated and made walls are the next tenth of a millimetre; pressure loads only" },
         { key: "feednetwork", label: "Feed Network", page: "FeedNetworkPage.qml",
           computed: true, solverNote: "RocketForge feed network · engineering.line, Sutton Eqs. 11-6, 11-7",
           computedNote: "Series line losses from tank outlet to injector inlet; no cavitation, transients or pumps" },
@@ -272,7 +277,7 @@ QtObject {
             key: "propulsionsystem", label: "Propulsion System", short: "SYS", icon: "tank",
             hasStatus: false,
             groups: [ { label: "", items: keys(["propellantinventory", "tankgeometry", "propellantmanagement",
-                                                 "tankpressurization", "feednetwork"]) } ]
+                                                 "tankpressurization", "feednetwork", "tankhardware"]) } ]
         },
         {
             // The vehicle around the engine: geometry, mass, stability and,

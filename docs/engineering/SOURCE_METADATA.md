@@ -48,6 +48,11 @@ State of 2026-12-27. Each printed equation was opened again and compared with th
 | `shells.buckling_correlation` | NASA SP-8007 (1968) | p. 5, Eqs. (5), (6); p. 7, Eqs. (9), (10) |
 | `shells.buckling_stress` | NASA SP-8007 (1968) | p. 4, Eq. (4) |
 | `shells.body_wall_thickness` | NASA SP-8007 (1968) | p. 13, Eq. (30) |
+| `vessels.end_stress_factor` | Huzel and Huang | p. 338, Fig. 8-7, combined stress |
+| `vessels.tank_end_thickness` | Huzel and Huang | p. 338, Eq. (8-17) |
+| `vessels.thin_sphere_thickness` | Huzel and Huang | p. 337, Eq. (8-11) |
+| `vessels.crushing_pressure_end` | Huzel and Huang | p. 339, Eq. (8-27) |
+| `vessels.crushing_pressure_barrel` | Huzel and Huang | p. 339, Eqs. (8-33), (8-34) |
 | `joints.bolt_stress_area` | SAND2008-0371 | p. 29, Eq. (37) |
 | `joints.ring_flange_thickness` | Timoshenko, part II | p. 141, Eq. (129) |
 

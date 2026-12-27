@@ -97,6 +97,9 @@ from rocketforge.application.analysis.propellant_management_controller import (
 from rocketforge.application.analysis.tank_pressurization_controller import (
     TankPressurizationController,
 )
+from rocketforge.application.analysis.tank_hardware_controller import (
+    TankHardwareController,
+)
 from rocketforge.application.analysis.feed_network_controller import (
     FeedNetworkController,
 )
@@ -481,6 +484,12 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     feed_network = FeedNetworkController(tank_pressurization, injector, parent)
     qmlRegisterSingletonInstance(FeedNetworkController, QML_URI, 1, 0,
                                  "FeedNetwork", feed_network)
+
+    # Tank Hardware (HW-3). It draws the computed tanks, or an example, as solid
+    # parts; it reads those results and changes none of them.
+    tank_hardware = TankHardwareController(propellant_inventory, propellant_tanks, tank_pressurization, parent)
+    qmlRegisterSingletonInstance(TankHardwareController, QML_URI, 1, 0,
+                                 "TankHardware", tank_hardware)
 
     # Engine concept (LIQ-7). It reads the trade, sizing, geometry, injector
     # and, when consistent, the feed network, and records only from its

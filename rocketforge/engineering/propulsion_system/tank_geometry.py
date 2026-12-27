@@ -59,8 +59,10 @@ __all__ = [
     "TankVolumes",
     "dome_area",
     "dome_volume",
+    "liquid_level",
     "solve_tank_geometry",
     "tank_volumes",
+    "volume_below",
 ]
 
 
@@ -298,3 +300,30 @@ def solve_tank_geometry(volume: float, shape: TankShape, mode: SizingMode,
     return Solution(value=geometry, status=Status.OK,
                     provenance=("Sutton & Biblarz 9th ed. §6.2 (tank shapes); analytic "
                                 "sphere and spheroid volume and area",))
+
+
+def volume_below(height: float, radius: float, end: float, barrel: float) -> float:
+    """Volume below ``height``, from the lowest inside point of an upright tank.
+
+    In the lower dome, of height ``h``, it is ``pi R^2 (z^2/h - z^3/(3 h^2))``.
+    """
+    low = min(max(height, 0.0), end)
+    middle = min(max(height - end, 0.0), barrel)
+    up = min(max(height - end - barrel, 0.0), end)
+    return math.pi * radius ** 2 * (low ** 2 / end - low ** 3 / (3.0 * end ** 2) + middle
+                                    + up - up ** 3 / (3.0 * end ** 2))
+
+
+def liquid_level(volume: float, radius: float, end: float, barrel: float) -> float:
+    """The height with ``volume`` below it, by bisection."""
+    low, high = 0.0, 2.0 * end + barrel
+    whole = volume_below(high, radius, end, barrel)
+    if not -1.0e-9 * whole <= volume <= whole * (1.0 + 1.0e-9):
+        raise ValueError("the tank does not hold this volume")
+    for _ in range(60):
+        middle = 0.5 * (low + high)
+        if volume_below(middle, radius, end, barrel) < volume:
+            low = middle
+        else:
+            high = middle
+    return 0.5 * (low + high)
