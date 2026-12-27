@@ -45,6 +45,9 @@ from rocketforge.application.analysis.fanno_controller import FannoController
 from rocketforge.application.analysis.prandtl_meyer_controller import PrandtlMeyerController
 from rocketforge.application.analysis.nozzle_controller import NozzleController
 from rocketforge.application.analysis.rayleigh_controller import RayleighController
+from rocketforge.application.analysis.vehicle_hardware_controller import (
+    VehicleHardwareController,
+)
 from rocketforge.application.analysis.vehicle_stability_controller import (
     VehicleStabilityController,
 )
@@ -505,6 +508,12 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     vehicle_stability = VehicleStabilityController(parent)
     qmlRegisterSingletonInstance(VehicleStabilityController, QML_URI, 1, 0,
                                  "VehicleStability", vehicle_stability)
+
+    # Vehicle Hardware (HW-2): the vehicle in use, or a shipped example, as solid
+    # parts with calculated walls. It builds only while its page is open.
+    vehicle_hardware = VehicleHardwareController(vehicle_stability, engine_hardware, parent)
+    qmlRegisterSingletonInstance(VehicleHardwareController, QML_URI, 1, 0,
+                                 "VehicleHardware", vehicle_hardware)
 
     # Vehicle Sizing (AER-7): a rocket from its payload and apogee. It sizes
     # only on its Size action and hands the rocket to Vehicle Stability.

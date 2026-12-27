@@ -161,6 +161,11 @@ QtObject {
         { key: "vehiclestability", label: "Vehicle Stability", page: "VehicleStabilityPage.qml",
           computed: true, solverNote: "RocketForge Barrowman static stability · OpenRocket techdoc ch. 3",
           computedNote: "Subsonic CP, CG over the burn and static margin; no drag, trajectory or control" },
+        // Vehicle Hardware (HW-2): the vehicle in use, or a shipped example, as
+        // solid parts with calculated walls, its burn and its flight loads.
+        { key: "vehiclehardware", label: "Vehicle Hardware", page: "VehicleHardwarePage.qml",
+          computed: true, solverNote: "Rigid-body flight loads · NASA SP-8007 shell buckling · NACA TN 4197",
+          computedNote: "Needed walls are calculated and made walls are the next tenth of a millimetre; below Mach 1, one instant" },
         // Fin Sizing & Flutter (AER-3): span for a target margin, fin load and
         // the NACA TN 4197 flutter screen; computes on its Compute action only.
         { key: "findesign", label: "Fin Sizing & Flutter", page: "FinDesignPage.qml",
@@ -274,7 +279,7 @@ QtObject {
             // in later AER phases, control (VEHICLE_AERO_CONTROL_SCOPE.md).
             key: "vehicle", label: "Vehicle", short: "VEH", icon: "rocket",
             hasStatus: false,
-            groups: [ { label: "", items: keys(["vehiclesizing", "vehiclestability", "findesign", "controlsurface", "actuators", "pitchcontrol", "piddesign",
+            groups: [ { label: "", items: keys(["vehiclesizing", "vehiclestability", "vehiclehardware", "findesign", "controlsurface", "actuators", "pitchcontrol", "piddesign",
                                                        "flightsimulation", "controlledflight", "threeaxiscontrol", "flightdispersion"]) } ]
         },
         {

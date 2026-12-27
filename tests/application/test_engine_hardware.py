@@ -11,9 +11,9 @@ from PySide6.QtCore import QCoreApplication, QObject, Signal
 
 from rocketforge.application.analysis import engine_hardware_service as service
 from rocketforge.application.analysis.engine_hardware_controller import (
-    ROW_ROLES,
     EngineHardwareController,
 )
+from rocketforge.application.analysis.hardware_page import ROW_ROLES
 from rocketforge.engine.cooling_channel import ChannelInputs
 from rocketforge.engine.hardware import HARDWARE_FIELDS, HardwareError, HardwareInputs
 

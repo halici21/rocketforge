@@ -24,6 +24,31 @@
   },
   {
     "schema_version": "1.0",
+    "reference_id": "REF-NASA-SP-8007-1968",
+    "aliases": [
+      "NASA SP-8007"
+    ],
+    "kind": "report",
+    "title": "Buckling of thin-walled circular cylinders",
+    "authors": [
+      "Weingarten, V. I.",
+      "Seide, P.",
+      "Peterson, J. P."
+    ],
+    "year": 1968,
+    "edition": "revised August 1968",
+    "identifiers": {
+      "url": "https://ntrs.nasa.gov/citations/19690013955"
+    },
+    "license": null,
+    "bibliographic_check": {
+      "status": "confirmed",
+      "checked_at": "2026-12-27",
+      "source": "the report's title page and foreword"
+    }
+  },
+  {
+    "schema_version": "1.0",
     "reference_id": "REF-NASA-SP-8107",
     "aliases": [
       "NASA SP-8107"

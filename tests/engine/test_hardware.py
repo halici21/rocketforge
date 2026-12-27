@@ -76,6 +76,14 @@ def test_the_note_names_the_pressure_that_a_valve_must_take(spec):
     assert any("valve or an orifice" in note for note in spec.notes)
 
 
+def test_an_unknown_inlet_density_is_said_and_not_hidden(record, radius, spec):
+    """Without a fluid model the cold coolant's line gets the warm fuel's density."""
+    assert any("no fluid model" in note for note in spec.notes)
+    known = size_hardware(record, GIVEN, chamber_radius=radius, densities={"side_line": 420.0})
+    assert not any("no fluid model" in note for note in known.notes)
+    assert known.side_line < 0.3 * spec.side_line
+
+
 def test_more_strength_makes_every_wall_thinner_or_equal(record, radius, spec):
     strong = size_hardware(record, replace(GIVEN, jacket_strength=800e6, body_strength=500e6),
                            chamber_radius=radius)

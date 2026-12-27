@@ -5,7 +5,7 @@ import RocketForge 1.0
 import "../theme"
 import "../components"
 import "../components/viewport"
-import "enginehardware"
+import "hardware"
 
 /*
  * Engine Hardware - the engine concept as solid parts, with its coolant and its gas
@@ -57,15 +57,6 @@ Item {
     }
 
     RFViewportAvailability { id: gpu }
-
-    component Words: Text {
-        Layout.fillWidth: true
-        visible: text !== ""
-        wrapMode: Text.WordWrap
-        color: Theme.textMuted
-        font.family: Typography.sans
-        font.pixelSize: Typography.meta
-    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -140,7 +131,7 @@ Item {
                         objectName: "hardwareViewport"
                         anchors.fill: parent
                         active: page.shown && gpu.available
-                        source: Qt.resolvedUrl("enginehardware/HardwareView3D.qml")
+                        source: Qt.resolvedUrl("hardware/HardwareView3D.qml")
                         onLoaded: {
                             item.objectName = "hardwareScene"
                             item.mode = Qt.binding(() => page.mode)
@@ -167,39 +158,13 @@ Item {
                             : !EngineHardware.hasModel ? EngineHardware.message
                             : gpu.reason + " The sizes beside it are the same."
                     }
-                    Rectangle {                      // the picked part
-                        objectName: "hardwarePicked"
+                    PickedPart {
                         visible: page.selected !== "" && page.mode === "engine"
                         anchors.left: parent.left
                         anchors.bottom: parent.bottom
-                        width: 300
-                        height: picked.implicitHeight + 2 * Metrics.spacing.m
-                        radius: Metrics.radius.m
-                        color: Theme.surfaceElevated
-                        border.width: Metrics.hairline
-                        border.color: Theme.border
-                        ColumnLayout {
-                            id: picked
-                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: Metrics.spacing.m }
-                            spacing: Metrics.spacing.xs
-                            Repeater {
-                                model: EngineHardware.parts
-                                ColumnLayout {
-                                    required property string partKey
-                                    required property string partName
-                                    required property string partText
-                                    visible: partKey === page.selected
-                                    Layout.fillWidth: true
-                                    Words { text: parent.partName; color: Theme.text; font.pixelSize: Typography.body; font.weight: Typography.semibold }
-                                    Words { text: parent.partText; color: Theme.textSecondary }
-                                }
-                            }
-                            RFToolButton {
-                                objectName: "hardwareHide"
-                                text: "Hide this part"
-                                onClicked: { page.setHidden(page.selected, true); page.selected = "" }
-                            }
-                        }
+                        model: EngineHardware.parts
+                        selected: page.selected
+                        onHideRequested: key => { page.setHidden(key, true); page.selected = "" }
                     }
                 }
 
@@ -319,46 +284,10 @@ Item {
                             info: page.mode === "cooling" ? (EngineHardware.scales.coolant || null)
                                 : page.mode === "gas" ? (EngineHardware.scales[page.quantity] || null) : null
                         }
-                        Repeater {
+                        SizeRows {
+                            Layout.fillWidth: true
                             model: EngineHardware.rows
-                            ColumnLayout {
-                                id: row
-                                required property string rowView
-                                required property string rowTitle
-                                required property string rowLabel
-                                required property string rowText
-                                required property string rowWhy
-                                visible: rowView.split(" ").indexOf(page.mode) >= 0
-                                Layout.fillWidth: true
-                                spacing: 1
-                                Text {
-                                    visible: row.rowTitle !== ""
-                                    Layout.topMargin: Metrics.spacing.s
-                                    text: row.rowTitle
-                                    color: Theme.text
-                                    font.family: Typography.sans
-                                    font.pixelSize: Typography.groupLabel
-                                    font.weight: Typography.semibold
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: row.rowLabel
-                                        elide: Text.ElideRight
-                                        color: Theme.textSecondary
-                                        font.family: Typography.sans
-                                        font.pixelSize: Typography.bodySmall
-                                    }
-                                    Text {
-                                        text: row.rowText
-                                        color: Theme.text
-                                        font.family: Typography.mono
-                                        font.pixelSize: Typography.bodySmall
-                                    }
-                                }
-                                Words { text: row.rowWhy }
-                            }
+                            mode: page.mode
                         }
 
                         // the channel's temperatures, with the place under the pointer
@@ -397,57 +326,11 @@ Item {
                             Words { required property string modelData; text: modelData; color: Theme.warning }
                         }
 
-                        // ---- stated values ----
-                        RowLayout {
+                        StatedValues {
                             visible: page.mode === "engine"
                             Layout.fillWidth: true
                             Layout.topMargin: Metrics.spacing.m
-                            Text {
-                                Layout.fillWidth: true
-                                text: "Stated values"
-                                color: Theme.text
-                                font.family: Typography.sans
-                                font.pixelSize: Typography.groupLabel
-                                font.weight: Typography.semibold
-                            }
-                            RFToolButton {
-                                objectName: "hardwareCopyExample"
-                                visible: EngineHardware.inputsEditable
-                                text: "Use example values"
-                                tooltip: "Illustrative values, not a material specification"
-                                onClicked: EngineHardware.copyExampleValues()
-                            }
-                        }
-                        Words {
-                            visible: page.mode === "engine"
-                            text: EngineHardware.inputsEditable
-                                  ? EngineHardware.missing
-                                  : "The example's values are illustrative and fixed."
-                        }
-                        GridLayout {
-                            visible: page.mode === "engine"
-                            Layout.fillWidth: true
-                            columns: 2
-                            columnSpacing: Metrics.spacing.s
-                            rowSpacing: Metrics.spacing.s
-                            Repeater {
-                                model: EngineHardware.fields
-                                RFNumberField {
-                                    required property string fieldKey
-                                    required property string fieldLabel
-                                    required property string fieldUnit
-                                    required property real fieldStep
-                                    required property string fieldText
-                                    objectName: "hardware_" + fieldKey
-                                    Layout.fillWidth: true
-                                    label: fieldLabel
-                                    unit: fieldUnit
-                                    step: fieldStep
-                                    text: fieldText
-                                    readOnly: !EngineHardware.inputsEditable
-                                    onEdited: EngineHardware.setInput(fieldKey, text)
-                                }
-                            }
+                            controller: EngineHardware
                         }
                     }
                 }

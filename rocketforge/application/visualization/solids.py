@@ -161,6 +161,13 @@ class Sheets:
         self._t.append((t[None] + (np.arange(len(a)) * len(v))[:, None, None]).reshape(-1, 3) + self._count)
         self._count += len(a) * len(v)
 
+    def join(self, other: "Sheets") -> None:
+        """Takes over the sheets of ``other``."""
+        for v, t in zip(other._v, other._t):
+            self._v.append(v)
+            self._t.append(t + self._count)
+        self._count += other._count
+
     def drop(self, where: Callable[[np.ndarray], np.ndarray]) -> None:
         """Leaves out the triangles whose middle is ``where``: an opening cut to the nearest facet."""
         base = 0
@@ -203,6 +210,11 @@ class Solid:
 
     def cap(self) -> MeshData | None:
         return self.face.mesh()
+
+    def shape(self, how: str) -> MeshData | None:
+        """``whole``, ``half``, ``cap``, ``edges`` or ``half_edges``."""
+        return {"whole": self.mesh, "half": lambda: self.mesh(True), "cap": self.cap, "edges": self.lines,
+                "half_edges": lambda: self.lines(True)}[how]()
 
     def lines(self, half: bool = False) -> MeshData | None:
         parts = [cut_lines(e) for e in self.edges] + self.face_edges if half else self.edges

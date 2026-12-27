@@ -45,6 +45,9 @@ State of 2026-12-27. Each printed equation was opened again and compared with th
 | `walls.cylinder_thickness` | Huzel and Huang | p. 339, Eq. (8-30), without the weld efficiency |
 | `walls.ellipsoidal_dome_thickness` | Huzel and Huang | p. 338, Eq. (8-17) with Fig. 8-7 |
 | `walls.clamped_plate_thickness` | NASA TM X-73306 | section B9, p. 18, Table B9-3 |
+| `shells.buckling_correlation` | NASA SP-8007 (1968) | p. 5, Eqs. (5), (6); p. 7, Eqs. (9), (10) |
+| `shells.buckling_stress` | NASA SP-8007 (1968) | p. 4, Eq. (4) |
+| `shells.body_wall_thickness` | NASA SP-8007 (1968) | p. 13, Eq. (30) |
 | `joints.bolt_stress_area` | SAND2008-0371 | p. 29, Eq. (37) |
 | `joints.ring_flange_thickness` | Timoshenko, part II | p. 141, Eq. (129) |
 

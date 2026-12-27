@@ -250,6 +250,11 @@ def size_hardware(record: ConceptRecord, inputs: HardwareInputs, *,
     bench, notes = _Bench(inputs.least_wall, []), []
     d = inputs.bolt_diameter
 
+    if cooled and "side_line" not in known:
+        notes.append(f"The density of the {side.value} at the inlet of its channels is not known here: no fluid "
+                     "model is installed. Its line and the inlet ring are sized for the warm "
+                     f"{side.value} at the injector ({stored[side]:.3g} kg/m³), so they are much larger than needed.")
+
     # --- the wall that holds the pressure around the chamber
     if cooled:
         wall = need("channel.wall_thickness")

@@ -64,6 +64,10 @@ the seal, or the chamber's gas plus the coolant in the ring outside it.
 
 A made size is the next half millimetre above the needed one, and at least the stated least wall. The page shows both.
 
+Without a fluid model (CoolProp) the coolant's density at its inlet is not known. The line and the inlet ring are then
+sized for the warm fuel at the injector, which made the example's line 128 mm wide instead of 27 mm. The page gives a note.
+The packaged application has the fluid model.
+
 Flows give the rest: posts and sleeves from the LIQ-6 and LIQ-13 areas over the element count, bores from the stated
 velocities, half of the flow in each half of the ring. A concept whose elements, bolts or feed holes do not fit is refused
 in words. If the coolant leaves its channels above the pressure that the injector needs, a note gives the difference that a
@@ -125,6 +129,10 @@ the picture.
 * A test that moves the mouse with `QTest` can stop for ever: `QTest` keeps Python's lock while the render thread asks for
   it. Post the event and let the event loop deliver it.
 
+The 3D stage, the part list and the small pages around them are shared with the other hardware pages since HW-2:
+`ui/components/viewport/RFSolidStage.qml`, `RFSolidParts.qml`, `RFPin.qml`, `ui/pages/hardware/` and
+`application/analysis/hardware_page.py`.
+
 ## 9. Tests
 
 `tests/engineering/test_structure.py`, `test_nozzle_field.py`, `tests/engine/test_hardware.py`,
@@ -139,6 +147,6 @@ platform has no renderer for it.
 | H1 | a page of its own beside Engine Animation | the animation teaches; this one sizes |
 | H2 | needed and made size side by side | the owner's condition: the sizing must not be made up |
 | H3 | no defaults, an example button instead | the rule of every LIQ phase |
-| H4 | own mesh builder, no CAD kernel in the package | a kernel adds hundreds of megabytes for shapes that are all of revolution or drilled |
+| H4 | own mesh builder, no CAD kernel in the package | a kernel is a large binary dependency, and every shape here is of revolution, drilled or extruded |
 | H5 | the 1.2 knuckle factor for the dome | the membrane formula alone is not on the safe side at the knuckle |
 | H6 | the example ships with the application | the page explains itself before a concept exists |

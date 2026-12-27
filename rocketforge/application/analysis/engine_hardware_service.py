@@ -24,6 +24,14 @@ from rocketforge.application.visualization.engine_solids import (
     EngineSolids,
     Wall,
 )
+from rocketforge.application.visualization.scales import (
+    COLD,
+    HEAT,
+    SPEED,
+    colour_scale,
+    paint,
+    round_end,
+)
 from rocketforge.application.visualization.solids import MeshData
 from rocketforge.engine.concept import ConceptRecord
 from rocketforge.engine.cooling_channel import ChannelRoute
@@ -69,10 +77,6 @@ EXAMPLE_INPUTS: Final = HardwareInputs(
     bolt_diameter=8.0 * MM, bolt_proof=580.0 * MPA, bolt_preload=0.65, separation_factor=2.0)
 EXAMPLE_FILE: Final = Path(__file__).resolve().parents[2] / "data" / "engines" / "example_lox_methane_20kn.json"
 
-SPEED = ((24, 32, 92), (40, 98, 200), (38, 170, 205), (110, 214, 130), (240, 220, 70), (246, 140, 40),
-         (205, 40, 30))
-HEAT = ((30, 12, 60), (110, 24, 108), (188, 55, 84), (240, 110, 32), (252, 180, 30), (252, 250, 170))
-COLD = ((34, 70, 200), (40, 150, 225), (60, 200, 170), (200, 215, 80), (248, 150, 50))
 #: gas quantity -> (label, unit, SI per unit, colour stops)
 GAS_SCALES: Final = {"speed": ("Flow speed", "m/s", 1.0, SPEED), "temperature": ("Gas temperature", "K", 1.0, HEAT),
                      "mach": ("Mach number", "", 1.0, SPEED), "pressure": ("Gas pressure", "bar", BAR, COLD)}
@@ -90,29 +94,6 @@ _STILL = np.array([(70, 150, 235), (70, 150, 235)])
 def example_record() -> ConceptRecord:
     """The shipped example: ``examples/engine_hardware_example.py`` recorded it."""
     return ConceptRecord.from_json(EXAMPLE_FILE.read_text(encoding="utf-8"))
-
-
-def _paint(value: np.ndarray, low: float, high: float, stops: Any, alpha: float = 1.0) -> np.ndarray:
-    """Linear-light RGBA on a scale."""
-    s = np.asarray(stops, float) / 255.0
-    f = np.clip((np.asarray(value, float) - low) / max(high - low, 1.0e-12), 0.0, 1.0) * (len(s) - 1)
-    i = np.minimum(f.astype(int), len(s) - 2)
-    c = s[i] + (s[i + 1] - s[i]) * (f - i)[..., None]
-    c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
-    return np.concatenate([c, np.full(c.shape[:-1] + (1,), alpha)], -1)
-
-
-def _nice(value: float, up: bool) -> float:
-    """A round number at or beyond ``value``."""
-    if value == 0.0:
-        return 0.0
-    step = 10.0 ** math.floor(math.log10(abs(value))) / 2.0
-    return (math.ceil if up else math.floor)(value / step + (-1e-9 if up else 1e-9)) * step
-
-
-def _scale(label: str, unit: str, low: float, high: float, stops: Any) -> dict[str, Any]:
-    return {"label": label, "unit": unit, "low": low, "high": high,
-            "stops": ["#%02x%02x%02x" % tuple(s) for s in stops]}
 
 
 # =============================================================================
@@ -291,8 +272,8 @@ class EngineModel:
     @cached_property
     def fluids(self) -> dict[str, MeshData | None]:
         low, high = self.coolant_range
-        return self.solids.fluids(lambda t: _paint(t, low, high, COLD if self.channel else _STILL),
-                                  _paint(np.array(0.5), 0.0, 1.0, _STILL))
+        return self.solids.fluids(lambda t: paint(t, low, high, COLD if self.channel else _STILL),
+                                  paint(np.array(0.5), 0.0, 1.0, _STILL))
 
     @cached_property
     def gas(self) -> Gas:
@@ -317,15 +298,15 @@ class EngineModel:
     def gas_range(self, quantity: str) -> tuple[float, float]:
         """In the page's unit, with round ends."""
         values = getattr(self.gas, quantity) / GAS_SCALES[quantity][2]
-        low = _nice(float(values.min()), False) if quantity == "temperature" else 0.0
-        return low, _nice(float(values.max()), True)
+        low = round_end(float(values.min()), False) if quantity == "temperature" else 0.0
+        return low, round_end(float(values.max()), True)
 
     @cached_property
     def gas_shapes(self) -> dict[str, MeshData | None]:
         g = self.gas
         out: dict[str, MeshData | None] = {}
         for name, (_label, _unit, unit, stops) in GAS_SCALES.items():
-            colour = _paint(getattr(g, name) / unit, *self.gas_range(name), stops)
+            colour = paint(getattr(g, name) / unit, *self.gas_range(name), stops)
             for tag, side in (("left", -1.0), ("right", 1.0)):
                 out[f"{name}_{tag}"] = self.solids.gas_sheet(g.x, g.edge, colour, side)
         flux = g.pressure / g.temperature * g.speed * np.cos(g.angle)
@@ -345,7 +326,7 @@ class EngineModel:
         if self.channel is None:
             return 0.0, 1.0
         t = self.channel.coolant
-        return _nice(float(t.min()), False), _nice(float(t.max()), True)
+        return round_end(float(t.min()), False), round_end(float(t.max()), True)
 
     def branch_name(self, branch: Branch) -> str:
         pair = self.record.row("requirement.propellant_pair")
@@ -430,11 +411,11 @@ class EngineModel:
         """Colour scale of each quantity that has been worked out."""
         out = {}
         if self.channel is not None:
-            out["coolant"] = _scale(f"{self.branch_name(self.spec.side_branch)} temperature", "K",
+            out["coolant"] = colour_scale(f"{self.branch_name(self.spec.side_branch)} temperature", "K",
                                     *self.coolant_range, COLD)
         if self.has_gas:
             for name, (label, unit, _per, stops) in GAS_SCALES.items():
-                out[name] = _scale(label, unit, *self.gas_range(name), stops)
+                out[name] = colour_scale(label, unit, *self.gas_range(name), stops)
         return out
 
     def curves(self) -> dict[str, Any]:
