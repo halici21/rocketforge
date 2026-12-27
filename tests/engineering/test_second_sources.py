@@ -13,7 +13,7 @@ import re
 import pytest
 
 from rocketforge.core.constants import STANDARD_GRAVITY as G0
-from rocketforge.engineering.heat_transfer.channel import CoolantState, FluidCoolant, colburn_coefficient
+from rocketforge.engineering.heat_transfer.channel import CoolantState, FluidCoolant, colburn_coefficient, hydrogen_coefficient
 from rocketforge.engineering.heat_transfer.coolant import coolant_fluid
 from rocketforge.engineering.power_cycle.gas_generator import TurbineGas, turbine_expansion
 from rocketforge.engineering.turbomachinery.similarity import (
@@ -102,7 +102,7 @@ def test_colburns_equation_in_suttons_form(prandtl):
     (720.0, 2.40, 0.10),        # the RL10A-3-3A's throat
 ])
 def test_how_far_the_coefficient_is_from_nasas_hydrogen_data(wall, ratio, within):
-    """A known limit, recorded and not approved: NASA TN D-4332 p. 1, far from the inlet, on 158 K hydrogen at 60 bar."""
+    """Why hydrogen has its own equation: NASA TN D-4332 p. 12, far from the inlet, on 158 K hydrogen at 60 bar."""
     pytest.importorskip("CoolProp.CoolProp")
     from rocketforge.application.analysis.fluid_property_provider import property_provider
 
@@ -113,3 +113,4 @@ def test_how_far_the_coefficient_is_from_nasas_hydrogen_data(wall, ratio, within
     measured = (0.023 * bulk.conductivity / diameter * (bulk.cp * bulk.viscosity / bulk.conductivity) ** 0.4
                 * (flux * diameter / bulk.viscosity) ** 0.8 * (wall / bulk_temperature) ** -0.57)
     assert colburn_coefficient(film, flux, diameter) / measured == pytest.approx(ratio, rel=within)
+    assert hydrogen_coefficient(bulk, flux, diameter, wall / bulk_temperature, 1.0e9) == pytest.approx(measured, rel=1e-8)

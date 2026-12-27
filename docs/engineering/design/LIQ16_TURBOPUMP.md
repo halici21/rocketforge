@@ -245,7 +245,7 @@ From the recorded concept, which reaches the same pressures:
 | Fuel pump exit temperature, two stages from the inlet | 57.63 R | 57.44 R | -0.33 % |
 | Oxidiser exit temperature | 178.6 R | 178.55 R | -0.03 % |
 | Oxidiser pump torque (from the power balance) | 529.1 lbf·in | 520.8 lbf·in | -1.57 % |
-| Turbine torque, with the LIQ-15 channel | 1577.8 lbf·in | 1533.1 lbf·in | -2.83 % |
+| Turbine torque, with the LIQ-15 channel *(1533.1 before the hydrogen equation of 2026-12-27)* | 1577.8 lbf·in | 1516.8 lbf·in | -3.87 % |
 
 Without the channel the record's expander does not close (VAL-1, LIQ-15 §10), so its turbine torque and velocity ratio
 are Unresolved and say so.

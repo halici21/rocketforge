@@ -71,11 +71,25 @@ measurement may state a factor, and the record shows it. This program proposes n
 
 ### 3.3 Coolant side
 
-[RL10] pp. 120-121, Colburn's equation with properties at the film temperature:
+Two equations, chosen by the coolant *(changed on 2026-12-27 by the owner's order, after [V3_SOURCES.md](V3_SOURCES.md) §4;
+until then every coolant had the second)*. G = ṁ/(N_p A) is the mass flux of one of the N_p channels of a pass.
 
-    h_c = 0.023 (k_f/D_h) (cp_f μ_f/k_f)^0.4 (G D_h/μ_f)^0.8,   T_f = (T_c + T_wc)/2,   G = ṁ/(N_p A)
+**Hydrogen.** NASA TN D-4332 (Taylor, 1968) p. 12, Eq. (20), fitted to ten investigations of hydrogen in heated tubes:
 
-k_f, cp_f and μ_f are at T_f and the local static pressure. G is the mass flux of one of the N_p channels of a pass.
+    h_c = 0.023 (k_b/D_h) (cp_b μ_b/k_b)^0.4 (G D_h/μ_b)^0.8 (T_wc/T_c)^−(0.57 − 1.59/(x/D))
+
+The properties are those of the bulk, at T_c and the local static pressure. x/D is the length from the coolant inlet,
+summed as ∫ ds/D_h because the channel's diameter changes; for a constant one it is the printed x/D. A second pass goes on
+counting: the turn between passes is not an inlet. The report gives the equation for x/D of 3.4 to 252 (p. 12, Fig. 2);
+below 3.4 the value at 3.4 is used, which is the lower one. The film state is not needed, so the hot wall may lie beyond
+the fluid model.
+
+**Every other coolant.** [RL10] pp. 120-121, Colburn's equation with properties at the film temperature:
+
+    h_c = 0.023 (k_f/D_h) (cp_f μ_f/k_f)^0.4 (G D_h/μ_f)^0.8,   T_f = (T_c + T_wc)/2
+
+k_f, cp_f and μ_f are at T_f and the local static pressure. No measurement on methane or a hydrocarbon at a hot wall was
+found for it. Hydrogen's data leave this form above T_wc/T_c = 3.5 ([TN D-4332] p. 6), so the page warns there.
 
 The channel is rectangular. Its width is what the rib leaves of the pitch, `w = 2π(r + t)/n − b` with n channels
 around that station, its depth is d, and `D_h = 2wd/(w + d)`. The floor and both ribs give heat to the coolant. A rib
@@ -148,10 +162,12 @@ converges with the second. 16 points per piece of wall are used; 48 move the RL1
   thrown against the hot wall, which is so at the throat, minus where it is thrown off it. [SP] p. 61 allows the
   increase for gases, advises against it for liquids, and asks for the decrease. Left out: the throat is computed too
   hot, and the bend between chamber and cone too cool.
-- **A hot wall and a cold gas.** This is the largest one, and it errs on the unsafe side. The equation of §3.3 is the one
-  [RL10] prints, but NASA's hydrogen measurements do not support it when the wall is much hotter than the coolant. See
-  [V3_SOURCES.md](V3_SOURCES.md) §4: the coefficient is 1.7 to 2.9 times that of NASA TN D-4332 along most of the channel.
-- **Entrance effect**: the coefficient is too low just behind the inlet.
+- **A hot wall and a cold gas, for a coolant other than hydrogen.** The film equation carries the density of the cold bulk
+  through G. For hydrogen that made the coefficient 1.7 to 2.9 times too high along most of the channel
+  ([V3_SOURCES.md](V3_SOURCES.md) §4). For methane the size is UNKNOWN; the direction is the unsafe one.
+- **Hydrogen near its critical point.** With an inlet between 1.29 and 3.65 MPa and below the temperature where cp peaks,
+  only 40 % of 948 measurements lie within 25 % of the equation, against 87 % of 3674 elsewhere ([TN D-4332] p. 14).
+- **Entrance effect**, for a coolant other than hydrogen: the coefficient is too low just behind the inlet.
 - **Tubes.** A wall of round tubes has more hot surface than a smooth one ([RL10] p. 123). Table 2.4.1 there prints an
   effective 7200 in²; the smooth wall has about 4200 in².
 - **Deterioration** of heat transfer near the critical temperature, coking and decomposition.
@@ -191,6 +207,8 @@ as a line.
 | `WALL_OVER_LIMIT`, `WALL_LIMIT_NOT_STATED` | highest gas-side wall temperature against the stated limit |
 | `JACKET_LOSS_DIFFERS` | the computed loss and LIQ-6's stated term differ by more than 1 %. The pump discharge is built on LIQ-6's |
 | `COOLANT_TOO_FAST` | above Mach 0.3 ([SP] p. 62, gases); above 61 m/s for a coolant with stated properties ([SP] p. 62, liquids) |
+| `COOLANT_SIDE_UNTESTED` | the film equation with a coolant-side wall above 3.5 times the coolant's temperature somewhere. A record made before 2026-12-27 with hydrogen says so too: it holds the old equation's numbers |
+| `COOLANT_NEAR_CRITICAL` | hydrogen's equation with an inlet between 1.29 and 3.65 MPa and below 42 K, where cp peaks at 3.65 MPa |
 | `COOLANT_WALL_ABOVE_PUBLISHED_LIMIT` | coolant-side wall above 728 K with RP-1 (coking) or 589 K with A-50 (detonation), [SP] p. 62 |
 
 LIQ-6 is not changed. The designer copies the computed loss into it.
@@ -215,6 +233,9 @@ Version 8 is written when a route or a factor on the constant is stated. The rea
 6. **Every refusal and every missing input**, with its reason.
 7. **Record** versions 1 to 8, the page, one Record makes one transport call.
 8. **RL10A-3-3A**, report-only: the channel on the report's printed inputs, and the record before and after.
+9. **Hydrogen's equation** (tolerances fixed before the code): one station worked by hand to 1e-6; at T_wc = T_c the
+   film equation's value to 1e-12; the entrance term at x/D 3.4, 10, 50 and 200 by hand to 1e-12; the march against the
+   independent integration of check 3 within its 2e-4; every other coolant unchanged to the last digit.
 
 The report's engine is a pass and a half of 180 + 180 tubes. What the comparison (§10) states, and from where:
 
@@ -240,7 +261,7 @@ printed volume. Neither was chosen by its result.
 | --- | --- | --- |
 | K1 | the route switches the channel on, and the stated wall temperature then does not apply | two heat loads side by side on one page |
 | K2 | the channel needs a LIQ-14 contour | a second geometry for LIQ-9's cones |
-| K3 | Colburn with film properties, as NASA's own RL10 model | a hydrogen-only correlation; bulk properties |
+| K3 | Colburn with film properties, as NASA's own RL10 model. **Replaced for hydrogen on 2026-12-27** by TN D-4332's equation (owner's order) | a hydrogen-only correlation; bulk properties |
 | K4 | no curvature factor | [RL10]'s, which [SP] advises against for liquids |
 | K5 | constant rib thickness, depth linear in radius | constant width and varying ribs; a depth at every station |
 | K6 | four routes | one pass only. Every tubular engine in [SP] Table I has more than one pass, except NERVA |
@@ -252,6 +273,40 @@ printed volume. Neither was chosen by its result.
 | K12 | the profile is kept in the record | computed again on loading, which would need CEA and CoolProp |
 
 ## 10. The RL10A-3-3A, before and after
+
+### 10.1 With hydrogen's own equation (since 2026-12-27)
+
+Printed inputs, RocketForge over NASA TM-107318. The coefficient is the only thing exchanged; nothing was tuned.
+
+| Quantity | Heights of the figure: film | hydrogen | Printed volume: film | hydrogen |
+| --- | --- | --- | --- | --- |
+| Jacket heat (7714 Btu/s; tests 7920) | +3.7 % | **-23.3 %** (5918) | +12.9 % | **-1.9 %** (7567) |
+| Jacket pressure loss (195.7 psi) | -93.3 % | -94.7 % (10.3) | -55.6 % | -61.1 % (76.1) |
+| Highest wall (1500.8 R; curves 1870 to 2060 R) | 2138 R | **3008 R** | 1871 R | **2325 R** |
+
+In the recorded concept, at the figure's heights: jacket heat -26.6 % (was -0.8), jacket exit temperature -21.2 % (was
++0.6), turbine exit temperature -24.4 % (was -3.5), turbine flow -25.4 % (was -40.6), turbine specific work +28.8 % (was
++63.7).
+
+**The figure's heights fit worse now, and that is reported and not mended.** The good heat of §10.2 came from a coefficient
+that was too high in a passage that was too large; §10.2 already called it partly luck.
+
+**The passage that gives the printed loss.** §10.2 found that the loss needs about 0.35 of the figure's height. There:
+
+| At 0.35 of the figure's height | film | hydrogen | Report |
+| --- | --- | --- | --- |
+| Pressure loss | 202.8 psi | 180.6 psi | 195.7 |
+| Jacket heat | 8929 Btu/s | 8083 Btu/s | 7714; tests 7920 |
+| Highest wall | 1787 R | 2131 R | curves 1870 to 2060 |
+
+With hydrogen's equation one passage brings loss, heat and wall near the report together; the heat is 2 % above the tests.
+This is an observation and not a proof: the height is inferred from the loss, and the curvature factor and the silver throat
+are still out. Nothing was set from it.
+
+Smaller effects, at the figure's heights: a wall conductivity of 14 W/(m·K) gives 3219 R and 25 gives 2876 R. A smooth wall
+loses 8.5 psi and ten times the printed roughness 15.8 psi.
+
+### 10.2 With the film equation (2026-12-17 to 2026-12-27)
 
 `run_rl10_comparison()`, RocketForge over NASA TM-107318, minus one. "Before" is LIQ-14 (§12 there). Nothing was tuned, and
 no factor on Bartz's constant is stated.
@@ -303,8 +358,9 @@ fourth-order integration to about 3 parts in a million in heat and coolant tempe
 `tests/application/test_engine_channel.py` marches the same channel from the upstream records and checks every row,
 every missing input, the warnings, the record and what the schematic and the animation do with it.
 `tests/application/test_rl10_comparison.py` checks the tubes by hand and runs the comparison for structure only. 66
-faults were planted, one at a time; 62 were caught, and the four missed ones (the friction of a pass that ends inside a
+faults were planted, one at a time, on 2026-12-17; 62 were caught, and the four missed ones (the friction of a pass that ends inside a
 cell, the coolant share, one curve per pass, the page's route box) got their own checks and are caught now.
+For hydrogen's equation (2026-12-27) 20 more were planted, and all were caught.
 
 ## 12. Left for others
 

@@ -18,10 +18,13 @@ is not feature-complete, so a 1.0.0 would overstate it — see
   conditions on its edges, the gas, the nozzle wall pressure and the cooling channel, as CSV and JSON in one new folder. Every
   rebuilt table is checked against the record, and the manifest names what is absent and why. See
   [docs/engineering/design/LIQ18_ANALYSIS_PACKAGE.md](docs/engineering/design/LIQ18_ANALYSIS_PACKAGE.md).
+- **Changed result:** the cooling channel uses NASA TN D-4332's equation for hydrogen (measurements to a wall-to-coolant
+  ratio of 27.6) in place of the film-temperature equation, which was about twice too good on a hot wall. Walls come out
+  hotter and the jacket heat lower. Every other coolant keeps the film equation, with a warning above a ratio of 3.5.
+  A record made earlier with hydrogen keeps its numbers and gets that warning. See
+  [docs/engineering/design/LIQ15_COOLING_CHANNEL.md](docs/engineering/design/LIQ15_COOLING_CHANNEL.md) §3.3.
 - LIQ verification, phase V3: every public function of the LIQ physics has a stated source or derivation, and seven more
-  functions name their page and equation. The records that called parts of Sutton & Biblarz unread are corrected. No
-  computed value changes. **Known limit:** the cooling channel's coolant side is about twice too good for hydrogen on a hot
-  wall against NASA's measurements, so it shows the wall too cold. See
+  functions name their page and equation. The records that called parts of Sutton & Biblarz unread are corrected. See
   [docs/engineering/design/V3_SOURCES.md](docs/engineering/design/V3_SOURCES.md).
 - Source metadata: eleven engineering functions name the page and equation they implement, with the decorators of
   [YKN](https://github.com/ayberkdt/YKN) (one copied file, no dependency). No computed value changes. See

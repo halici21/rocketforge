@@ -17,6 +17,7 @@ import test_engine_concept as concept_tests  # noqa: E402  (same directory)
 import test_injector as injector_tests  # noqa: E402
 from test_engine_cooling import with_jacket  # noqa: E402
 
+from rocketforge.application.analysis import engine_channel_service as channel_service
 from rocketforge.application.analysis import engine_concept_service as service
 from rocketforge.application.analysis import engine_schematic_service as schematic
 from rocketforge.application.analysis import fluid_property_provider as fluids
@@ -53,6 +54,7 @@ from rocketforge.engineering.heat_transfer import (
     ChannelDepths,
     ChannelWall,
     ConstantCoolant,
+    CoolantEquation,
     HotGas,
     Throat,
     adiabatic_wall_temperature,
@@ -106,7 +108,7 @@ def codes(r):
 
 
 def solution(c, route=ChannelRoute.FROM_NOZZLE, factor=1.0, inlet_area_ratio=None,
-             depths=(4.0e-3, 2.5e-3, 5.0e-3), share=1.0):
+             depths=(4.0e-3, 2.5e-3, 5.0e-3), share=1.0, equation=CoolantEquation.FILM):
     """The same channel, laid and marched from the upstream records."""
     q, g, point = c.sizing.quantities, c.geometry.quantities, c.sizing.definition.point
     metrics = c.trade.candidate(injector_tests.KEY).metrics
@@ -124,7 +126,7 @@ def solution(c, route=ChannelRoute.FROM_NOZZLE, factor=1.0, inlet_area_ratio=Non
                        inlet_area_ratio=inlet_area_ratio),
         ChannelWall(1.0e-3, 0.8e-3, 320.0, 2.0e-6), ConstantCoolant(420.0, 3500.0, 1.1e-4, 0.18),
         coolant_flow=share * q["fuel_mass_flow"], inlet_temperature=120.0, inlet_pressure=250.0 * BAR,
-        gas_side_factor=factor)
+        gas_side_factor=factor, equation=equation)
     return gas, Throat(2.0 * rt, 0.8 * rt), ahead, result
 
 
@@ -464,6 +466,46 @@ def test_published_coolant_side_limits(engine):
     assert hottest > 0.0
     assert renamed("RP-1 (fuel)", 727.0) == [] and len(renamed("RP-1 (fuel)", 729.0)) == 1
     assert renamed("A-50 (fuel)", 588.0) == [] and len(renamed("A-50 (fuel)", 590.0)) == 1
+
+
+def test_hydrogen_has_its_own_equation(engine, monkeypatch):
+    """The stub chain burns methane, so the propellant's name is exchanged for the coolant side only."""
+    asked = []
+
+    def hydrogen(propellant):
+        asked.append(propellant)
+        return CoolantEquation.HYDROGEN
+
+    film = recorded(engine)
+    assert row(film, "throat_coefficient").note == "Colburn's equation with properties at the film temperature"
+    monkeypatch.setattr(channel_service, "coolant_equation", hydrogen)
+    r = recorded(engine)
+    *_rest, result = solution(engine, equation=CoolantEquation.HYDROGEN)
+    assert asked == ["LCH4"]
+    assert value(r, "highest_gas_wall") == pytest.approx(max(s.gas_wall for s in result.stations), rel=1e-9)
+    assert value(r, "highest_gas_wall") != pytest.approx(value(film, "highest_gas_wall"), rel=1e-3)
+    assert "TN D-4332" in row(r, "throat_coefficient").note
+
+
+def test_the_two_limits_of_the_coolant_side(engine):
+    r = recorded(engine)
+    film, hydrogen = (channel_service.EQUATION_NOTES[e] for e in (CoolantEquation.FILM, CoolantEquation.HYDROGEN))
+
+    def side(note, ratio=2.0, inlet=120.0, pressure=250.0 * BAR):
+        changed = {"channel.throat_coefficient": dict(note=note),
+                   "cooling.coolant_inlet_temperature": dict(value=inlet),
+                   "cooling.coolant_inlet_pressure": dict(value=pressure)}
+        rows = tuple(replace(x, **changed.get(x.id, {})) for x in r.rows)
+        first = r.profile[0]._replace(coolant_wall=ratio * r.profile[0].coolant_temperature)
+        cool = tuple(p._replace(coolant_wall=p.coolant_temperature) for p in r.profile[1:])
+        return [c for c in codes(replace(r, rows=rows, profile=(first, *cool)))
+                if c in ("COOLANT_SIDE_UNTESTED", "COOLANT_NEAR_CRITICAL")]
+
+    assert side(film, 3.49) == [] and side(film, 3.51) == ["COOLANT_SIDE_UNTESTED"]
+    assert side(hydrogen, 9.0) == [] and side(film, 2.0, 30.0, 20.0 * BAR) == []
+    assert side(hydrogen, 9.0, 41.9, 36.5 * BAR) == ["COOLANT_NEAR_CRITICAL"]
+    for inlet, pressure in ((42.0, 20.0), (30.0, 36.6), (30.0, 12.8)):
+        assert side(hydrogen, 9.0, inlet, pressure * BAR) == []
 
 
 def test_version_eight_round_trips_and_a_hand_edit_is_refused(engine):

@@ -1,17 +1,16 @@
 # V3: sources of the LIQ relations
 
-**Status: done on 2026-12-27, except a second person's review (§6) and one decision for the owner (§4).** Phase V3 of the
-[LIQ verification roadmap](LIQ_VERIFICATION_ROADMAP.md).
+**Status: done on 2026-12-27, except a second person's review (§6).** The owner decided §4 on the same day: hydrogen
+has NASA's equation now. Phase V3 of the [LIQ verification roadmap](LIQ_VERIFICATION_ROADMAP.md).
 
 Three results:
 
-1. Every one of the 54 public functions has a class. No equation in the code differs from the page it cites. No computed
-   value changes in this phase.
+1. Every one of the 56 public functions has a class. No equation in the code differs from the page it cites. The review
+   itself changed no computed value; the change of §4 followed it.
 2. The Sutton pages are settled. The owner's copy of the 9th edition was read, and the records that called chapters 3, 8 and
    10 unread are corrected.
-3. **One correlation is used outside the range its own field tested.** The coolant side of the cooling channel is 1.7 to 2.9
-   times too good for hydrogen against NASA's measurements. It hides wall temperatures that may be hundreds of kelvin higher.
-   See §4.
+3. **One correlation was used outside the range its own field tested.** The coolant side of the cooling channel was 1.7 to
+   2.9 times too good for hydrogen against NASA's measurements, and hid wall temperatures hundreds of kelvin higher. See §4.
 
 ## 1. Every function and its class
 
@@ -36,6 +35,8 @@ fits in the table. **T**: a choice or a table entry from a source, no equation. 
 | `sound_speed` | P | thermodynamic identity from h(T, p) and ρ(T, p) | |
 | `channel_width`, `fin_efficiency` | P | pitch less rib; k b θ'' = 2 h θ with an insulated end | |
 | `colburn_coefficient` | S | TM-107318 pp. 14, 120-121. Second: Sutton p. 318 Eq. 8-24. **Limited by** TN D-4332, §4 | yes |
+| `hydrogen_coefficient` | S | TN D-4332 p. 12 Eqs. 19, 20 | yes |
+| `coolant_equation` | T | hydrogen has TN D-4332, every other coolant TM-107318; §4 | |
 | `march_channel` | P | energy and momentum of a one-dimensional flow; Colebrook-White from `engineering.line` | |
 | `coolant_fluid` | T | J. Res. NBS 60(3) p. 221: stored liquid hydrogen is 90 to 97 % para | |
 | `coolant_heat_ceiling`, `coolant_outlet` | P | first law; heat flows from the hotter side | |
@@ -110,9 +111,11 @@ The pages with an equation were read as images. The rest was read in the text la
 | turbine work | Sutton Eq. 10-18 | exact |
 | Colburn's equation | Sutton Eq. 8-24 | exact but for Pr^(1/15), the difference between the two prints |
 
-## 4. Finding: the coolant side is too good when the wall is hot
+## 4. Finding: the coolant side was too good when the wall is hot
 
-**What the program does.** `h_c = 0.023 (k_f/D) Pr_f^0.4 (G D/μ_f)^0.8`, with the properties at the film temperature and the
+This section keeps the finding as it was made. The last paragraph says what was changed.
+
+**What the program did.** `h_c = 0.023 (k_f/D) Pr_f^0.4 (G D/μ_f)^0.8`, with the properties at the film temperature and the
 mass flux G. TM-107318 prints exactly this on pp. 14 and 120. The code is a faithful copy.
 
 **What the measurements say.** NASA TN D-4332 (Taylor, 1968) took the hydrogen data of ten investigations in heated tubes:
@@ -128,7 +131,7 @@ mass flux G. TM-107318 prints exactly this on pp. 14 and 120. The code is a fait
 
 At a ratio near 1 all three are the same equation, so no earlier test could see the difference.
 
-**How far the program is from it.** Coefficient over TN D-4332's, station by station, far from the inlet (exponent 0.57):
+**How far the program was from it.** Coefficient over TN D-4332's, station by station, far from the inlet (exponent 0.57):
 
 | Case | T_w/T_b, coolant side | At the throat | Along most of the channel | At the inlet |
 | --- | --- | --- | --- | --- |
@@ -158,19 +161,21 @@ The RL10's engine tests give 8.36 MW at this mixture ratio, and NASA's curves a 
 - For methane there is no measured comparison here. Whether the hydrogen equation holds for it is UNKNOWN.
 - Near the inlet x/D is small and the measured coefficient is higher than the table's 0.57 gives.
 
-**Direction.** The error is on the unsafe side: the wall is shown colder than the measurements support. The page's note that
+**Direction.** The error was on the unsafe side: the wall was shown colder than the measurements support. The page's note that
 such predictions are good to "10 to 20 %" does not cover it.
 
-**Not changed.** The correlation is decision K3 of LIQ-15, and exchanging it moves every channel result. Proposal for the
-owner: use TN D-4332's equation for hydrogen, keep the present one for coolants without such data, and warn there above a
-ratio of 3.5. A test records today's distance (1.0, 1.6 and 2.4 at ratios of 1.0, 2.0 and 4.6), so that the change cannot
-pass unseen.
+**Changed on 2026-12-27 by the owner's order.** Hydrogen has TN D-4332's equation with its entrance term (`LIQ15` §3.3).
+Every other coolant keeps the film equation, and a warning names a ratio above 3.5. The RL10 before and after is in `LIQ15`
+§10. The 100 bar chamber above now reaches 1648 K with the 30 K inlet and 1489 K with the 60 K inlet. That is less than the
+table's last column, which left the entrance term out. A test keeps the distance of the two equations (1.0, 1.6 and 2.4 at
+ratios of 1.0, 2.0 and 4.6).
 
 ## 5. Printed range against accepted range
 
 | Relation | Range in the source | What the program accepts | |
 | --- | --- | --- | --- |
-| Colburn, coolant side | none printed in TM-107318 or Sutton; hydrogen data from Re_b 7500 | Re ≥ 4000, any temperature ratio | **wider**, §4 |
+| Colburn, coolant side, not hydrogen | none printed in TM-107318 or Sutton | Re ≥ 4000, any temperature ratio | wider; warns above a ratio of 3.5 |
+| TN D-4332, hydrogen | x/D 3.4 to 252 (p. 12); ratio 1.1 to 27.6, Re_b from 7500, to 17.2 MPa and 3110 K (p. 2) | Re ≥ 4000, any ratio, any pressure of the fluid model; below x/D 3.4 the value there | wider; the near-critical region (p. 14) has a warning |
 | Colebrook-White | turbulent | 4000 to 10⁸ | the project's own limits (`engineering.line`) |
 | Bartz | none printed; "about 10 %" from the inlet boundary layer (TR 32-387 p. 30), and measured differences of −45 to +126 % | any station of the wall | shown under the flux, VAL-2 |
 | Eq. 4 of TM-100785 | negligible speed at the injector face | contraction ratio from 1 up | equal; a real face speed is left out |
@@ -180,10 +185,9 @@ pass unseen.
 | Suction specific speed | 40 000 and 12 000 as limits of practice (SP-8109 p. 63) | any; the limit is stated by the designer | wider, and says so |
 | Coolant speed | 61 m/s for liquids; Mach 0.3 for gases (SP-8087 p. 62) | any, with a warning | wider, and says so |
 
-Only the first row accepts more than its evidence without saying so.
+**Said here only:** hydrogen above 17.2 MPa, and between Re 4000 and 7500, is outside the data and has no warning.
 
 ## 6. Open
 
-- **The decision of §4.**
 - **A second person's review.** Every link says `equation_read`. `mapping_reviewed` needs somebody other than the author.
 - The coolant equation for methane and other coolants on a hot wall.

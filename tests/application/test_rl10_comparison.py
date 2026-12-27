@@ -347,6 +347,7 @@ def test_the_real_comparison_reports_every_step_and_judges_none():
     assert {row.key for row in out.channel.rows} == {row.key for row in out.channel_volume.rows} == by_channel
     assert by_channel <= {row.key for row in out.record_channel.rows}
     assert out.concept_channel.row("channel.pressure_loss").known and not out.concept.profile
+    assert "TN D-4332" in out.concept_channel.row("channel.throat_coefficient").note      # it burns hydrogen
     if "turbine_flow" in missing:
         assert "does not close" in out.concept.row("cycle.turbine_flow").reason
     assert [row.key for row in out.contour.rows] == ["jacket_heat"]

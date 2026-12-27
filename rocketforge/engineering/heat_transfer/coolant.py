@@ -32,7 +32,10 @@ from rocketforge.physics.fluids import (
     FluidStateRequest,
 )
 
-__all__ = ["CoolantError", "CoolantOutlet", "coolant_fluid", "coolant_heat_ceiling", "coolant_outlet"]
+from .channel import CoolantEquation
+
+__all__ = ["CoolantError", "CoolantOutlet", "coolant_equation", "coolant_fluid", "coolant_heat_ceiling",
+           "coolant_outlet"]
 
 #: First step of the upward search, and the smallest before the range is the limit, K.
 _STEP, _SMALLEST_STEP = 20.0, 0.1
@@ -65,6 +68,11 @@ def coolant_fluid(propellant: str) -> FluidDefinition | None:
     if not PRODUCTION_FLUID_MAPPING.has(propellant):
         return None
     return PRODUCTION_FLUID_MAPPING.require(propellant).fluid
+
+
+def coolant_equation(propellant: str) -> CoolantEquation:
+    """The coolant-side equation of a cooling propellant (``LIQ15_COOLING_CHANNEL.md`` section 3.3)."""
+    return CoolantEquation.HYDROGEN if propellant == "LH2" else CoolantEquation.FILM
 
 
 def _state(provider: FluidPropertyProvider, fluid: FluidDefinition, temperature: float,

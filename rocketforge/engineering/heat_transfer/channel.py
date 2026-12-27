@@ -1,7 +1,12 @@
 """Wall temperature, coolant and pressure along a cooling channel (LIQ-15 §3).
 
 Three resistances in series at each station: Bartz's gas side (``bartz``), the
-metal, and on the coolant side Colburn's equation with properties at the film
+metal, and the coolant side. Hydrogen has NASA's equation for hydrogen in heated
+tubes (TN D-4332), with bulk properties::
+
+    h_c = 0.023 (k/D) (cp mu/k)^0.4 (G D/mu)^0.8 (Twc/Tc)^-(0.57 - 1.59/(x/D))
+
+Any other coolant has Colburn's equation with properties at the film
 temperature, as NASA TM-107318 pp. 120-121 uses it for the RL10A-3-3A::
 
     h_c = 0.023 (k/D) (cp mu/k)^0.4 (G D/mu)^0.8      at Tf = (Tc + Twc)/2
@@ -24,6 +29,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Final, Protocol
 
 from rocketforge.core._scimeta import scientific_method, source
@@ -55,17 +61,21 @@ __all__ = [
     "ChannelStation",
     "ChannelWall",
     "ConstantCoolant",
+    "CoolantEquation",
     "Coolant",
     "CoolantState",
     "FluidCoolant",
     "channel_width",
     "colburn_coefficient",
     "fin_efficiency",
+    "hydrogen_coefficient",
     "march_channel",
     "sound_speed",
 ]
 
 COLBURN_CONSTANT: Final = 0.023
+#: TN D-4332 p. 12, Eq. (19) and Fig. 2: the exponent far from the inlet, its entrance term, the lowest x/D.
+_HYDROGEN_EXPONENT, _HYDROGEN_ENTRANCE, _SHORTEST_ENTRANCE = 0.57, 1.59, 3.4
 #: How closely the station's pressure, coolant temperature and wall repeat.
 _PRESSURE_AGREEMENT, _TEMPERATURE_AGREEMENT, _WALL_AGREEMENT = 1.0e-7, 1.0e-7, 1.0e-7
 _PASSES = 60
@@ -82,6 +92,13 @@ class ChannelError(ValueError):
 # =============================================================================
 # the coolant
 # =============================================================================
+
+class CoolantEquation(StrEnum):
+    """Which equation gives the coolant-side coefficient."""
+
+    FILM = "film"                        # Colburn, properties at the film temperature
+    HYDROGEN = "hydrogen"                # NASA TN D-4332, bulk properties and the wall-to-bulk ratio
+
 
 @dataclass(frozen=True, slots=True)
 class CoolantState:
@@ -257,11 +274,23 @@ def colburn_coefficient(film: CoolantState, mass_flux: float, diameter: float) -
     """h_c, W/(m^2 K), with properties at the film temperature.
 
     High for a cold gas on a hot wall: NASA's hydrogen data ask for the film's density in the Reynolds
-    number, not the mass flux (``V3_SOURCES.md`` section 4).
+    number, not the mass flux (``V3_SOURCES.md`` section 4). Hydrogen has :func:`hydrogen_coefficient`.
     """
     return (COLBURN_CONSTANT * film.conductivity / diameter
             * (film.cp * film.viscosity / film.conductivity) ** 0.4
             * (mass_flux * diameter / film.viscosity) ** 0.8)
+
+
+@scientific_method("rocketforge.heat_transfer.hydrogen_coefficient",
+                   operation="coolant_side.hydrogen_heat_transfer_coefficient")
+@source("REF-NASA-TN-D-4332", where="p. 12, eqs. (19), (20)", review="equation_read",
+        note="below x/D = 3.4, the lowest of its range in fig. 2, the value at 3.4")
+def hydrogen_coefficient(bulk: CoolantState, mass_flux: float, diameter: float,
+                         wall_to_bulk: float, lengths_from_inlet: float) -> float:
+    """h_c of hydrogen, W/(m^2 K). ``wall_to_bulk`` is Twc/Tc, ``lengths_from_inlet`` x/D."""
+    exponent = _HYDROGEN_EXPONENT - _HYDROGEN_ENTRANCE / max(lengths_from_inlet, _SHORTEST_ENTRANCE)
+    # one and the same Dittus-Boelter form, here with the bulk state
+    return colburn_coefficient(bulk, mass_flux, diameter) * wall_to_bulk ** -exponent
 
 
 def _where(cell: ChannelCell) -> str:
@@ -337,7 +366,8 @@ def _bulk(coolant: Coolant, total_enthalpy: float, mass_flux: float, pressure: f
 
 def _wall(section: _Section, gas: HotGas, throat: Throat, wall: ChannelWall, coolant: Coolant,
           factor: float, temperature: float, bulk: CoolantState, pressure: float,
-          guess: float | None) -> tuple[float, float, float, float]:
+          guess: float | None, equation: CoolantEquation,
+          lengths_from_inlet: float) -> tuple[float, float, float, float]:
     """``(flux, gas-side wall, coolant-side wall, coolant-side coefficient)``."""
     cell, where = section.cell, _where(section.cell)
     if temperature >= section.recovery:
@@ -346,10 +376,14 @@ def _wall(section: _Section, gas: HotGas, throat: Throat, wall: ChannelWall, coo
 
     def sides(coolant_wall: float) -> tuple[float, float, float] | None:
         """``(flux, gas-side wall, coefficient)`` the coolant takes from this wall."""
-        film = coolant.state(0.5 * (temperature + coolant_wall), pressure)
-        if film is None:
-            return None
-        h = colburn_coefficient(film, section.mass_flux, section.diameter)
+        if equation is CoolantEquation.HYDROGEN:
+            h = hydrogen_coefficient(bulk, section.mass_flux, section.diameter,
+                                     coolant_wall / temperature, lengths_from_inlet)
+        else:
+            film = coolant.state(0.5 * (temperature + coolant_wall), pressure)
+            if film is None:
+                return None
+            h = colburn_coefficient(film, section.mass_flux, section.diameter)
         wetted = section.width + 2.0 * cell.depth * fin_efficiency(h, cell.depth, wall)
         flux = h * (coolant_wall - temperature) * wetted / section.pitch
         return flux, coolant_wall + flux * wall.thickness / wall.conductivity, h
@@ -432,11 +466,13 @@ def _friction(section: _Section, wall: ChannelWall, bulk: CoolantState) -> tuple
 
 def march_channel(gas: HotGas, throat: Throat, passes: Sequence[ChannelPass], wall: ChannelWall,
                   coolant: Coolant, *, coolant_flow: float, inlet_temperature: float,
-                  inlet_pressure: float, gas_side_factor: float = 1.0) -> ChannelResult:
+                  inlet_pressure: float, gas_side_factor: float = 1.0,
+                  equation: CoolantEquation = CoolantEquation.FILM) -> ChannelResult:
     """The coolant from the inlet manifold through every pass to the outlet manifold.
 
     ``inlet_pressure`` is at rest. Each pass starts and ends at rest, and the
-    velocity head at its end counts as kept.
+    velocity head at its end counts as kept. ``equation`` is the coolant side's;
+    ``coolant.coolant_equation`` names the one of a propellant.
     """
     for name, value in (("coolant flow", coolant_flow), ("inlet temperature", inlet_temperature),
                         ("inlet pressure", inlet_pressure), ("gas-side factor", gas_side_factor)):
@@ -454,12 +490,14 @@ def march_channel(gas: HotGas, throat: Throat, passes: Sequence[ChannelPass], wa
     enthalpy, manifold = inlet.enthalpy, inlet_pressure
     temperature, hot = inlet_temperature, None
     flux: float | None = None
+    travelled = 0.0                      # hydraulic diameters from the coolant inlet
     for number, passage in enumerate(passes, 1):
         # at rest in the manifold: no velocity, no mass flux, no friction behind
         pressure, velocity, mass_flux, half_loss = manifold, 0.0, 0.0, 0.0
         for cell in passage.cells:
             section = _section(cell, gas, throat, wall, coolant_flow / passage.channels)
             share = cell.area * passage.channels / cell.channels_around
+            lengths = section.length / section.diameter
 
             def station(half_heat: float) -> tuple[float, ...]:
                 p, t = pressure, temperature
@@ -477,7 +515,7 @@ def march_channel(gas: HotGas, throat: Throat, passes: Sequence[ChannelPass], wa
                     if abs(new - p) <= _PRESSURE_AGREEMENT * inlet_pressure:
                         return (new, t, u, loss, re, bulk.density,
                                 *_wall(section, gas, throat, wall, coolant, gas_side_factor, t,
-                                       bulk, new, hot))
+                                       bulk, new, hot, equation, travelled + 0.5 * lengths))
                     p = new
                 raise ChannelError(f"no steady coolant flow {_where(cell)}: it reaches its speed of "
                                    "sound")
@@ -488,6 +526,7 @@ def march_channel(gas: HotGas, throat: Throat, passes: Sequence[ChannelPass], wa
             pressure, temperature, velocity, half_loss, reynolds, density = found[:6]
             flux, gas_wall, hot, coefficient = found[6:]
             mass_flux = section.mass_flux
+            travelled += lengths
             enthalpy += flux * share / coolant_flow
             stations.append(ChannelStation(
                 number, cell.x, cell.area_ratio, share, flux, gas_wall, hot, temperature, pressure,

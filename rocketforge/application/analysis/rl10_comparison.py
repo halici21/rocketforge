@@ -66,6 +66,7 @@ from rocketforge.engineering.heat_transfer import (
     Throat,
     channel_passes,
     channel_width,
+    coolant_equation,
     coolant_fluid,
     coolant_outlet,
     heat_flux,
@@ -489,7 +490,8 @@ def _channel_run(provider: Any, hydrogen: Any, gas: HotGas, inputs: ConceptInput
     return march_channel(
         gas, Throat(2.0 * radius, inputs.cooling.throat_curvature * radius), passes, wall,
         FluidCoolant(provider, hydrogen), coolant_flow=_si(inlet.flow, "lb/s"),
-        inlet_temperature=_si(inlet.total_temperature, "R"), inlet_pressure=_si(inlet.total_pressure, "psia"))
+        inlet_temperature=_si(inlet.total_temperature, "R"), inlet_pressure=_si(inlet.total_pressure, "psia"),
+        equation=coolant_equation("LH2"))
 
 
 def _channel_rows(found: ChannelResult) -> dict[str, tuple[float, str]]:

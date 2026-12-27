@@ -38,12 +38,14 @@ from rocketforge.engineering.heat_transfer import (
     ChannelStation,
     ChannelWall,
     ConstantCoolant,
+    CoolantEquation,
     FluidCoolant,
     HeatFluxError,
     HotGas,
     Throat,
     channel_passes,
     channel_width,
+    coolant_equation,
     coolant_fluid,
     march_channel,
     sound_speed,
@@ -73,6 +75,15 @@ NO_CONTOUR = "no LIQ-14 nozzle contour to lay the channel on"
 LIQUID_VELOCITY, GAS_MACH = 61.0, 0.3
 #: NASA SP-8087 p. 62: coolant-side wall, 850 °F against coking, 600 °F against detonation.
 COOLANT_WALL_LIMITS = {"RP-1": (728.0, "coking"), "A-50": (589.0, "detonation")}
+#: NASA TN D-4332: hydrogen's data leave the film equation above this wall-to-bulk ratio (p. 6), and they
+#: scatter about its own equation for such an inlet (pp. 1, 14; parahydrogen's cp peaks at 42 K and 3.65 MPa).
+FILM_EQUATION_RATIO = 3.5
+NEAR_CRITICAL_PRESSURE, NEAR_CRITICAL_TEMPERATURE = (1.286e6, 3.65e6), 42.0
+EQUATION_NOTES = {
+    CoolantEquation.FILM: "Colburn's equation with properties at the film temperature",
+    CoolantEquation.HYDROGEN: "NASA TN D-4332's equation for hydrogen in heated tubes; 87 % of its data "
+                              "lie within 25 % of it",
+}
 #: Two losses closer than this are one.
 LOSS_AGREEMENT = 0.01
 
@@ -132,6 +143,7 @@ class Channel:
     refusal: str = ""                    # and the whole of it, in one row
     mach: float | None = None            # at the fastest station
     model: str = ""
+    equation: CoolantEquation = CoolantEquation.FILM
 
     def _at(self, x: float, area_ratio: float) -> tuple[ChannelStation, ...]:
         """The stations without area there, one for each pass."""
@@ -204,10 +216,11 @@ def build_channel(basis: "ConceptBasis", inputs: ConceptInputs, contour: "Contou
     if channel.route is ChannelRoute.PASS_AND_A_HALF:
         needed.insert(0, ("inlet_area_ratio", "area ratio where the coolant enters"))
     missing += [f"{name} not stated" for key, name in needed if getattr(channel, key) is None]
-    coolant, model = None, ""
+    coolant, model, equation = None, "", CoolantEquation.FILM
     if cooling.coolant is not None:
         propellant = getattr(basis.sizing.definition.point, cooling.coolant)
         coolant, why, model = _coolant(cooling, channel, propellant)
+        equation = coolant_equation(propellant)
         if why:
             missing.append(why)
     if missing:
@@ -230,12 +243,13 @@ def build_channel(basis: "ConceptBasis", inputs: ConceptInputs, contour: "Contou
             _wall(channel), coolant,
             coolant_flow=cooling.coolant_share * basis.sizing.value(f"{cooling.coolant}_mass_flow"),
             inlet_temperature=cooling.inlet_temperature, inlet_pressure=cooling.inlet_pressure,
-            gas_side_factor=1.0 if cooling.bartz_factor is None else cooling.bartz_factor)
+            gas_side_factor=1.0 if cooling.bartz_factor is None else cooling.bartz_factor,
+            equation=equation)
         fastest = max(result.stations, key=lambda s: s.velocity)
         sound = sound_speed(coolant, fastest.coolant_temperature, fastest.pressure)
     except (ChannelError, HeatFluxError, FluidError, InputError) as error:
         return Channel(gas, gas_why, why=NO_SOLUTION, refusal=str(error), model=model)
-    return Channel(gas, gas_why, result, model=model,
+    return Channel(gas, gas_why, result, model=model, equation=equation,
                    mach=None if sound is None else fastest.velocity / sound)
 
 
@@ -317,7 +331,7 @@ def channel_rows(basis: "ConceptBasis", inputs: ConceptInputs, channel: Channel 
                         note="the hotter pass" if passes > 1 and len(channel.throat()) > 1 else "")
         ledger.computed("throat_coolant_wall", throat.coolant_wall, "")
         ledger.computed("throat_coefficient", throat.coefficient, "",
-                        note="Colburn's equation with properties at the film temperature")
+                        note=EQUATION_NOTES[channel.equation])
         gas_side = max(stations, key=lambda s: s.gas_wall)
         ledger.computed("highest_gas_wall", gas_side.gas_wall, "",
                         note=_place(gas_side, passes) + "; NASA TM-107318 puts such predictions at "
@@ -391,6 +405,23 @@ def channel_warnings(record: ConceptRecord) -> tuple[ConceptWarning, ...]:
         out.append(ConceptWarning("COOLANT_TOO_FAST",
                                   f"The coolant reaches {velocity:,.0f} m/s. NASA SP-8087 (p. 62) "
                                   "keeps a liquid below 61 m/s."))
+    side = record.row("channel.throat_coefficient")
+    if side is not None and side.known and side.note == EQUATION_NOTES[CoolantEquation.FILM]:
+        ratio = max((p.coolant_wall / p.coolant_temperature for p in record.profile), default=0.0)
+        if ratio > FILM_EQUATION_RATIO:
+            out.append(ConceptWarning(
+                "COOLANT_SIDE_UNTESTED",
+                f"The coolant-side wall reaches {ratio:.1f} times the coolant's temperature. NASA's "
+                f"hydrogen data leave this record's coolant equation above {FILM_EQUATION_RATIO:g} (TN "
+                "D-4332, p. 6); above it the equation showed hydrogen's wall too cold."))
+    elif side is not None and side.known:
+        pressure, inlet = value("cooling.coolant_inlet_pressure"), value("cooling.coolant_inlet_temperature")
+        if (pressure is not None and inlet is not None and inlet < NEAR_CRITICAL_TEMPERATURE
+                and NEAR_CRITICAL_PRESSURE[0] <= pressure <= NEAR_CRITICAL_PRESSURE[1]):
+            out.append(ConceptWarning(
+                "COOLANT_NEAR_CRITICAL",
+                f"The hydrogen enters at {inlet:,.0f} K and {bar_text(pressure)}, near its critical point. "
+                "Only 40 % of NASA's data there lie within 25 % of the coolant equation (TN D-4332, p. 14)."))
     row, wet = record.row("cooling.coolant"), value("channel.highest_coolant_wall")
     if row is not None and wet is not None:
         published = next((v for name, v in COOLANT_WALL_LIMITS.items()
