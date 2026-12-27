@@ -17,7 +17,8 @@ wall: wall temperature on both sides, heat flux, coolant temperature and coolant
 | [TR] | JPL TR 32-387, through LIQ-9 | gas side |
 | Colebrook, through `engineering.line` | friction | |
 
-Sutton & Biblarz chapter 8 has still not been read, and is not cited.
+Sutton & Biblarz, 9th ed., chapter 8, was read later, for V3 (2026-12-27). Its Eq. 8-24 (p. 318) is Colburn's equation
+with Pr^(1/3) in place of Pr^0.4 and the same 0.023; the two differ by Pr^(1/15), under 4 % for Pr from 0.6 to 1.7.
 
 ## 2. Inputs
 
@@ -147,6 +148,9 @@ converges with the second. 16 points per piece of wall are used; 48 move the RL1
   thrown against the hot wall, which is so at the throat, minus where it is thrown off it. [SP] p. 61 allows the
   increase for gases, advises against it for liquids, and asks for the decrease. Left out: the throat is computed too
   hot, and the bend between chamber and cone too cool.
+- **A hot wall and a cold gas.** This is the largest one, and it errs on the unsafe side. The equation of §3.3 is the one
+  [RL10] prints, but NASA's hydrogen measurements do not support it when the wall is much hotter than the coolant. See
+  [V3_SOURCES.md](V3_SOURCES.md) §4: the coefficient is 1.7 to 2.9 times that of NASA TN D-4332 along most of the channel.
 - **Entrance effect**: the coefficient is too low just behind the inlet.
 - **Tubes.** A wall of round tubes has more hot surface than a smooth one ([RL10] p. 123). Table 2.4.1 there prints an
   effective 7200 in²; the smooth wall has about 4200 in².

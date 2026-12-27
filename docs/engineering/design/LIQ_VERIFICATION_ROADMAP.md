@@ -1,8 +1,9 @@
 # LIQ verification roadmap
 
 Status: the owner approved V1 on 2026-12-24; it is in [V1_PHASE_AGREEMENT.md](V1_PHASE_AGREEMENT.md). The owner approved V2
-on 2026-12-26; it is in [V2_TEST_AUDIT.md](V2_TEST_AUDIT.md). V3 to V6 are PROPOSED and have not started. Section 1 is the
-state before V1.
+on 2026-12-26; it is in [V2_TEST_AUDIT.md](V2_TEST_AUDIT.md). The owner approved V3 on
+2026-12-27; it is in [V3_SOURCES.md](V3_SOURCES.md). V4 to V6 are PROPOSED and have not started. Section 1 is the state
+before V1.
 
 Three questions for LIQ-1 to LIQ-18:
 
@@ -38,7 +39,7 @@ real density of the same propellant. With methane:
 | 900 kg/m³ | 420.6 kg/m³ | 2.26 MW | **none** |
 
 **The source notes disagree.** LIQ-5 and LIQ-6 cite Sutton sections 8.1, 8.2, 8.9 and 10.4 with equation numbers. LIQ-15
-and LIQ-16 say that chapters 8 and 10 were not read. Which pages were opened is not recorded in one place.
+and LIQ-16 say that chapters 8 and 10 were not read. Which pages were opened is not recorded in one place. *(Settled in V3.)*
 
 ## 2. Phases
 
@@ -120,4 +121,4 @@ Done when each main output has a stated difference, or says that it has never be
 | R1 | Start with V1, after `fix/condensed-products` is merged? | Yes |
 | R2 | A contradiction such as the density: warn or refuse? | Warn, and refuse only what physics forbids |
 | R3 | Install `coverage` (V2) and Cantera (V5) in a separate environment? | Yes, outside the application's environments |
-| R4 | Sutton & Biblarz, 9th ed.: can the owner supply chapters 8 and 10? | Needed for V3 |
+| R4 | Sutton & Biblarz, 9th ed.: can the owner supply chapters 8 and 10? | Done: the owner's copy was read for V3 |
