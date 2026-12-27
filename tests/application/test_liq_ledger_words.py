@@ -18,6 +18,7 @@ import test_engine_power as power_tests  # noqa: E402
 import test_engine_turbopump as pump_tests  # noqa: E402
 
 from rocketforge.application.analysis import engine_agreement_service as agreement
+from rocketforge.application.analysis import fluid_property_provider as fluids
 from rocketforge.application.analysis import chamber_geometry_service as geometry_service
 from rocketforge.application.analysis import engine_concept_service as service
 from rocketforge.application.analysis import chamber_sizing_service as sizing_service
@@ -192,6 +193,16 @@ def test_a_feed_network_is_current_unless_it_is_said_to_be_stale(stub_gateway):
     assert basis.feed_state is FeedState.CURRENT
 
 
+def test_without_an_installed_fluid_model_no_stored_density_is_claimed(stub_gateway, monkeypatch):
+    absent = fluids.FluidProviderAvailability(installed=False, label="x", library_version="", backend="",
+                                              detail="Install it.")
+    monkeypatch.setattr(fluids, "availability", lambda: absent)
+    r = agreement_tests.recorded(cooling=CoolingInputs(), pump=agreement_tests.TurbopumpInputs())
+    for key in ("stored_density", "stored_vapour_pressure"):
+        row = r.row(f"closure.{key}.fuel")
+        assert not row.known and row.reason == "Install it."
+
+
 @agreement_tests.requires_real
 def test_a_stored_density_without_a_pressure_says_which_pressure():
     r = agreement_tests.recorded(power=replace(power_tests.POWER, fuel_inlet_pressure=None), cooling=CoolingInputs(),
@@ -238,8 +249,6 @@ def test_power_inputs_belong_to_an_engine_with_a_modelled_cycle(stub_gateway):
 
 
 def test_the_pair_table_of_an_injector_has_one_unit_for_each_row(stub_gateway):
-    import test_injector as injector_tests
-
     result = injector_tests.study(injector_tests.sizing())
     for row in injector_service.pair_rows(result):
         assert row["unit"] == injector_service.DISPLAY[row["key"]][0]
