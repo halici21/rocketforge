@@ -266,7 +266,8 @@ def test_a_contraction_below_three_is_a_warning_not_a_refusal():
 
 def test_an_unusual_l_star_is_information_only():
     low, high = TYPICAL_BIPROPELLANT_L_STAR
-    for value in (0.5, 4.0):
+    assert (low, high) == (0.8, 3.0)                       # as LIQ-5's document quotes them
+    for value in (0.5, 0.79, 3.01, 4.0):
         solution = chamber(l_star=value)
         assert solution.status is Status.OK
         assert codes(solution) == ["CHARACTERISTIC_LENGTH_OUTSIDE_TYPICAL"]

@@ -51,7 +51,7 @@ def channel_passes(ahead: ConvergingWall, behind: DivergingWall | None, *, route
                    inlet_area_ratio: float | None = None,
                    nodes: int = CHANNEL_NODES) -> tuple[ChannelPass, ...]:
     """``channels`` are those around the throat; two passes share them."""
-    if channels < 1 or cooled_area_ratio < 1.0:
+    if channels < 1 or not 1.0 <= cooled_area_ratio < math.inf:
         raise ValueError("a channel count of 1 or above and a cooled area ratio of 1 or above")
     if cooled_area_ratio > 1.0 and (behind is None or depths.end is None):
         raise ValueError("a wall cooled behind the throat needs that wall and a depth at its end")
