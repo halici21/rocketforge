@@ -97,7 +97,8 @@ Every relation is cited to an edition, chapter and equation number in the
 phase's own design document. The project's textbook source is Sutton &
 Biblarz, *Rocket Propulsion Elements*, 9th ed., already used by LIQ-1 to
 LIQ-6 and SYS-4. Chapter numbers below are where the topic is treated. The
-phase documents must confirm the equation numbers from the book.
+phase documents must confirm the equation numbers from the book. *(Done in V3,
+2026-12-27: [V3_SOURCES.md](V3_SOURCES.md).)*
 
 | Topic | Source | Rule |
 | --- | --- | --- |

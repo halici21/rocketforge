@@ -108,8 +108,9 @@ the γ the trade used for c\* and the nozzle. p0/c\* is the ideal LIQ-4 value.
   below it in the convergent section.
 - TR 32-387 p. 30 gives C = 0.0225 from its better boundary-layer solution,
   against 0.026, and says C moves about 10 % with the inlet boundary layer.
-  Its p. 72 leaves the choice of reference temperature open and proposes
-  factors of 1.3-1.8 on a different form for the chamber. None of that is
+  Its p. 72 favours the adiabatic wall temperature as the reference on a
+  different form, with factors of 1.3-1.8 in the chamber and contraction and
+  1.3-1.4 in the transonic region, falling to 1 near Mach 4. None of that is
   applied: no factor is chosen here.
 - NASA's thermocouples in a hydrogen-oxygen chamber put it 17 to 126 % high along
   the wall at 67 bar, and 40 % high at the throat near 21 bar
@@ -321,9 +322,9 @@ the returned heat on LIQ-4 and LIQ-6, and the expander turbine (LIQ-10).
 
 ## 10. For the owner
 
-The textbook citation is open as in LIQ-7 §5.1 and LIQ-8 §3.6: Sutton &
-Biblarz ch. 8 was not available. The relations here are cited to the two
-reports that were read.
+The relations here are cited to the two reports that were read. Sutton &
+Biblarz, 9th ed., prints the same Bartz equation as Eq. 8-22 (p. 313); it was
+opened for V3 (2026-12-27).
 
 ## 11. Implementation (2026-12-15)
 

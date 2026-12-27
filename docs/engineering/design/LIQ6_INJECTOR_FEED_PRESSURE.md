@@ -46,8 +46,14 @@ valve".
 
     p_gas − Δp_gas = p1 + Δp(piping, valves) + Δp_inj + Δp_j + ½ρv² − Laρ
 
-The text adds: "a good design should provide extra pressure drop margins"
-for calibration orifices.
+The sign of Laρ is ours. The book prints **+Laρ** in both equations, while its
+own text on the same page says that the static head "acts to augment the gas
+pressure". A head that helps the gas belongs on the other side, so it is
+subtracted here. The ledger does not use the term, so no number depends
+on it. *(Page opened again for V3, 2026-12-27.)*
+
+The next page (p. 424) adds: "A good design should provide extra pressure drop
+margins" for calibration orifices.
 
 ### The §8.9 worked example is √2 off its own Eq. 8-2
 
