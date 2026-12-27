@@ -292,9 +292,9 @@ def _check_room(passes: Sequence[ChannelPass], throat: Throat, wall: ChannelWall
     cells = [cell for passage in passes for cell in passage.cells]
     if any(not (math.isfinite(c.depth) and c.depth > 0.0) for c in cells):
         raise ValueError("the channel depth must be finite and above zero")
-    tight = min(cells, key=lambda c: math.sqrt(c.area_ratio) / c.channels_around)
-    width = channel_width(0.5 * throat.diameter * math.sqrt(tight.area_ratio),
-                          tight.channels_around, wall)
+    width, tight = min(((channel_width(0.5 * throat.diameter * math.sqrt(c.area_ratio),
+                                       c.channels_around, wall), c) for c in cells),
+                       key=lambda pair: pair[0])
     if not width > 0.0:
         raise ChannelError(
             f"no room for {tight.channels_around} channels {_where(tight)}: the pitch is "
