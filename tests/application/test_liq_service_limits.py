@@ -105,7 +105,7 @@ def test_a_light_engine_has_a_mass(full):
         assert [i.code for i in service.input_issues(inputs)] == codes
 
 
-def test_a_refusal_other_than_the_volume_keeps_its_own_words():
+def test_a_refusal_other_than_the_volume_keeps_its_own_words(stub_gateway):
     from rocketforge.engineering.chamber_geometry import cylindrical_conical_chamber
 
     refused = cylindrical_conical_chamber(-1.0, 1.0, 3.0, 0.5)

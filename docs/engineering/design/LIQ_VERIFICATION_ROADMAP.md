@@ -1,7 +1,7 @@
 # LIQ verification roadmap
 
 Status: the owner approved V1 on 2026-12-24; it is in [V1_PHASE_AGREEMENT.md](V1_PHASE_AGREEMENT.md). The owner approved V2
-on 2026-12-26; it is under way in [V2_TEST_AUDIT.md](V2_TEST_AUDIT.md). V3 to V6 are PROPOSED and have not started. Section 1 is the
+on 2026-12-26; it is in [V2_TEST_AUDIT.md](V2_TEST_AUDIT.md). V3 to V6 are PROPOSED and have not started. Section 1 is the
 state before V1.
 
 Three questions for LIQ-1 to LIQ-18:

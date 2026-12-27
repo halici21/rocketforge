@@ -7,13 +7,16 @@ methods of their records. The roadmap's count of 56 included three functions tha
 
 ## 1. Result
 
-**The physics part is finished. The service part is not, and the full suite has not run on this branch.**
+**V2 is finished.** The full suite on this branch, on 2026-12-27: 13 900 tests, 13 875 passed, 25 skipped, none failed (five
+processes, 647 s). `test_liq_file_identity.py` was written during that run and passes on its own. In the environment without NASA CEA and CoolProp the
+eleven new files pass too, with 4 skipped.
 
-- Physics: every function has a test of class A, B or C, counting the unit check. Of 2306 faults the tests now catch 2168
-  (94.0 %, 86.5 % before). The other 138 are explained in section 4.
+- Physics: every function has a test of class A, B or C, counting the unit check. Of 2306 faults the tests now catch 2162
+  (93.8 %, 86.5 % before). The other 144 are explained in section 4.
 - Three defects found and fixed (section 6). None changes a value of a valid design.
-- Services and records: at least 2086 of 2395 faults are caught (84.1 % before). **The rest is not classified**, and the tool
-  that counted them reports some caught faults as not caught (section 4).
+- Services and records: 2218 of 2395 faults are caught (92.6 %, 84.1 % before). The other 177 are explained in
+  section 4. No defect was found there.
+- 591 new test cases in eleven new files.
 
 ## 2. Where each expected value comes from
 
@@ -95,8 +98,8 @@ outcomes. A condition with several parts has a branch for each part.
 
 | | Lines before | Lines after | Branches before | Branches after |
 | --- | --- | --- | --- | --- |
-| six engineering packages | 97.7 % | 99.1 % (1293 of 1305) | 89.0 % | 93.4 % (854 of 914) |
-| services and records | 95.8 % | not measured again | 87.9 % | not measured again |
+| six engineering packages | 97.7 % | 99.1 % (1293 of 1305) | 89.0 % | 93.5 % (810 of 866) |
+| services and records | 95.8 % | 96.6 % (4438 of 4595) | 87.9 % | 89.7 % (3473 of 3872) |
 
 Most of the physics branches that stay open guard against a fluid model that answers one call and fails the next.
 
@@ -107,11 +110,12 @@ A script changed one operator, comparison, constant or condition at a time: `+` 
 
 | Packages | Faults | Caught before V2 | Caught now |
 | --- | --- | --- | --- |
-| six engineering packages | 2306 | 1994 (86.5 %) | 2168 (94.0 %) |
+| six engineering packages | 2306 | 1994 (86.5 %) | 2162 (93.8 %) |
 | their module constants | 57 | not measured | 30 |
-| services and records | 2395 | 2015 (84.1 %) | at least 2086 (87.1 %); not finished |
+| services and records | 2395 | 2015 (84.1 %) | 2218 (92.6 %) |
+| their module tables, properties and constants | 502 | not measured | 430 |
 
-Seven of the 2168 make a search run for ever; the run's time limit stopped them.
+Seven of the 2162 make a search run for ever; the run's time limit stopped them.
 
 ### What was not caught, and is now
 
@@ -126,14 +130,28 @@ Seven of the 2168 make a search run for ever; the run's time limit stopped them.
   rounding residual and only ever met one.
 - **The typical L\* range.** Its two limits, 0.8 m and 3.0 m, could move without a failure.
 
-### What is still not caught
+In the services the gaps were of another kind: the numbers had tests, the words around them had none. A unit, a note, the
+reason of an open row or the order of a table could change without a failure. The new files, by theme:
 
-138 of the 2306, and 27 of the 57 constants. None is a gap:
+| File in `tests/` | What it checks |
+| --- | --- |
+| `engine/test_liq_record_domains.py` | the domain of every number a concept record holds, stated by hand |
+| `application/test_liq_service_limits.py` | the limits of the inputs and records of LIQ-3 to LIQ-7 |
+| `application/test_liq_display_tables.py` | unit, scale, group and step of every input and row on the pages |
+| `application/test_liq_ledger_words.py` | which rows, reasons, notes and warnings the ledger shows |
+| `application/test_liq_cycle_details.py` | loops, reasons and notes of the cycles, the turbines and the closure |
+| `application/test_liq_wall_details.py` | the drawn and the exported wall, its channel, the analysis package |
+| `application/test_liq_study_details.py` | the sensitivity study's slopes, ends, bars and progress |
+| `application/test_liq_file_identity.py` | how the identity of a saved record is made; another way would make every old file look changed |
+
+### What is still not caught: physics
+
+144 of the 2306, and 27 of the 57 constants. None is a gap:
 
 | Group | Number | Why it is no gap |
 | --- | --- | --- |
 | compared with the real code on random cases | 115 | 45 channels, 120 coolant outlets, 480 pump, turbine and balance cases, 237 walls: the same refusals, and values within 2e-6. Two exceptions are below |
-| the marched nozzle flow | 19 | numerical choices of the scheme. They move the efficiency by at most 2.2e-5 and the exit wall pressure by at most 0.5 %. The grid itself, 60 against 120 cells, moves them by 8e-5 and 2.2 % |
+| the marched nozzle flow | 25 | numerical choices of the scheme. They move the efficiency by at most 4.4e-5 and the exit wall pressure by at most 0.9 %. The grid itself, 60 against 120 cells, moves them by 8e-5 and 2.2 % |
 | by reasoning | 4 | `<` against `<=` where one number decides, and the Mach number 1 that the search also finds at A/At = 1 |
 | constants | 27 | tolerances, iteration limits, numbers of steps and nodes, changed by 5 % or by one |
 
@@ -141,17 +159,33 @@ The two exceptions place the intervals of `PumpCurve` elsewhere. With an ideal g
 work then moves by up to 2e-3. For real liquids the interpolation is within 3e-7 of the direct integral: hydrogen at 21 and
 28 K and methane at 112 K, from 40 to 450 bar.
 
-### Services and records: open
+### What is still not caught: services and records
 
-New tests check what the pages show: `test_liq_service_gaps.py`, `test_liq_service_gaps_2.py` and `test_liq_display_tables.py`
-in `tests/application`.
+177 of the 2395. They were classed by reading the code, not by a random comparison as in the physics. None changes what a
+page or a file says for a record that can exist:
 
-- **The tool misses some catches.** It swaps a function's code in memory. For the fault `passes > 1` to `passes <= 1` in
-  `engine_channel_service.py`, line 317, it reported "survived"; the same fault written into a file fails
-  `test_the_throat_names_the_hotter_pass_only_when_there_are_two`. The cause is not known. A "caught" is not in doubt, so the
-  counts are lower bounds. The physics count used the same tool.
-- Not classified: the service faults still reported as uncaught.
-- Not tried: about 250 faults in module tables, flags and default arguments, which need a file for each fault.
+| Group | Number | Why it is no gap |
+| --- | --- | --- |
+| `<` against `<=` between two computed numbers | 51 | they differ only where both numbers are equal to the last digit |
+| a condition inside an `assert` | 45 | the assert repeats, for the type checker, what the lines above it have made sure of |
+| the form of the JSON text | 22 | indent, the escaping of letters that no record content has, and `allow_nan` where a record refuses such a number before |
+| a case that cannot occur | 24 | for example "the throat area or the throat diameter is missing": both are there or neither is |
+| the same result by another way | 24 | for example `x * side` against `x / side` where `side` is 1 or -1 |
+| a number that has no weight there | 11 | for example a limit of 0.05 Pa in place of 0 for a pump's pressure rise |
+
+Of the 502 module faults, 58 change only the step of an input box by 5 %, and 14 change a tolerance, an iteration limit or a
+default value that no code uses.
+
+### Two errors of the tool itself
+
+- **Records kept between faults.** A helper of the tests, `test_engine_package.once()`, keeps finished records to save time.
+  The first runs did not empty it between two faults. A record made with the good code then hid a fault, and one made with a
+  fault could make the next fault look caught. Every result that could depend on it was repeated: six physics faults counted
+  as caught were not. All six are choices of the marched nozzle flow, in the group above. The count before V2 did not change
+  (234 results repeated).
+- **One fault that changed a comment.** In `engine_cooling_service.py`, line 460, the script replaced the letters "or" inside a
+  comment. The real change was made by hand, and a test catches it. The syntax trees of all other service faults were
+  compared with the real code: each of them differs.
 
 ## 5. Units
 
