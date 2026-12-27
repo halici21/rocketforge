@@ -7,7 +7,13 @@ methods of their records. The roadmap's count of 56 included three functions tha
 
 ## 1. Result
 
-@@RESULT@@
+**The physics part is finished. The service part is not, and the full suite has not run on this branch.**
+
+- Physics: every function has a test of class A, B or C, counting the unit check. Of 2306 faults the tests now catch 2168
+  (94.0 %, 86.5 % before). The other 138 are explained in section 4.
+- Three defects found and fixed (section 6). None changes a value of a valid design.
+- Services and records: at least 2086 of 2395 faults are caught (84.1 % before). **The rest is not classified**, and the tool
+  that counted them reports some caught faults as not caught (section 4).
 
 ## 2. Where each expected value comes from
 
@@ -103,7 +109,7 @@ A script changed one operator, comparison, constant or condition at a time: `+` 
 | --- | --- | --- | --- |
 | six engineering packages | 2306 | 1994 (86.5 %) | 2168 (94.0 %) |
 | their module constants | 57 | not measured | 30 |
-@@SERV@@
+| services and records | 2395 | 2015 (84.1 %) | at least 2086 (87.1 %); not finished |
 
 Seven of the 2168 make a search run for ever; the run's time limit stopped them.
 
@@ -134,6 +140,18 @@ Seven of the 2168 make a search run for ever; the run's time limit stopped them.
 The two exceptions place the intervals of `PumpCurve` elsewhere. With an ideal gas compressed up to 60 times, the interpolated
 work then moves by up to 2e-3. For real liquids the interpolation is within 3e-7 of the direct integral: hydrogen at 21 and
 28 K and methane at 112 K, from 40 to 450 bar.
+
+### Services and records: open
+
+New tests check what the pages show: `test_liq_service_gaps.py`, `test_liq_service_gaps_2.py` and `test_liq_display_tables.py`
+in `tests/application`.
+
+- **The tool misses some catches.** It swaps a function's code in memory. For the fault `passes > 1` to `passes <= 1` in
+  `engine_channel_service.py`, line 317, it reported "survived"; the same fault written into a file fails
+  `test_the_throat_names_the_hotter_pass_only_when_there_are_two`. The cause is not known. A "caught" is not in doubt, so the
+  counts are lower bounds. The physics count used the same tool.
+- Not classified: the service faults still reported as uncaught.
+- Not tried: about 250 faults in module tables, flags and default arguments, which need a file for each fault.
 
 ## 5. Units
 

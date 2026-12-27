@@ -52,6 +52,10 @@ is not feature-complete, so a 1.0.0 would overstate it — see
   recorded as not printed: 18,616 lb for `CFG-F1` and 7,750 lb for `CFG-RS25-SLS`.
 
 ### Fixed
+- Engine Concept, cooling channel: the narrowest station is found with the wall thickness counted, so a channel with no room
+  is refused by its width, not as a "two-phase region near 0.0 K". An area ratio for the end of the cooled wall that is not
+  a number is refused; before, it was read as a wall cooled only to the throat. No value of a valid design changes.
+- Engine Concept, injector: no warning that one hole is larger than required when it is exactly large enough.
 - Thermochemistry, every page that uses a chamber or drive gas: soot is counted as a solid. The product list for
   carbon/hydrogen/oxygen held graphite among the gases, and NASA CEA then took it for a gas and still reported
   convergence. Fuel-rich LOX/RP-1 and LOX/CH4 gases change (LOX/RP-1 at O/F 0.4 and 100 bar: 15 % by mass of soot before, 36 % now);
@@ -71,6 +75,9 @@ is not feature-complete, so a 1.0.0 would overstate it — see
   colder than its pump delivers it.
 
 ### Changed
+- Tests of the liquid-engine relations: each function's evidence is classed, its units are checked by scaling, and the tests
+  were tried against faults put into the code. New tests cover what passed. See
+  [docs/engineering/design/V2_TEST_AUDIT.md](docs/engineering/design/V2_TEST_AUDIT.md).
 - Engine Concept: a liquid-hydrogen pump whose inlet temperature is stated now takes the real propellant's work in the
   power balance of every cycle, in place of a constant density. This changes the computed power of such engines; record
   them again to get the new values. Other propellants are unchanged. See
