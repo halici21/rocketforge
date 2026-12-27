@@ -7,6 +7,7 @@ type-loader thread, which then waits for the GIL that the page switch holds.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import pathlib
@@ -89,7 +90,10 @@ def _run(*arguments: str) -> dict:
 
 def test_every_page_compiles():
     found = _run()
-    assert {"HardwareView3D.qml", "VehicleView3D.qml"} <= set(found)
+    views = {"HardwareView3D.qml", "VehicleView3D.qml", "TankView3D.qml"}
+    assert views <= set(found)
+    if importlib.util.find_spec("PySide6.QtQuick3D") is None:       # the pages do not load them then
+        assert all('"QtQuick3D" is not installed' in found.pop(name) for name in views)
     errors = {name: text for name, text in found.items() if text}
     assert errors == {}
 
