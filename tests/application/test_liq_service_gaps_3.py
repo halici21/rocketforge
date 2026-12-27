@@ -23,16 +23,20 @@ from test_liq_service_gaps import with_values  # noqa: E402
 
 from rocketforge.application.analysis import chamber_geometry_service, chamber_sizing_service
 from rocketforge.application.analysis import engine_channel_service as channel_service
+from rocketforge.application.analysis import engine_closed_cycle_service as closed_cycles
 from rocketforge.application.analysis import engine_concept_service as service
 from rocketforge.application.analysis import engine_package_service as package_service
+from rocketforge.application.analysis import engine_sensitivity_service as sensitivity
+from rocketforge.application.analysis.engine_power_service import DriveGas
 from rocketforge.application.analysis.engine_contour_service import RADIUS_TOLERANCE
 from rocketforge.application.analysis.engine_cooling_service import CORRELATION_NOTE
 from rocketforge.application.analysis.engine_envelope_service import CONTOUR_NOTE, LOSS_NOTE
 from rocketforge.engine.concept import ConceptInputs, MassBasis
 from rocketforge.engine.cooling_channel import ChannelRoute
 from rocketforge.engine.injector import Branch, DensitySource, HoleMode, InjectorStatus, LedgerLine, LossMode
-from rocketforge.engine.requirement import CyclePreference
-from rocketforge.engine.sensitivity import edge_offset, slope
+from rocketforge.engine.propellant_trade import MixtureRatioSource
+from rocketforge.engine.requirement import CyclePreference, FeedArchitecture
+from rocketforge.engine.sensitivity import SETTLED_FLOOR, Slope, edge_offset, settled, slope
 
 engine = package_tests.engine
 liquids = pump_tests.liquids
@@ -317,3 +321,99 @@ def test_an_injector_branch_that_contradicts_itself_is_refused(stub_gateway):
     for wrong in ({"ledger": branch.ledger}, {"quantities": branch.quantities, "unresolved": {}}):
         with pytest.raises(ValueError, match="carries no quantities and no ledger"):
             replace(branch, **{**empty, **wrong})
+
+
+def test_the_trades_question_takes_every_positive_pressure_and_mixture(stub_gateway):
+    definition = replace(sizing_tests.trade().definition, mixture_ratio=3.0,
+                         mixture_ratio_source=MixtureRatioSource.STUDY)
+    for key in ("chamber_pressure", "mixture_ratio"):
+        assert getattr(replace(definition, **{key: 0.001}), key) == 0.001
+        for bad in (0.0, float("nan"), float("inf")):
+            with pytest.raises(ValueError, match="finite and positive"):
+                replace(definition, **{key: bad})
+
+
+# ===========================================================================
+# closed cycles, the sensitivity study and the package
+# ===========================================================================
+
+def test_the_loop_ends_only_when_the_gas_of_every_turbine_agrees():
+    """Shaft 0 is settled after one pass. The gas of shaft 1 still depends on its pressure."""
+    from rocketforge.engineering.power_cycle.closed_cycle import Demand, PumpStage
+
+    def gas_at(index, pressures):
+        hot = 800.0 if index == 0 else 800.0 * (pressures[1] / 1.0e7) ** 0.4
+        return DriveGas(closed_cycles.C, hot, 6000.0, 1.3)
+
+    shafts = tuple((PumpStage(200.0, 1000.0, 0.7, 3.0e5, (Demand(5.0e5, 1.2, i),)),) for i in (0, 1))
+    found = closed_cycles._close((60.0, 60.0), (1.0e7, 1.0e7), (0.7, 0.7), shafts, 0.98, gas_at)
+    assert found.reason == "" and found.pressures[1] > 1.02e7
+    for i, gas in enumerate(found.gases):
+        assert gas.temperature == pytest.approx(gas_at(i, found.pressures).temperature,
+                                                rel=closed_cycles.PRESSURE_AGREEMENT)
+
+
+def test_a_preburner_of_an_engine_without_a_jacket_does_not_claim_its_heat(stub_gateway):
+    r = cycles.recorded(cycles.chain(cycles.STAGED), cycles.RICH)
+    note = cycles.row(r, "turbine_gas_temperature").note
+    assert "kJ/kg of pump work" in note and "pump work and jacket heat" not in note
+
+
+def test_the_open_cycle_rows_name_their_phase_and_the_others_do_not(stub_gateway):
+    for feed, cycle, note in ((FeedArchitecture.PUMP_FED, CyclePreference.AUTO, "filled by LIQ-8 or LIQ-10"),
+                              (FeedArchitecture.PRESSURE_FED, None, "")):
+        requirement = replace(concept_tests.BASE, feed=feed, cycle=cycle)
+        r = concept_tests.record(concept_tests.chain(requirement, with_feed=False), ConceptInputs())
+        assert {row.note for row in r.rows_of("cycle")} == {note}
+
+
+def test_settled_is_a_share_of_the_elasticity_at_any_size_of_the_input():
+    for x in (1.0e-6, 0.1, 10.0, 1.0e7):
+        assert settled(Slope(2.0, 2.015, 0), x, 0.0) and not settled(Slope(2.0, 2.025, 0), x, 0.0)
+        assert settled(Slope(2.0, 2.025, 0), x, 0.03 * x / SETTLED_FLOOR)
+
+
+def test_only_an_elasticity_has_a_bar(stub_gateway):
+    basis, _ = concept_tests.resolve(concept_tests.chain(power_tests.GG, with_feed=False))
+    r = service.record_concept(basis, ConceptInputs(power=power_tests.POWER))
+    found = sensitivity.SensitivityRun(basis, r, {}).run()
+    kinds = set()
+    for output in ("cycle.pump_power.fuel", "cycle.turbine_exit_pressure"):
+        lines = sensitivity.effect_rows(found, output)
+        assert max(abs(x["barFraction"]) for x in lines) == 1.0
+        for x in lines:
+            shown = x["elasticityText"] not in ("—", "0")
+            kinds.add(shown)
+            assert (x["barFraction"] != 0.0) == shown, x["inputKey"]
+    assert kinds == {True, False}
+
+
+def test_a_channel_station_a_few_millionths_away_is_not_the_records(engine):
+    good = package_tests.cooled(engine)
+    throat = engine.sizing.quantities["throat_diameter"] / 2.0
+    first, *rest = good.profile
+    for shift, withheld in ((0.2e-6, False), (3.0e-6, True)):
+        moved = package_service.build_package(replace(
+            good, profile=(first._replace(x=first.x + shift * throat), *rest)))
+        assert ("cooling_channel.csv" in dict(moved.absent)) == withheld, shift
+
+
+def test_a_table_that_is_absent_has_no_note_on_its_columns(engine):
+    package = package_service.build_package(concept_tests.record(engine, ConceptInputs()))
+    assert package_service.GAS in dict(package.absent)
+    assert not [n for n in package.notes if n.startswith(package_service.GAS)]
+
+
+def test_a_nozzle_wall_that_is_not_there_opens_a_wall_cooled_just_beyond_the_throat(engine):
+    r = contour_tests.recorded(
+        engine, contour=replace(contour_tests.CONTOUR, initial_angle=None),
+        cooling=replace(contour_tests.COOLING, cooled_area_ratio=1.02))
+    assert "initial wall angle" in r.row("cooling.heat_load").reason
+
+
+@channel_tests.requires_fluids
+def test_the_coolants_phases_are_named_once_when_they_are_the_same(engine):
+    r = cooling_tests.recorded(engine, replace(cooling_tests.COOLING, coolant_cp=None))
+    said = r.provenance["LIQ-9 coolant"].rsplit(", ", 1)[1]
+    ends = said.split(" to ")
+    assert len(ends) == len(set(ends)), said

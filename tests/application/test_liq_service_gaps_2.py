@@ -83,7 +83,8 @@ def test_the_gas_of_an_open_loop_is_marked_as_the_last_one_tried(staged):
     assert "last pressure tried" not in cycles.row(closed, "turbine_gas_temperature").note
     r = cycles.recorded(staged, replace(cycles.RICH, turbine_efficiency=0.05))
     assert cycles.row(r, "drive_pressure").state is cycles.U
-    assert "at the last pressure tried" in cycles.row(r, "turbine_gas_temperature").note
+    note = cycles.row(r, "turbine_gas_temperature").note
+    assert "chemical equilibrium assumed" in note and note.endswith("at the last pressure tried")
     for key in ("turbine_gas_cp", "turbine_gas_gamma"):
         assert "last pressure tried" not in cycles.row(r, key).note
 
