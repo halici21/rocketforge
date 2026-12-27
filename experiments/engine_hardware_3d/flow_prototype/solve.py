@@ -1,6 +1,6 @@
 """Prototype numbers: every value from the project's own solvers on master. Writes data.npz."""
 import sys, math, json, pathlib
-sys.path.insert(0, r"C:/Users/erayh/Documents/Python/rocket"); sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3])); sys.dont_write_bytecode = True
 import numpy as np
 from rocketforge.engineering.nozzle_contour import bell_wall, converging_wall
 from rocketforge.engineering.nozzle_contour import axisymmetric as ax

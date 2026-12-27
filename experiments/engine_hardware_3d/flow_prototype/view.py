@@ -1,5 +1,5 @@
 import sys, math, pathlib, pickle, time
-sys.dont_write_bytecode = True; sys.path.insert(0, r"C:/Users/erayh/Documents/Python/rocket")
+sys.dont_write_bytecode = True; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
 import numpy as np
 from PySide6.QtCore import QByteArray, QUrl, QTimer, Qt, QObject
 from PySide6.QtGui import QGuiApplication, QVector3D
