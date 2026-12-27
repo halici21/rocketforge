@@ -45,6 +45,9 @@ from rocketforge.application.analysis.fanno_controller import FannoController
 from rocketforge.application.analysis.prandtl_meyer_controller import PrandtlMeyerController
 from rocketforge.application.analysis.nozzle_controller import NozzleController
 from rocketforge.application.analysis.rayleigh_controller import RayleighController
+from rocketforge.application.analysis.vehicle_hardware_controller import (
+    VehicleHardwareController,
+)
 from rocketforge.application.analysis.vehicle_stability_controller import (
     VehicleStabilityController,
 )
@@ -94,6 +97,9 @@ from rocketforge.application.analysis.propellant_management_controller import (
 from rocketforge.application.analysis.tank_pressurization_controller import (
     TankPressurizationController,
 )
+from rocketforge.application.analysis.tank_hardware_controller import (
+    TankHardwareController,
+)
 from rocketforge.application.analysis.feed_network_controller import (
     FeedNetworkController,
 )
@@ -102,6 +108,9 @@ from rocketforge.application.analysis.engine_animation_controller import (
 )
 from rocketforge.application.analysis.engine_concept_controller import (
     EngineConceptController,
+)
+from rocketforge.application.analysis.engine_hardware_controller import (
+    EngineHardwareController,
 )
 from rocketforge.application.analysis.fluid_property_controller import (
     FluidPropertyController,
@@ -476,6 +485,12 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     qmlRegisterSingletonInstance(FeedNetworkController, QML_URI, 1, 0,
                                  "FeedNetwork", feed_network)
 
+    # Tank Hardware (HW-3). It draws the computed tanks, or an example, as solid
+    # parts; it reads those results and changes none of them.
+    tank_hardware = TankHardwareController(propellant_inventory, propellant_tanks, tank_pressurization, parent)
+    qmlRegisterSingletonInstance(TankHardwareController, QML_URI, 1, 0,
+                                 "TankHardware", tank_hardware)
+
     # Engine concept (LIQ-7). It reads the trade, sizing, geometry, injector
     # and, when consistent, the feed network, and records only from its
     # Record concept action; it adds no physics.
@@ -490,12 +505,24 @@ def build_engine(parent: QObject | None = None) -> tuple[QQmlApplicationEngine, 
     qmlRegisterSingletonInstance(EngineAnimationController, QML_URI, 1, 0,
                                  "EngineAnimation", engine_animation)
 
+    # Engine Hardware (HW-1): the recorded concept, or a shipped example, as solid
+    # parts with calculated sizes. It builds only while its page is open.
+    engine_hardware = EngineHardwareController(engine_concept, parent)
+    qmlRegisterSingletonInstance(EngineHardwareController, QML_URI, 1, 0,
+                                 "EngineHardware", engine_hardware)
+
     # Vehicle Stability (AER-1/AER-2): Barrowman CP, CG over the burn and the
     # static margin of a stated vehicle. Closed-form algebra; it evaluates on
     # a user action only (an example, an edit, the Mach number).
     vehicle_stability = VehicleStabilityController(parent)
     qmlRegisterSingletonInstance(VehicleStabilityController, QML_URI, 1, 0,
                                  "VehicleStability", vehicle_stability)
+
+    # Vehicle Hardware (HW-2): the vehicle in use, or a shipped example, as solid
+    # parts with calculated walls. It builds only while its page is open.
+    vehicle_hardware = VehicleHardwareController(vehicle_stability, engine_hardware, parent)
+    qmlRegisterSingletonInstance(VehicleHardwareController, QML_URI, 1, 0,
+                                 "VehicleHardware", vehicle_hardware)
 
     # Vehicle Sizing (AER-7): a rocket from its payload and apogee. It sizes
     # only on its Size action and hands the rocket to Vehicle Stability.

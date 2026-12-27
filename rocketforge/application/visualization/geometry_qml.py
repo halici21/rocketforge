@@ -10,13 +10,14 @@ change camera and node transforms, not vertex data.
 from __future__ import annotations
 
 import numpy as np
-from PySide6.QtCore import Property, QByteArray, Signal
+from PySide6.QtCore import Property, QByteArray, QObject, Signal
 from PySide6.QtGui import QVector3D
 from PySide6.QtQuick3D import QQuick3DGeometry
 
 from .geometry import DEFAULT_SEGMENTS, GeometryError, Mesh, profile_from_radius, revolve, ring
+from .solids import STRIDE
 
-__all__ = ["RFRevolvedGeometry", "RFRingGeometry", "mesh_cache_info"]
+__all__ = ["RFRevolvedGeometry", "RFRingGeometry", "RFSolidGeometry", "mesh_cache_info"]
 
 _CACHE: dict[tuple, Mesh] = {}
 _CACHE_LIMIT = 16
@@ -243,3 +244,79 @@ class RFRingGeometry(QQuick3DGeometry):
                     _CACHE.pop(next(iter(_CACHE)))
             _upload(self, mesh)
         self.update()
+
+
+class RFSolidGeometry(QQuick3DGeometry):
+    """A mesh that ``source.mesh(part)`` gives (``visualization.solids.MeshData``).
+
+    ``source`` announces another engine with its ``changed`` signal, and this object then fills its
+    own buffers again. It is never exchanged for another geometry: Qt 6.12 stops drawing a Model
+    whose ``geometry`` changes.
+    """
+
+    sourceChanged = Signal()
+    partChanged = Signal()
+    filledChanged = Signal()
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._source: QObject | None = None
+        self._part = ""
+        self._filled = False
+        self._mesh = None
+
+    def _get_source(self):
+        return self._source
+
+    def _set_source(self, value) -> None:
+        if value is self._source:
+            return
+        if self._source is not None:
+            self._source.changed.disconnect(self._rebuild)
+        self._source = value
+        if value is not None:
+            value.changed.connect(self._rebuild)
+        self._rebuild()
+        self.sourceChanged.emit()
+
+    source = Property(QObject, _get_source, _set_source, notify=sourceChanged)
+
+    def _get_part(self) -> str:
+        return self._part
+
+    def _set_part(self, value: str) -> None:
+        if value != self._part:
+            self._part = value
+            self._rebuild()
+            self.partChanged.emit()
+
+    part = Property(str, _get_part, _set_part, notify=partChanged)
+
+    def _get_filled(self) -> bool:
+        return self._filled
+
+    filled = Property(bool, _get_filled, notify=filledChanged)
+
+    def _rebuild(self) -> None:
+        mesh = self._source.mesh(self._part) if self._source is not None and self._part else None
+        if mesh is self._mesh and mesh is not None:
+            return
+        self._mesh = mesh
+        self.clear()
+        if mesh is not None and len(mesh.indices):
+            kind = QQuick3DGeometry.PrimitiveType
+            semantic = QQuick3DGeometry.Attribute
+            self.setVertexData(QByteArray(mesh.vertices.tobytes()))
+            self.setStride(4 * STRIDE)
+            self.setIndexData(QByteArray(mesh.indices.tobytes()))
+            self.setPrimitiveType(kind.Lines if mesh.lines else kind.Triangles)
+            for name, offset in ((semantic.PositionSemantic, 0), (semantic.NormalSemantic, 12),
+                                 (semantic.ColorSemantic, 24), (semantic.TexCoord0Semantic, 40)):
+                self.addAttribute(name, offset, semantic.F32Type)
+            self.addAttribute(semantic.IndexSemantic, 0, semantic.U32Type)
+            self.setBounds(QVector3D(*mesh.low), QVector3D(*mesh.high))
+        self.update()
+        filled = mesh is not None and len(mesh.indices) > 0
+        if filled != self._filled:
+            self._filled = filled
+            self.filledChanged.emit()

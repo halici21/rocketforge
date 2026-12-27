@@ -342,7 +342,7 @@ def test_playback_moves_the_cg_without_evaluating(run):
 
 
 def test_fin_page_computes_only_on_compute_and_applies_the_span(run):
-    assert run["fin_nav_index"] == run["family"][0][2]
+    assert run["fin_nav_index"] == run["family"][0][3]
     assert run["fin_computations_browsing"] == 0
     assert run["fin_computations_after_edit"] == 0
     assert run["fin_status_before"] == "Not computed"
@@ -354,7 +354,7 @@ def test_fin_page_computes_only_on_compute_and_applies_the_span(run):
 
 
 def test_control_page_computes_only_on_compute(run):
-    assert run["ctl_nav_index"] == run["family"][0][3]
+    assert run["ctl_nav_index"] == run["family"][0][4]
     assert run["ctl_computations_browsing"] == 0
     assert run["ctl_status_before"] == "Not computed"
     assert run["ctl_computations_after_compute"] == 1
@@ -365,7 +365,7 @@ def test_control_page_computes_only_on_compute(run):
 
 
 def test_pitch_page_computes_only_on_compute(run):
-    assert run["pitch_nav_index"] == run["family"][0][5]
+    assert run["pitch_nav_index"] == run["family"][0][6]
     assert run["pitch_computations_browsing"] == 0
     assert run["pitch_status_before"] == "Not computed"
     assert run["pitch_computations_after_compute"] == 1
@@ -382,7 +382,7 @@ def test_pitch_page_computes_only_on_compute(run):
 
 
 def test_flight_page_computes_only_on_compute(run):
-    assert run["flight_nav_index"] == run["family"][0][7]
+    assert run["flight_nav_index"] == run["family"][0][8]
     assert run["flight_computations_browsing"] == 0
     assert run["flight_status_before"] == "Not computed"
     assert run["flight_computations_after_compute"] == 1
@@ -399,7 +399,7 @@ def test_flight_page_computes_only_on_compute(run):
 
 
 def test_dispersion_page_runs_only_on_run(run):
-    assert run["disp_nav_index"] == run["family"][0][10]
+    assert run["disp_nav_index"] == run["family"][0][11]
     assert run["disp_started_browsing"] == 0
     assert run["disp_status_before"] == "Not run"
     assert run["disp_has_nominal"]

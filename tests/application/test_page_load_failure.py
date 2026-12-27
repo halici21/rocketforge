@@ -7,6 +7,7 @@ type-loader thread, which then waits for the GIL that the page switch holds.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import pathlib
@@ -37,7 +38,9 @@ def _drive(ui: pathlib.Path | None) -> dict:
     base = app_main.UI_DIR
     if ui is None:
         out = {}
-        for page in sorted((base / "pages").glob("*.qml")):
+        # the 3D views load only where there is a renderer, so no other test here would read them
+        views = [p for p in (base / "pages" / "hardware").glob("*View3D.qml")]
+        for page in sorted((base / "pages").glob("*.qml")) + sorted(views):
             component = QQmlComponent(engine, QUrl.fromLocalFile(str(page)))
             out[page.name] = component.errorString()
         return out
@@ -86,7 +89,12 @@ def _run(*arguments: str) -> dict:
 
 
 def test_every_page_compiles():
-    errors = {name: text for name, text in _run().items() if text}
+    found = _run()
+    views = {"HardwareView3D.qml", "VehicleView3D.qml", "TankView3D.qml"}
+    assert views <= set(found)
+    if importlib.util.find_spec("PySide6.QtQuick3D") is None:       # the pages do not load them then
+        assert all('"QtQuick3D" is not installed' in found.pop(name) for name in views)
+    errors = {name: text for name, text in found.items() if text}
     assert errors == {}
 
 

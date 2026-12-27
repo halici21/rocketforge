@@ -124,6 +124,11 @@ QtObject {
         { key: "engineanimation", label: "Engine Animation", page: "EngineAnimationPage.qml",
           computed: true, solverNote: "Teaching view of the Engine Concept record",
           computedNote: "Moving marks show direction only; values are the record's rows, and the lesson has none" },
+        // Engine Hardware (HW-1): the recorded concept, or a shipped example, as
+        // solid parts with calculated sizes, its coolant and its hot gas.
+        { key: "enginehardware", label: "Engine Hardware", page: "EngineHardwarePage.qml",
+          computed: true, solverNote: "Strength rules · LIQ-15 channel · 2-D nozzle flow",
+          computedNote: "Needed sizes are calculated and made sizes are the next half millimetre; fitting shapes are chosen" },
         // Propulsion System (SYS gates): what the stage carries and delivers to
         // the engine. Each computes only on its explicit Compute action.
         { key: "propellantinventory", label: "Propellant Inventory", page: "PropellantInventoryPage.qml",
@@ -138,6 +143,11 @@ QtObject {
         { key: "tankpressurization", label: "Tank Pressurization", page: "TankPressurizationPage.qml",
           computed: true, solverNote: "RocketForge tank pressurization · Sutton §6.4, §6.5",
           computedNote: "Regulated stored gas and blowdown with a perfect gas; autogenous and warm gas are intent only" },
+        // Tank Hardware (HW-3): the computed tanks, or a shipped example, as solid
+        // parts with calculated walls, their expulsion and their stress.
+        { key: "tankhardware", label: "Tank Hardware", page: "TankHardwarePage.qml",
+          computed: true, solverNote: "Pressure-vessel rules · Huzel and Huang ch. 8 · SYS-4 gas",
+          computedNote: "Needed walls are calculated and made walls are the next tenth of a millimetre; pressure loads only" },
         { key: "feednetwork", label: "Feed Network", page: "FeedNetworkPage.qml",
           computed: true, solverNote: "RocketForge feed network · engineering.line, Sutton Eqs. 11-6, 11-7",
           computedNote: "Series line losses from tank outlet to injector inlet; no cavitation, transients or pumps" },
@@ -156,6 +166,11 @@ QtObject {
         { key: "vehiclestability", label: "Vehicle Stability", page: "VehicleStabilityPage.qml",
           computed: true, solverNote: "RocketForge Barrowman static stability · OpenRocket techdoc ch. 3",
           computedNote: "Subsonic CP, CG over the burn and static margin; no drag, trajectory or control" },
+        // Vehicle Hardware (HW-2): the vehicle in use, or a shipped example, as
+        // solid parts with calculated walls, its burn and its flight loads.
+        { key: "vehiclehardware", label: "Vehicle Hardware", page: "VehicleHardwarePage.qml",
+          computed: true, solverNote: "Rigid-body flight loads · NASA SP-8007 shell buckling · NACA TN 4197",
+          computedNote: "Needed walls are calculated and made walls are the next tenth of a millimetre; below Mach 1, one instant" },
         // Fin Sizing & Flutter (AER-3): span for a target margin, fin load and
         // the NACA TN 4197 flutter screen; computes on its Compute action only.
         { key: "findesign", label: "Fin Sizing & Flutter", page: "FinDesignPage.qml",
@@ -254,7 +269,7 @@ QtObject {
             hasStatus: false,
             groups: [ { label: "", items: keys(["requirement", "propellanttrade", "chambersizing",
                                                  "chambergeometry", "injector", "engineconcept",
-                                                 "engineanimation"]) } ]
+                                                 "engineanimation", "enginehardware"]) } ]
         },
         {
             // The stage around the engine: inventory, tanks, propellant
@@ -262,14 +277,14 @@ QtObject {
             key: "propulsionsystem", label: "Propulsion System", short: "SYS", icon: "tank",
             hasStatus: false,
             groups: [ { label: "", items: keys(["propellantinventory", "tankgeometry", "propellantmanagement",
-                                                 "tankpressurization", "feednetwork"]) } ]
+                                                 "tankpressurization", "feednetwork", "tankhardware"]) } ]
         },
         {
             // The vehicle around the engine: geometry, mass, stability and,
             // in later AER phases, control (VEHICLE_AERO_CONTROL_SCOPE.md).
             key: "vehicle", label: "Vehicle", short: "VEH", icon: "rocket",
             hasStatus: false,
-            groups: [ { label: "", items: keys(["vehiclesizing", "vehiclestability", "findesign", "controlsurface", "actuators", "pitchcontrol", "piddesign",
+            groups: [ { label: "", items: keys(["vehiclesizing", "vehiclestability", "vehiclehardware", "findesign", "controlsurface", "actuators", "pitchcontrol", "piddesign",
                                                        "flightsimulation", "controlledflight", "threeaxiscontrol", "flightdispersion"]) } ]
         },
         {

@@ -278,7 +278,7 @@ CASES = [lengths, chamber, gas_side, coolant_side, cooling_channel, injector_sid
          pumps_and_turbines, real_fluids, similarity_numbers]
 
 #: Public functions whose inputs and result have no dimension, or that work in throat radii.
-WITHOUT_UNITS = {"combustion_pressure_ratio", "march_nozzle", "coolant_fluid"}
+WITHOUT_UNITS = {"combustion_pressure_ratio", "march_nozzle", "nozzle_field", "coolant_fluid"}
 
 
 @pytest.mark.parametrize("sizes", SYSTEMS, ids=("metre", "kilogram", "second", "kelvin", "all", "small numbers", "large numbers"))
