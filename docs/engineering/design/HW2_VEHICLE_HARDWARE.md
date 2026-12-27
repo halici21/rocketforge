@@ -1,6 +1,6 @@
 # HW-2: vehicle hardware in three dimensions
 
-Status: IMPLEMENTED on the local branch `design/engine-hardware-3d` (2026-12-27); not merged. Second section of the
+Status: IMPLEMENTED and merged into `master` (2026-12-27). Second section of the
 owner's request for realistic, interactive 3D "whose sizing is not made up" ([HW-1](HW1_ENGINE_HARDWARE.md) is the first).
 The decisions in §8 were taken under the owner's standing delegation.
 

@@ -1,6 +1,6 @@
 # HW-3: tank hardware in three dimensions
 
-Status: IMPLEMENTED on the local branch `design/engine-hardware-3d` (2026-12-27); not merged. Third section of the
+Status: IMPLEMENTED and merged into `master` (2026-12-27). Third section of the
 owner's request for realistic, interactive 3D "whose sizing is not made up" ([HW-1](HW1_ENGINE_HARDWARE.md) is the engine,
 [HW-2](HW2_VEHICLE_HARDWARE.md) the vehicle). The decisions in §8 were taken under the owner's standing delegation.
 

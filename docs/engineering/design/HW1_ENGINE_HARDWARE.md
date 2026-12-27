@@ -1,6 +1,6 @@
 # HW-1: engine hardware in three dimensions
 
-Status: IMPLEMENTED on the local branch `design/engine-hardware-3d` (2026-12-27); not merged. The owner asked for
+Status: IMPLEMENTED and merged into `master` (2026-12-27). The owner asked for
 realistic, interactive 3D designs "whose sizing is not made up", in every section. This is the first section: the thrust
 chamber. The decisions in §10 were taken under the owner's standing delegation.
 
