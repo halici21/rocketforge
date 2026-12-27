@@ -30,7 +30,7 @@ from rocketforge.application.analysis.engine_cooling_service import CORRELATION_
 from rocketforge.application.analysis.engine_envelope_service import CONTOUR_NOTE, LOSS_NOTE
 from rocketforge.engine.concept import ConceptInputs, MassBasis
 from rocketforge.engine.cooling_channel import ChannelRoute
-from rocketforge.engine.injector import HoleMode, LedgerLine, LossMode
+from rocketforge.engine.injector import Branch, DensitySource, HoleMode, InjectorStatus, LedgerLine, LossMode
 from rocketforge.engine.requirement import CyclePreference
 from rocketforge.engine.sensitivity import edge_offset, slope
 
@@ -288,3 +288,32 @@ def test_one_lost_step_on_either_side_gives_a_one_sided_slope():
         found = slope({**near, 4 * side: y[4 * side]}, 1.0)
         assert found is not None and found.side == side
         assert found.value == pytest.approx(0.01, rel=1e-3) and found.check == pytest.approx(0.01, rel=1e-3)
+
+
+def test_an_injector_record_keeps_each_branch_in_its_place(stub_gateway):
+    result = injector_tests.study(injector_tests.sizing())
+    for record in (result.definition, result):
+        for wrong in ({"oxidiser": record.fuel}, {"fuel": record.oxidiser}):
+            with pytest.raises(ValueError, match="in their own place"):
+                replace(record, **wrong)
+    assert result.definition.branch(Branch.FUEL) is result.definition.fuel
+    assert result.definition.branch(Branch.OXIDISER) is result.definition.oxidiser
+    basis = result.definition.basis
+    assert replace(basis, thrust=0.001).thrust == 0.001
+    for bad in (0.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="thrust"):
+            replace(basis, thrust=bad)
+
+
+def test_an_injector_branch_that_contradicts_itself_is_refused(stub_gateway):
+    result = injector_tests.study(injector_tests.sizing())
+    stated, branch = result.definition.oxidiser, result.oxidiser
+    for wrong in ({"density": None}, {"density_pressure": 1.0e6}, {"density_source": DensitySource.FLUID_MODEL}):
+        with pytest.raises(ValueError, match="a stated density carries its value"):
+            replace(stated, **wrong)
+    everything = dict.fromkeys((*branch.quantities, *branch.unresolved), "refused")
+    empty = dict(status=InjectorStatus.REFUSED, unresolved=everything, quantities={}, ledger=())
+    assert replace(branch, **empty).status is InjectorStatus.REFUSED
+    for wrong in ({"ledger": branch.ledger}, {"quantities": branch.quantities, "unresolved": {}}):
+        with pytest.raises(ValueError, match="carries no quantities and no ledger"):
+            replace(branch, **{**empty, **wrong})
