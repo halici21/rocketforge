@@ -13,7 +13,7 @@ import re
 import pytest
 
 from rocketforge.core.constants import STANDARD_GRAVITY as G0
-from rocketforge.engineering.heat_transfer.channel import CoolantState, FluidCoolant, colburn_coefficient, hydrogen_coefficient
+from rocketforge.engineering.heat_transfer.channel import CoolantState, FluidCoolant, colburn_coefficient, heated_tube_coefficient
 from rocketforge.engineering.heat_transfer.coolant import coolant_fluid
 from rocketforge.engineering.power_cycle.gas_generator import TurbineGas, turbine_expansion
 from rocketforge.engineering.turbomachinery.similarity import (
@@ -113,4 +113,4 @@ def test_how_far_the_coefficient_is_from_nasas_hydrogen_data(wall, ratio, within
     measured = (0.023 * bulk.conductivity / diameter * (bulk.cp * bulk.viscosity / bulk.conductivity) ** 0.4
                 * (flux * diameter / bulk.viscosity) ** 0.8 * (wall / bulk_temperature) ** -0.57)
     assert colburn_coefficient(film, flux, diameter) / measured == pytest.approx(ratio, rel=within)
-    assert hydrogen_coefficient(bulk, flux, diameter, wall / bulk_temperature, 1.0e9) == pytest.approx(measured, rel=1e-8)
+    assert heated_tube_coefficient(bulk, flux, diameter, wall / bulk_temperature, 1.0e9) == pytest.approx(measured, rel=1e-8)

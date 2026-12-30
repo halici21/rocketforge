@@ -185,7 +185,7 @@ def cooling_channel(u):
     return [(channel.channel_width(u(0.1, M), 240, metal(u)), M),
             (channel.fin_efficiency(u(4.0e4, COEFFICIENT), u(4.0e-3, M), metal(u)), ONE),
             (channel.colburn_coefficient(film(u), u(3.0e4, (-2, 1, -1, 0)), u(1.7e-3, M)), COEFFICIENT),
-            (channel.hydrogen_coefficient(film(u), u(3.0e4, (-2, 1, -1, 0)), u(1.7e-3, M), 4.0, 30.0), COEFFICIENT),
+            (channel.heated_tube_coefficient(film(u), u(3.0e4, (-2, 1, -1, 0)), u(1.7e-3, M), 4.0, 30.0), COEFFICIENT),
             (channel.sound_speed(IdealCoolant(u), u(300.0, KELVIN), u(1.0e7, PRESSURE)), SPEED),
             (result.heat, POWER), (result.enthalpy_rise, ENERGY), (result.pressure_loss, PRESSURE),
             (result.area, M2), (middle.x, M), (middle.gas_wall, KELVIN), (middle.velocity, SPEED),

@@ -74,7 +74,7 @@ measurement may state a factor, and the record shows it. This program proposes n
 Two equations, chosen by the coolant *(changed on 2026-12-27 by the owner's order, after [V3_SOURCES.md](V3_SOURCES.md) §4;
 until then every coolant had the second)*. G = ṁ/(N_p A) is the mass flux of one of the N_p channels of a pass.
 
-**Hydrogen.** NASA TN D-4332 (Taylor, 1968) p. 12, Eq. (20), fitted to ten investigations of hydrogen in heated tubes:
+**Hydrogen, and methane since 2026-12-31** ([METHANE_COOLANT_SIDE.md](METHANE_COOLANT_SIDE.md)). NASA TN D-4332 (Taylor, 1968) p. 12, Eq. (20), fitted to ten investigations of hydrogen in heated tubes:
 
     h_c = 0.023 (k_b/D_h) (cp_b μ_b/k_b)^0.4 (G D_h/μ_b)^0.8 (T_wc/T_c)^−(0.57 − 1.59/(x/D))
 
@@ -88,8 +88,8 @@ the fluid model.
 
     h_c = 0.023 (k_f/D_h) (cp_f μ_f/k_f)^0.4 (G D_h/μ_f)^0.8,   T_f = (T_c + T_wc)/2
 
-k_f, cp_f and μ_f are at T_f and the local static pressure. No measurement on methane or a hydrocarbon at a hot wall was
-found for it. Hydrogen's data leave this form above T_wc/T_c = 3.5 ([TN D-4332] p. 6), so the page warns there.
+k_f, cp_f and μ_f are at T_f and the local static pressure. No measurement of these coolants at a hot wall was
+compared with it. Hydrogen's data leave this form above T_wc/T_c = 3.5 ([TN D-4332] p. 6), so the page warns there.
 
 The channel is rectangular. Its width is what the rib leaves of the pitch, `w = 2π(r + t)/n − b` with n channels
 around that station, its depth is d, and `D_h = 2wd/(w + d)`. The floor and both ribs give heat to the coolant. A rib
@@ -207,7 +207,7 @@ as a line.
 | `WALL_OVER_LIMIT`, `WALL_LIMIT_NOT_STATED` | highest gas-side wall temperature against the stated limit |
 | `JACKET_LOSS_DIFFERS` | the computed loss and LIQ-6's stated term differ by more than 1 %. The pump discharge is built on LIQ-6's |
 | `COOLANT_TOO_FAST` | above Mach 0.3 ([SP] p. 62, gases); above 61 m/s for a coolant with stated properties ([SP] p. 62, liquids) |
-| `COOLANT_SIDE_UNTESTED` | the film equation with a coolant-side wall above 3.5 times the coolant's temperature somewhere. A record made before 2026-12-27 with hydrogen says so too: it holds the old equation's numbers |
+| `COOLANT_SIDE_UNTESTED` | the film equation with a coolant-side wall above 3.5 times the coolant's temperature somewhere. A record made before 2026-12-27 with hydrogen says so too: it holds the old equation's numbers. Also the heated-tube equation with methane that enters below 289 K and below 130 bar |
 | `COOLANT_NEAR_CRITICAL` | hydrogen's equation with an inlet between 1.29 and 3.65 MPa and below 42 K, where cp peaks at 3.65 MPa |
 | `COOLANT_WALL_ABOVE_PUBLISHED_LIMIT` | coolant-side wall above 728 K with RP-1 (coking) or 589 K with A-50 (detonation), [SP] p. 62 |
 

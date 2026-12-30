@@ -108,7 +108,7 @@ def codes(r):
 
 
 def solution(c, route=ChannelRoute.FROM_NOZZLE, factor=1.0, inlet_area_ratio=None,
-             depths=(4.0e-3, 2.5e-3, 5.0e-3), share=1.0, equation=CoolantEquation.FILM):
+             depths=(4.0e-3, 2.5e-3, 5.0e-3), share=1.0, equation=CoolantEquation.HEATED_TUBE):
     """The same channel, laid and marched from the upstream records."""
     q, g, point = c.sizing.quantities, c.geometry.quantities, c.sizing.definition.point
     metrics = c.trade.candidate(injector_tests.KEY).metrics
@@ -468,31 +468,32 @@ def test_published_coolant_side_limits(engine):
     assert renamed("A-50 (fuel)", 588.0) == [] and len(renamed("A-50 (fuel)", 590.0)) == 1
 
 
-def test_hydrogen_has_its_own_equation(engine, monkeypatch):
-    """The stub chain burns methane, so the propellant's name is exchanged for the coolant side only."""
+def test_the_coolant_chooses_the_equation(engine, monkeypatch):
+    """The stub chain burns methane, so another coolant's equation is exchanged for the coolant side only."""
     asked = []
 
-    def hydrogen(propellant):
+    def unmeasured(propellant):
         asked.append(propellant)
-        return CoolantEquation.HYDROGEN
+        return CoolantEquation.FILM
 
-    film = recorded(engine)
-    assert row(film, "throat_coefficient").note == "Colburn's equation with properties at the film temperature"
-    monkeypatch.setattr(channel_service, "coolant_equation", hydrogen)
     r = recorded(engine)
-    *_rest, result = solution(engine, equation=CoolantEquation.HYDROGEN)
-    assert asked == ["LCH4"]
-    assert value(r, "highest_gas_wall") == pytest.approx(max(s.gas_wall for s in result.stations), rel=1e-9)
-    assert value(r, "highest_gas_wall") != pytest.approx(value(film, "highest_gas_wall"), rel=1e-3)
     assert "TN D-4332" in row(r, "throat_coefficient").note
+    monkeypatch.setattr(channel_service, "coolant_equation", unmeasured)
+    film = recorded(engine)
+    *_rest, result = solution(engine, equation=CoolantEquation.FILM)
+    assert asked == ["LCH4"]
+    assert value(film, "highest_gas_wall") == pytest.approx(max(s.gas_wall for s in result.stations), rel=1e-9)
+    assert value(r, "highest_gas_wall") != pytest.approx(value(film, "highest_gas_wall"), rel=1e-3)
+    assert row(film, "throat_coefficient").note == "Colburn's equation with properties at the film temperature"
 
 
 def test_the_two_limits_of_the_coolant_side(engine):
     r = recorded(engine)
-    film, hydrogen = (channel_service.EQUATION_NOTES[e] for e in (CoolantEquation.FILM, CoolantEquation.HYDROGEN))
+    film, tube = (channel_service.EQUATION_NOTES[e] for e in (CoolantEquation.FILM, CoolantEquation.HEATED_TUBE))
 
-    def side(note, ratio=2.0, inlet=120.0, pressure=250.0 * BAR):
+    def side(note, ratio=2.0, inlet=120.0, pressure=250.0 * BAR, coolant="LH2"):
         changed = {"channel.throat_coefficient": dict(note=note),
+                   "cooling.coolant": dict(text=f"{coolant} (fuel)"),
                    "cooling.coolant_inlet_temperature": dict(value=inlet),
                    "cooling.coolant_inlet_pressure": dict(value=pressure)}
         rows = tuple(replace(x, **changed.get(x.id, {})) for x in r.rows)
@@ -502,10 +503,14 @@ def test_the_two_limits_of_the_coolant_side(engine):
                 if c in ("COOLANT_SIDE_UNTESTED", "COOLANT_NEAR_CRITICAL")]
 
     assert side(film, 3.49) == [] and side(film, 3.51) == ["COOLANT_SIDE_UNTESTED"]
-    assert side(hydrogen, 9.0) == [] and side(film, 2.0, 30.0, 20.0 * BAR) == []
-    assert side(hydrogen, 9.0, 41.9, 36.5 * BAR) == ["COOLANT_NEAR_CRITICAL"]
+    assert side(tube, 9.0) == [] and side(film, 2.0, 30.0, 20.0 * BAR) == []
+    assert side(tube, 9.0, 41.9, 36.5 * BAR) == ["COOLANT_NEAR_CRITICAL"]
     for inlet, pressure in ((42.0, 20.0), (30.0, 36.6), (30.0, 12.8)):
-        assert side(hydrogen, 9.0, inlet, pressure * BAR) == []
+        assert side(tube, 9.0, inlet, pressure * BAR) == []
+    # methane was measured from 130 bar up, and from 73 bar up with a warm inlet
+    assert side(tube, 3.0, 120.0, 129.0 * BAR, "LCH4") == ["COOLANT_SIDE_UNTESTED"]
+    for inlet, pressure in ((120.0, 130.0), (289.0, 80.0)):
+        assert side(tube, 3.0, inlet, pressure * BAR, "LCH4") == []
 
 
 def test_version_eight_round_trips_and_a_hand_edit_is_refused(engine):

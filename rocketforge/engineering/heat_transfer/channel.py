@@ -1,7 +1,7 @@
 """Wall temperature, coolant and pressure along a cooling channel (LIQ-15 §3).
 
 Three resistances in series at each station: Bartz's gas side (``bartz``), the
-metal, and the coolant side. Hydrogen has NASA's equation for hydrogen in heated
+metal, and the coolant side. Hydrogen and methane have NASA's equation for heated
 tubes (TN D-4332), with bulk properties::
 
     h_c = 0.023 (k/D) (cp mu/k)^0.4 (G D/mu)^0.8 (Twc/Tc)^-(0.57 - 1.59/(x/D))
@@ -68,14 +68,14 @@ __all__ = [
     "channel_width",
     "colburn_coefficient",
     "fin_efficiency",
-    "hydrogen_coefficient",
+    "heated_tube_coefficient",
     "march_channel",
     "sound_speed",
 ]
 
 COLBURN_CONSTANT: Final = 0.023
 #: TN D-4332 p. 12, Eq. (19) and Fig. 2: the exponent far from the inlet, its entrance term, the lowest x/D.
-_HYDROGEN_EXPONENT, _HYDROGEN_ENTRANCE, _SHORTEST_ENTRANCE = 0.57, 1.59, 3.4
+_RATIO_EXPONENT, _RATIO_ENTRANCE, _SHORTEST_ENTRANCE = 0.57, 1.59, 3.4
 #: How closely the station's pressure, coolant temperature and wall repeat.
 _PRESSURE_AGREEMENT, _TEMPERATURE_AGREEMENT, _WALL_AGREEMENT = 1.0e-7, 1.0e-7, 1.0e-7
 _PASSES = 60
@@ -97,7 +97,7 @@ class CoolantEquation(StrEnum):
     """Which equation gives the coolant-side coefficient."""
 
     FILM = "film"                        # Colburn, properties at the film temperature
-    HYDROGEN = "hydrogen"                # NASA TN D-4332, bulk properties and the wall-to-bulk ratio
+    HEATED_TUBE = "heated_tube"          # NASA TN D-4332, bulk properties and the wall-to-bulk ratio
 
 
 @dataclass(frozen=True, slots=True)
@@ -274,21 +274,27 @@ def colburn_coefficient(film: CoolantState, mass_flux: float, diameter: float) -
     """h_c, W/(m^2 K), with properties at the film temperature.
 
     High for a cold gas on a hot wall: NASA's hydrogen data ask for the film's density in the Reynolds
-    number, not the mass flux (``V3_SOURCES.md`` section 4). Hydrogen has :func:`hydrogen_coefficient`.
+    number, not the mass flux (``V3_SOURCES.md`` section 4). Hydrogen and methane have
+    :func:`heated_tube_coefficient`.
     """
     return (COLBURN_CONSTANT * film.conductivity / diameter
             * (film.cp * film.viscosity / film.conductivity) ** 0.4
             * (mass_flux * diameter / film.viscosity) ** 0.8)
 
 
-@scientific_method("rocketforge.heat_transfer.hydrogen_coefficient",
-                   operation="coolant_side.hydrogen_heat_transfer_coefficient")
+@scientific_method("rocketforge.heat_transfer.heated_tube_coefficient",
+                   operation="coolant_side.heated_tube_heat_transfer_coefficient")
 @source("REF-NASA-TN-D-4332", where="p. 12, eqs. (19), (20)", review="equation_read",
         note="below x/D = 3.4, the lowest of its range in fig. 2, the value at 3.4")
-def hydrogen_coefficient(bulk: CoolantState, mass_flux: float, diameter: float,
+@source("REF-NASA-CR-171051", where="appendix, 19 runs", review="equation_read", relation="background",
+        note="methane at 196 to 334 bar: 95 measured points, none more than 16 % from this equation")
+def heated_tube_coefficient(bulk: CoolantState, mass_flux: float, diameter: float,
                          wall_to_bulk: float, lengths_from_inlet: float) -> float:
-    """h_c of hydrogen, W/(m^2 K). ``wall_to_bulk`` is Twc/Tc, ``lengths_from_inlet`` x/D."""
-    exponent = _HYDROGEN_EXPONENT - _HYDROGEN_ENTRANCE / max(lengths_from_inlet, _SHORTEST_ENTRANCE)
+    """h_c of hydrogen or methane, W/(m^2 K). ``wall_to_bulk`` is Twc/Tc, ``lengths_from_inlet`` x/D.
+
+    Fitted to hydrogen. Methane was measured against it afterwards (``METHANE_COOLANT_SIDE.md``).
+    """
+    exponent = _RATIO_EXPONENT - _RATIO_ENTRANCE / max(lengths_from_inlet, _SHORTEST_ENTRANCE)
     # one and the same Dittus-Boelter form, here with the bulk state
     return colburn_coefficient(bulk, mass_flux, diameter) * wall_to_bulk ** -exponent
 
@@ -364,6 +370,19 @@ def _bulk(coolant: Coolant, total_enthalpy: float, mass_flux: float, pressure: f
                        f"{temperature:,.1f} K and {pressure / 1.0e5:.4g} bar")
 
 
+def _boils(coolant: Coolant, temperature: float, wall: float, pressure: float) -> bool:
+    """Whether a liquid at ``temperature`` turns to vapour on its way to ``wall``.
+
+    Above its critical pressure it turns supercritical, which is not boiling. A wall beyond the fluid
+    model is judged by the hottest state halfway back that the model has.
+    """
+    found = coolant.state(wall, pressure)
+    while found is None and wall - temperature > _SMALLEST_STEP:
+        wall = 0.5 * (temperature + wall)
+        found = coolant.state(wall, pressure)
+    return found is None or found.phase not in (FluidPhase.LIQUID, FluidPhase.SUPERCRITICAL)
+
+
 def _wall(section: _Section, gas: HotGas, throat: Throat, wall: ChannelWall, coolant: Coolant,
           factor: float, temperature: float, bulk: CoolantState, pressure: float,
           guess: float | None, equation: CoolantEquation,
@@ -376,8 +395,8 @@ def _wall(section: _Section, gas: HotGas, throat: Throat, wall: ChannelWall, coo
 
     def sides(coolant_wall: float) -> tuple[float, float, float] | None:
         """``(flux, gas-side wall, coefficient)`` the coolant takes from this wall."""
-        if equation is CoolantEquation.HYDROGEN:
-            h = hydrogen_coefficient(bulk, section.mass_flux, section.diameter,
+        if equation is CoolantEquation.HEATED_TUBE:
+            h = heated_tube_coefficient(bulk, section.mass_flux, section.diameter,
                                      coolant_wall / temperature, lengths_from_inlet)
         else:
             film = coolant.state(0.5 * (temperature + coolant_wall), pressure)
@@ -436,14 +455,11 @@ def _wall(section: _Section, gas: HotGas, throat: Throat, wall: ChannelWall, coo
     found = sides(root)
     assert found is not None
     _taken, gas_wall, h = found
-    if bulk.phase is FluidPhase.LIQUID:
-        at_wall = coolant.state(root, pressure)
-        # a liquid above its critical pressure turns supercritical on a hot wall: it does not boil
-        if at_wall is None or at_wall.phase not in (FluidPhase.LIQUID, FluidPhase.SUPERCRITICAL):
-            raise ChannelError(
-                f"the coolant would boil on its wall {where}: it is a liquid at "
-                f"{pressure / 1.0e5:.4g} bar and the wall is at {root:,.0f} K. There is no "
-                "boiling model")
+    if bulk.phase is FluidPhase.LIQUID and _boils(coolant, temperature, root, pressure):
+        raise ChannelError(
+            f"the coolant would boil on its wall {where}: it is a liquid at "
+            f"{pressure / 1.0e5:.4g} bar and the wall is at {root:,.0f} K. There is no "
+            "boiling model")
     # the gas side: the weaker resistance is the one that magnifies a temperature's last digit
     return given(gas_wall), gas_wall, root, h
 

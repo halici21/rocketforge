@@ -81,9 +81,12 @@ FILM_EQUATION_RATIO = 3.5
 NEAR_CRITICAL_PRESSURE, NEAR_CRITICAL_TEMPERATURE = (1.286e6, 3.65e6), 42.0
 EQUATION_NOTES = {
     CoolantEquation.FILM: "Colburn's equation with properties at the film temperature",
-    CoolantEquation.HYDROGEN: "NASA TN D-4332's equation for hydrogen in heated tubes; 87 % of its data "
-                              "lie within 25 % of it",
+    CoolantEquation.HEATED_TUBE: "NASA TN D-4332's equation for heated tubes; 87 % of its hydrogen data lie "
+                                 "within 25 % of it, and Rocketdyne's methane data within 16 %",
 }
+#: NASA CR-171051 (methane, 196 to 334 bar) and CR-168277 Table VIII (natural gas: 73 bar from 289 K up,
+#: 130 bar and above for a colder inlet). Colder and below 130 bar nothing was measured.
+METHANE_TESTED_PRESSURE, METHANE_TESTED_TEMPERATURE = 13.0e6, 289.0
 #: Two losses closer than this are one.
 LOSS_AGREEMENT = 0.01
 
@@ -416,7 +419,18 @@ def channel_warnings(record: ConceptRecord) -> tuple[ConceptWarning, ...]:
                 "D-4332, p. 6); above it the equation showed hydrogen's wall too cold."))
     elif side is not None and side.known:
         pressure, inlet = value("cooling.coolant_inlet_pressure"), value("cooling.coolant_inlet_temperature")
-        if (pressure is not None and inlet is not None and inlet < NEAR_CRITICAL_TEMPERATURE
+        coolant = record.row("cooling.coolant")
+        if pressure is None or inlet is None or coolant is None:
+            pass
+        elif coolant.text.startswith("LCH4 "):
+            if inlet < METHANE_TESTED_TEMPERATURE and pressure < METHANE_TESTED_PRESSURE:
+                out.append(ConceptWarning(
+                    "COOLANT_SIDE_UNTESTED",
+                    f"The methane enters at {inlet:,.0f} K and {bar_text(pressure)}. The measurements behind "
+                    f"the coolant equation begin at {bar_text(METHANE_TESTED_PRESSURE)} for methane this cold "
+                    "(NASA CR-168277, CR-171051). Closer to its critical point the real coefficient can be "
+                    "lower and the wall hotter."))
+        elif (inlet < NEAR_CRITICAL_TEMPERATURE
                 and NEAR_CRITICAL_PRESSURE[0] <= pressure <= NEAR_CRITICAL_PRESSURE[1]):
             out.append(ConceptWarning(
                 "COOLANT_NEAR_CRITICAL",

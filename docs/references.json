@@ -305,5 +305,29 @@
       "checked_at": "2026-12-27",
       "source": "the report's title page"
     }
+  },
+  {
+    "schema_version": "1.0",
+    "reference_id": "REF-NASA-CR-171051",
+    "aliases": [
+      "NASA CR-171051",
+      "Rocketdyne ASR84-45"
+    ],
+    "kind": "report",
+    "title": "Methane heat transfer investigation: 8th bi-monthly technical progress narrative",
+    "authors": [
+      "Cook, R. T."
+    ],
+    "year": 1984,
+    "edition": null,
+    "identifiers": {
+      "url": "https://ntrs.nasa.gov/citations/19840020949"
+    },
+    "license": null,
+    "bibliographic_check": {
+      "status": "confirmed",
+      "checked_at": "2026-12-31",
+      "source": "the report's title page"
+    }
   }
 ]

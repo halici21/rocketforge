@@ -35,7 +35,7 @@ fits in the table. **T**: a choice or a table entry from a source, no equation. 
 | `sound_speed` | P | thermodynamic identity from h(T, p) and ρ(T, p) | |
 | `channel_width`, `fin_efficiency` | P | pitch less rib; k b θ'' = 2 h θ with an insulated end | |
 | `colburn_coefficient` | S | TM-107318 pp. 14, 120-121. Second: Sutton p. 318 Eq. 8-24. **Limited by** TN D-4332, §4 | yes |
-| `hydrogen_coefficient` | S | TN D-4332 p. 12 Eqs. 19, 20 | yes |
+| `heated_tube_coefficient` | S | TN D-4332 p. 12 Eqs. 19, 20 | yes |
 | `coolant_equation` | T | hydrogen has TN D-4332, every other coolant TM-107318; §4 | |
 | `march_channel` | P | energy and momentum of a one-dimensional flow; Colebrook-White from `engineering.line` | |
 | `coolant_fluid` | T | J. Res. NBS 60(3) p. 221: stored liquid hydrogen is 90 to 97 % para | |
@@ -158,7 +158,8 @@ The RL10's engine tests give 8.36 MW at this mixture ratio, and NASA's curves a 
 - The RL10 comparison does not choose between the forms. Its passage area is unknown (LIQ-15 §10), the curvature factor is
   left out, and Bartz's side has its own error. NASA's models for that engine used the form that the program has.
 - Curvature raises the coefficient at the throat. TM-107318's factor is not in the program. It would take back a part.
-- For methane there is no measured comparison here. Whether the hydrogen equation holds for it is UNKNOWN.
+- For methane there was no measured comparison here. There is one since 2026-12-31, and it gives methane the same equation:
+  [METHANE_COOLANT_SIDE.md](METHANE_COOLANT_SIDE.md).
 - Near the inlet x/D is small and the measured coefficient is higher than the table's 0.57 gives.
 
 **Direction.** The error was on the unsafe side: the wall was shown colder than the measurements support. The page's note that
@@ -174,8 +175,9 @@ ratios of 1.0, 2.0 and 4.6).
 
 | Relation | Range in the source | What the program accepts | |
 | --- | --- | --- | --- |
-| Colburn, coolant side, not hydrogen | none printed in TM-107318 or Sutton | Re ≥ 4000, any temperature ratio | wider; warns above a ratio of 3.5 |
+| Colburn, coolant side, not hydrogen or methane | none printed in TM-107318 or Sutton | Re ≥ 4000, any temperature ratio | wider; warns above a ratio of 3.5 |
 | TN D-4332, hydrogen | x/D 3.4 to 252 (p. 12); ratio 1.1 to 27.6, Re_b from 7500, to 17.2 MPa and 3110 K (p. 2) | Re ≥ 4000, any ratio, any pressure of the fluid model; below x/D 3.4 the value there | wider; the near-critical region (p. 14) has a warning |
+| TN D-4332, methane | CR-171051: ratio 1.2 to 2.5, 196 to 334 bar, bulk 193 to 274 K; CR-168277: from 73 bar | the same as hydrogen | wider; warns below 130 bar with an inlet under 289 K |
 | Colebrook-White | turbulent | 4000 to 10⁸ | the project's own limits (`engineering.line`) |
 | Bartz | none printed; "about 10 %" from the inlet boundary layer (TR 32-387 p. 30), and measured differences of −45 to +126 % | any station of the wall | shown under the flux, VAL-2 |
 | Eq. 4 of TM-100785 | negligible speed at the injector face | contraction ratio from 1 up | equal; a real face speed is left out |
@@ -190,4 +192,4 @@ ratios of 1.0, 2.0 and 4.6).
 ## 6. Open
 
 - **A second person's review.** Every link says `equation_read`. `mapping_reviewed` needs somebody other than the author.
-- The coolant equation for methane and other coolants on a hot wall.
+- The coolant equation for coolants other than hydrogen and methane on a hot wall.

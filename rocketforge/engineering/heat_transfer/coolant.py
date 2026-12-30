@@ -59,6 +59,8 @@ class CoolantOutlet:
 
 #: Where the jacket's fluid is not the one the frozen propellant table names.
 _JACKET_FLUIDS = {"LH2": PARAHYDROGEN}
+#: Coolants with measurements behind the heated-tube equation.
+_HEATED_TUBE = frozenset({"LH2", "LCH4"})
 
 
 def coolant_fluid(propellant: str) -> FluidDefinition | None:
@@ -72,7 +74,7 @@ def coolant_fluid(propellant: str) -> FluidDefinition | None:
 
 def coolant_equation(propellant: str) -> CoolantEquation:
     """The coolant-side equation of a cooling propellant (``LIQ15_COOLING_CHANNEL.md`` section 3.3)."""
-    return CoolantEquation.HYDROGEN if propellant == "LH2" else CoolantEquation.FILM
+    return CoolantEquation.HEATED_TUBE if propellant in _HEATED_TUBE else CoolantEquation.FILM
 
 
 def _state(provider: FluidPropertyProvider, fluid: FluidDefinition, temperature: float,

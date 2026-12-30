@@ -40,7 +40,7 @@ State of 2026-12-27. Each printed equation was opened again and compared with th
 | `bartz.heat_transfer_coefficient` | JPL TR 32-387 | p. 30, Eq. (50) |
 | `bartz.adiabatic_wall_temperature` | JPL TR 32-387 | p. 39, Eq. (65) |
 | `channel.colburn_coefficient` | NASA TM-107318; Sutton, 9th ed.; NASA TN D-4332 | pp. 120-121, without the curvature factor (`adapts`); p. 318, Eq. (8-24) (`adapts`); pp. 1, 3, 6, which limit it (`background`) |
-| `channel.hydrogen_coefficient` | NASA TN D-4332 | p. 12, Eqs. (19), (20) |
+| `channel.heated_tube_coefficient` | NASA TN D-4332; NASA CR-171051 | p. 12, Eqs. (19), (20); appendix, methane measured against it (`background`) |
 | `similarity.specific_speed_si` | Sutton, 9th ed. | p. 381, Eq. (10-9) |
 | `gas_generator.turbine_expansion` | Sutton, 9th ed. | p. 389, Eq. (10-18) |
 | `hydraulics.orifice_sizing` | Sutton, 9th ed. | pp. 280-282, Eqs. (8-1), (8-2), (8-5) |

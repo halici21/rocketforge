@@ -32,7 +32,7 @@ from rocketforge.engineering.heat_transfer.channel import (
     channel_width,
     colburn_coefficient,
     fin_efficiency,
-    hydrogen_coefficient,
+    heated_tube_coefficient,
     march_channel,
     sound_speed,
 )
@@ -211,7 +211,7 @@ def test_against_an_independent_integration(equation):
     def resistance(wall_to_bulk: float, s: float) -> tuple[float, float]:
         """Coolant side and metal, m^2 K/W; TN D-4332's factor for hydrogen's equation."""
         side = h
-        if equation is CoolantEquation.HYDROGEN:
+        if equation is CoolantEquation.HEATED_TUBE:
             side *= wall_to_bulk ** (1.59 / max(s / diameter, 3.4) - 0.57)
         md = math.sqrt(2.0 * side / 0.3) * d
         return pitch / (side * (w + 2.0 * d * math.tanh(md) / md)), 0.8e-3 / 300.0
@@ -272,15 +272,15 @@ def test_hydrogens_equation_by_hand():
     assert plain == pytest.approx(132.52 * 80.0, rel=1e-4)
     for lengths, exponent in ((0.5, 0.57 - 1.59 / 3.4), (3.4, 0.57 - 1.59 / 3.4), (10.0, 0.411), (50.0, 0.5382),
                               (200.0, 0.56205)):
-        got = hydrogen_coefficient(bulk, 240.0, 0.002, 5.0, lengths)
+        got = heated_tube_coefficient(bulk, 240.0, 0.002, 5.0, lengths)
         assert got == pytest.approx(plain / 5.0 ** exponent, rel=1e-12)
-        assert hydrogen_coefficient(bulk, 240.0, 0.002, 1.0, lengths) == pytest.approx(plain, rel=1e-12)
+        assert heated_tube_coefficient(bulk, 240.0, 0.002, 1.0, lengths) == pytest.approx(plain, rel=1e-12)
         assert colburn_coefficient(bulk, 240.0, 0.002) == pytest.approx(plain, rel=1e-12)
 
 
 def test_the_distance_from_the_inlet_is_summed_over_the_passes():
     """Every station's own coefficient, from its own numbers: ``x/D`` goes on through the turn."""
-    result = march(lay(ChannelRoute.TWO_PASS, depths=WIDE), equation=CoolantEquation.HYDROGEN)
+    result = march(lay(ChannelRoute.TWO_PASS, depths=WIDE), equation=CoolantEquation.HEATED_TUBE)
     passes = lay(ChannelRoute.TWO_PASS, depths=WIDE)
     cells = [(p.channels, c) for p in passes for c in p.cells]
     assert len(cells) == len(result.stations) and result.stations[-1].passage == 2
@@ -290,7 +290,7 @@ def test_the_distance_from_the_inlet_is_summed_over_the_passes():
         pitch = 2.0 * math.pi * 0.1 * math.sqrt(cell.area_ratio) / cell.channels_around
         length = cell.area / cell.channels_around / pitch
         middle = lengths + 0.5 * length / diameter
-        assert s.coefficient == pytest.approx(hydrogen_coefficient(
+        assert s.coefficient == pytest.approx(heated_tube_coefficient(
             WATERY.state(300.0, 1.0e7), s.density * s.velocity, diameter,
             s.coolant_wall / s.coolant_temperature, middle), rel=1e-6)
         lengths += length / diameter
@@ -298,11 +298,11 @@ def test_the_distance_from_the_inlet_is_summed_over_the_passes():
 
 
 def test_which_coolant_has_which_equation():
-    assert coolant_equation("LH2") is CoolantEquation.HYDROGEN
-    assert {coolant_equation(name) for name in ("LCH4", "RP-1", "LOX")} == {CoolantEquation.FILM}
+    assert {coolant_equation(name) for name in ("LH2", "LCH4")} == {CoolantEquation.HEATED_TUBE}
+    assert {coolant_equation(name) for name in ("RP-1", "LOX")} == {CoolantEquation.FILM}
     film = march()
     assert march(equation=CoolantEquation.FILM) == film
-    hydrogen = march(equation=CoolantEquation.HYDROGEN)
+    hydrogen = march(equation=CoolantEquation.HEATED_TUBE)
     assert max(s.gas_wall for s in hydrogen.stations) != max(s.gas_wall for s in film.stations)
 
 
@@ -311,7 +311,21 @@ def test_a_boiling_wall_is_refused_with_either_equation():
     from rocketforge.application.analysis.fluid_property_provider import property_provider
     with pytest.raises(ChannelError, match="would boil"):
         march(coolant=FluidCoolant(property_provider(), coolant_fluid("LH2")), inlet_temperature=22.0,
-              inlet_pressure=1.0e6, coolant_flow=1.0, equation=CoolantEquation.HYDROGEN)
+              inlet_pressure=1.0e6, coolant_flow=1.0, equation=CoolantEquation.HEATED_TUBE)
+
+
+def test_a_liquid_above_its_critical_pressure_does_not_boil():
+    """Methane at 120 K, critical pressure 46 bar; the fluid model ends at 625 K."""
+    pytest.importorskip("CoolProp.CoolProp")
+    from rocketforge.application.analysis.fluid_property_provider import property_provider
+    from rocketforge.engineering.heat_transfer.channel import _boils
+    methane = FluidCoolant(property_provider(), coolant_fluid("LCH4"))
+    assert methane.state(645.0, 2.5e7) is None
+    for wall in (180.0, 300.0, 645.0):
+        assert not _boils(methane, 120.0, wall, 2.5e7)
+        assert not _boils(methane, 120.0, wall, 4.7e6)
+    assert not _boils(methane, 120.0, 180.0, 4.0e6)             # the liquid boils at 186 K there
+    assert _boils(methane, 120.0, 200.0, 4.0e6) and _boils(methane, 120.0, 645.0, 4.0e6)
 
 
 def test_energy_and_area_close():
