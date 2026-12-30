@@ -438,7 +438,8 @@ def _wall(section: _Section, gas: HotGas, throat: Throat, wall: ChannelWall, coo
     _taken, gas_wall, h = found
     if bulk.phase is FluidPhase.LIQUID:
         at_wall = coolant.state(root, pressure)
-        if at_wall is None or at_wall.phase is not FluidPhase.LIQUID:
+        # a liquid above its critical pressure turns supercritical on a hot wall: it does not boil
+        if at_wall is None or at_wall.phase not in (FluidPhase.LIQUID, FluidPhase.SUPERCRITICAL):
             raise ChannelError(
                 f"the coolant would boil on its wall {where}: it is a liquid at "
                 f"{pressure / 1.0e5:.4g} bar and the wall is at {root:,.0f} K. There is no "

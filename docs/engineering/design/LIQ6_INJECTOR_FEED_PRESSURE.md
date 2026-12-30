@@ -117,11 +117,15 @@ Density is never read from the CEA chamber state. There are two sources:
   version, state and phase are recorded with the result.
 
 The binding is validated for the **liquid** phase, and a state in any other
-phase is refused, not converted. At typical injector inlet pressures this
-matters. For example, LOX at 90 K and 12 MPa is above oxygen's critical
-pressure (5.04 MPa), and CoolProp classes it as supercritical. In that case
-the fluid model refuses the branch, gives the provider's reason, and asks for
-a stated density. Below the critical pressure it evaluates.
+phase is refused, not converted, with the provider's reason and a request for
+a stated density.
+
+A cold propellant above its critical pressure is a liquid. LOX at 90 K and
+12 MPa is above oxygen's critical pressure (5.04 MPa) but far below its
+critical temperature (154.6 K), so it is a compressed liquid and evaluates.
+Until 2026-12-31 the program refused it: it read CoolProp's name for that
+region, `supercritical_liquid`, as supercritical. A state above both critical
+values is supercritical and is still refused here.
 
 A branch heated before the injector, such as a regenerative coolant, is not at
 the LIQ-3 temperature, so its density should be stated. The provider is

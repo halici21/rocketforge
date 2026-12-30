@@ -177,8 +177,9 @@ class Phase(Enum):
 ```
 
 `SUPERCRITICAL` exists because it is a real and common *reactant* condition —
-LOX above 5.04 MPa in a regeneratively cooled feed system — and stating it is
-better than misfiling it as a liquid. For product species only `GAS`, `LIQUID`
+methane above 4.6 MPa and 190.6 K leaving a cooling jacket — and stating it is
+better than misfiling it as a liquid. It means above **both** critical values:
+LOX at 90 K is a liquid at any feed pressure. For product species only `GAS`, `LIQUID`
 and `SOLID` occur.
 
 ### 3.4 The energy datum, stated once
