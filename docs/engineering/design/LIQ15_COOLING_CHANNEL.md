@@ -255,6 +255,10 @@ and 2080 in³ with the depth linear between the three points. Table 2.4.1 prints
 comparison is made twice: with the heights of the figure, and with all of them multiplied by 0.464, which gives the
 printed volume. Neither was chosen by its result.
 
+**A third source supports the printed volume (2026-12-31).** Tomsik's RECOP paper
+([NTRS 19950002773](https://ntrs.nasa.gov/citations/19950002773), Fig. 10, p. 172) plots the design height and width of the tubes. At the
+throat the height is about 0.14 in outside, where Figure D1 was read as 0.30. §10.3 has the result.
+
 ## 9. Decisions taken under delegation (2026-12-17)
 
 | # | Decision | Alternative not taken |
@@ -350,6 +354,22 @@ leaves open at the throat is UNKNOWN. Nothing was set from this reading.
 **What it means for a design.** The computed loss is only as good as the passage's dimensions at the throat: 20 % less
 height is 70 % more loss. In the record the error goes straight into the turbine, which here gets 1013 psia in place of
 813.8 and needs 40 % less flow. The record names it: `JACKET_LOSS_DIFFERS`.
+
+### 10.3 With the heights of RECOP's Figure 10 (2026-12-31)
+
+An observation; no code uses it. Outside heights read as 0.195 in at the chamber, 0.14 at the throat and 0.34 at the end, with
+the channel's straight depth between them. The figure's step at the inlet is not in the channel. Hydrogen's equation.
+
+| Quantity | Channel | Reference |
+| --- | --- | --- |
+| Coolant volume | 940 in³ | 966 printed |
+| Jacket heat | 7693 Btu/s | 7714; tests 7920 |
+| Highest wall | 2249 R | curves 1870 to 2060 |
+| Pressure loss | 100 psi | 195.7; RECOP 256; its engine tests 260 to 280 |
+
+A reading error of 0.01 in at the throat moves the loss to 84 or 123 psi, the heat by 0.8 % and the wall by 60 R. So the
+passage area explains the heat. **The pressure loss stays about half of the reference and is open**; it is not to be trusted
+for a tubular engine. The wall is hotter than the curves, with the curvature factor and the silver throat left out.
 
 ## 11. Tests
 

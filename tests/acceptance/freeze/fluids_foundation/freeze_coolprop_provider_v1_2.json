@@ -1,0 +1,29 @@
+{
+  "contract": "COOLPROP FLUID PROVIDER",
+  "version": "1.2",
+  "algorithm": "rocketforge-freeze-manifest/2",
+  "roots": [
+    "rocketforge/providers/fluid_properties"
+  ],
+  "note": "the constant-property and CoolProp implementations of that domain, versioned separately from it; v1.1 with supercritical meaning above both critical values",
+  "file_count": 3,
+  "digest": "69a73ec9206d17d34f3a2c1f7d2298a01ddbc86a3d3aadb16f485584a51ba36d",
+  "files": [
+    {
+      "path": "rocketforge/providers/fluid_properties/__init__.py",
+      "sha256": "7f403723ad6eb890878fe7eb204a1b9a5df7cdfc5d41231f102dab0e897fbfb9"
+    },
+    {
+      "path": "rocketforge/providers/fluid_properties/constant.py",
+      "sha256": "ffeebd8eedcd7e64d2f2fa9e76e5730525309efedbf51e8ac0ee1c2440d898bb"
+    },
+    {
+      "path": "rocketforge/providers/fluid_properties/coolprop.py",
+      "sha256": "de8b514b57d9a79a26a9b67cd55713142376bd87555e293a42a44a6be2b25d64"
+    }
+  ],
+  "supersedes": "freeze_coolprop_provider_v1_1",
+  "change": [
+    "CoolProp's supercritical_liquid is a LIQUID and its supercritical_gas a GAS; both were SUPERCRITICAL. No property value changed"
+  ]
+}

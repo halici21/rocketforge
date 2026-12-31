@@ -15,6 +15,7 @@ other name, type and behaviour below are as v1.0 froze them. The current manifes
 `tests/acceptance/freeze/fluids_foundation/freeze_fluid_properties_api_v1_1.json`; the v1.0 one stays as the record. The
 CoolProp provider is v1.1 with it (`freeze_coolprop_provider_v1_1.json`), for the one line that names the fluid to the
 library. The reason is in `docs/engineering/design/LIQ13_ENERGY_CLOSURE.md` §2.
+The provider is v1.2 since 2026-12-31 (`freeze_coolprop_provider_v1_2.json`): supercritical means above both critical values.
 
 ---
 

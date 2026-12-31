@@ -9,7 +9,8 @@ exactly where it is, as the historical record of what was accepted at the Phase
 5G freeze. This writes a *new* v1.1 manifest beside it. Nothing here rewrites
 a digest that was published. v1.2 followed when the audit of 2026-12 found soot
 counted as gas; v1.1 stays as its record. The fluid domain and the CoolProp provider went to
-v1.1 the same way when LIQ-13 added parahydrogen.
+v1.1 the same way when LIQ-13 added parahydrogen, and the CoolProp provider to v1.2
+when the audit found its supercritical phases wrong (C11, U8).
 """
 from __future__ import annotations
 
@@ -44,15 +45,17 @@ CONTRACTS = {
         "change": ["added the fluid definition PARAHYDROGEN (LIQ-13); every "
                    "v1.0 definition is unchanged"],
     },
-    "freeze_coolprop_provider_v1_1": {
+    "freeze_coolprop_provider_v1_2": {
         "contract": "COOLPROP FLUID PROVIDER",
-        "version": "1.1",
+        "version": "1.2",
         "roots": ["rocketforge/providers/fluid_properties"],
         "note": "the constant-property and CoolProp implementations of that "
-                "domain, versioned separately from it; v1.0 plus parahydrogen",
-        "supersedes": "freeze_coolprop_provider_v1",
-        "change": ["COOLPROP_FLUID_NAMES gained PARAHYDROGEN -> ParaHydrogen "
-                   "(LIQ-13); every v1.0 mapping is unchanged"],
+                "domain, versioned separately from it; v1.1 with supercritical "
+                "meaning above both critical values",
+        "supersedes": "freeze_coolprop_provider_v1_1",
+        "change": ["CoolProp's supercritical_liquid is a LIQUID and its "
+                   "supercritical_gas a GAS; both were SUPERCRITICAL. No "
+                   "property value changed"],
     },
     "freeze_propellant_metrics_api_v1": {
         "contract": "PROPELLANT METRICS API",
