@@ -28,7 +28,7 @@ from rocketforge.physics.fluids import (
 __all__ = ["ExpansionError", "FluidExpansion", "fluid_expansion"]
 
 _STEPS = 24
-_NEWTON_STEPS = 40
+_NEWTON_STEPS = 80
 _ENTHALPY_TOLERANCE = 1.0e-9           # relative to cp T
 _PROPERTIES = (FluidProperty.SPECIFIC_ENTHALPY, FluidProperty.DENSITY,
                FluidProperty.SPECIFIC_HEAT_CP)
@@ -68,15 +68,27 @@ def fluid_expansion(provider: FluidPropertyProvider, fluid: FluidDefinition, *,
         return found
 
     def at(enthalpy: float, pressure: float, guess: float) -> tuple[float, FluidState]:
-        temperature = guess
+        temperature, low, high = guess, 0.0, math.inf
         for _ in range(_NEWTON_STEPS):
-            found = state(temperature, pressure)
+            try:
+                found = state(temperature, pressure)
+            except ExpansionError:
+                if low > 0.0 and math.isfinite(high):
+                    break                # closed in on the saturation line
+                raise
             cp = found.values[FluidProperty.SPECIFIC_HEAT_CP]
             miss = enthalpy - found.values[FluidProperty.SPECIFIC_ENTHALPY]
             if abs(miss) <= _ENTHALPY_TOLERANCE * cp * temperature:
                 return temperature, found
+            if miss > 0.0:
+                low = temperature
+            else:
+                high = temperature
             # at most a fifth of the temperature a step: a saturation jump cannot throw it away
             temperature += max(-0.2 * temperature, min(0.2 * temperature, miss / cp))
+            # near the critical pressure cp peaks between two steps and Newton goes to and fro across it
+            if not low < temperature < high:
+                temperature = 0.5 * (low + high)
         raise ExpansionError(f"the expansion crosses the two-phase region near "
                              f"{temperature:,.1f} K at {pressure / 1.0e5:.4g} bar")
 
