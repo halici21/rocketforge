@@ -719,8 +719,16 @@ _KEY_DISPLAY: dict[str, tuple[str, float, str]] = {
     **dict.fromkeys(("rib", "chamber_depth", "throat_depth", "end_depth", "throat_width",
                      "wall_thickness"), ("mm", 1.0e3, ",.3f")),
     "roughness": ("µm", 1.0e6, ",.3g"), "highest_mach": ("", 1.0, ".3f"),
-    "lowest_reynolds": ("", 1.0, ",.0f"), "highest_velocity": ("m/s", 1.0, ",.1f"),
+    "highest_velocity": ("m/s", 1.0, ",.1f"),
+    # marched on a grid: no more digits than the grid carries (V4_NUMERICS.md)
+    **dict.fromkeys(("highest_gas_wall", "highest_coolant_wall", "throat_gas_wall", "throat_coolant_wall"),
+                    ("K", 1.0, ",.0f")),
+    "throat_coefficient": ("kW/(m²·K)", 1.0e-3, ",.1f"), "pressure_loss": ("bar", 1.0e-5, ",.3g"),
+    "lowest_reynolds": ("", 1.0, ".1e"),
+    **dict.fromkeys(("lowest_wall_pressure", "exit_wall_pressure"), ("bar", 1.0e-5, ",.2g")),
 }
+#: The same key can be stated, and then it has the digits it was stated with.
+_COMPUTED_DISPLAY: dict[str, tuple[str, float, str]] = {"coolant_outlet_pressure": ("bar", 1.0e-5, ",.1f")}
 _STATE_WORDS = {"computed": "Computed", "stated": "Stated", "unresolved": "Unresolved",
                 "not_applicable": "Not applicable"}
 #: Rows whose note is on the page at all times, not in a tooltip.
@@ -734,6 +742,8 @@ _WORDS = {"pressure_fed": "Pressure-fed", "pump_fed": "Pump-fed",
 
 
 def _display(row: ConceptRow) -> tuple[str, float, str]:
+    if row.state is RowState.COMPUTED and row.key in _COMPUTED_DISPLAY:
+        return _COMPUTED_DISPLAY[row.key]
     return _KEY_DISPLAY.get(row.key) or _UNIT_DISPLAY.get(row.unit, (row.unit, 1.0, ".6g"))
 
 
