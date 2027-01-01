@@ -9,8 +9,9 @@ Sutton & Biblarz, *Rocket Propulsion Elements*, 9th ed.:
 * section 11.5, Eqs. 11-6 and 11-7 (p. 423): for a pressurized branch, the
   available pressure must equal ``p1 + dp (piping, valves) + dp_inj +
   dp_j (cooling jacket) + 1/2 rho v^2 (dynamic flow head)``, less the static
-  head ``L a rho``; "a good design should provide extra pressure drop margins"
-  for calibration.
+  head ``L a rho``. The book prints that head with a plus sign, against its own
+  text, which says it "acts to augment the gas pressure". "A good design should
+  provide extra pressure drop margins" (p. 424) for calibration.
 
 The ledger lists those terms, each with a status:
 
@@ -39,6 +40,8 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+
+from rocketforge.core._scimeta import scientific_method, source
 
 __all__ = [
     "BranchBudget",
@@ -103,6 +106,8 @@ class BranchBudget:
         return self.required_pressure is not None
 
 
+@scientific_method("rocketforge.injector.branch_budget", operation="feed.pressure_balance")
+@source("REF-SUTTON-BIBLARZ-9", where="p. 377, eq. (10-7)", review="equation_read")
 def branch_budget(terms: Sequence[BudgetTerm]) -> BranchBudget:
     """The ledger's sums. ``required_pressure`` only when nothing is unresolved."""
     terms = tuple(terms)

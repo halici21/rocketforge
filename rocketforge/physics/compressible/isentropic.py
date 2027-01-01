@@ -46,6 +46,7 @@ from ...core.numerics.arrays import (
 from ...core.numerics.roots import RootReport, brent
 from ...core.result import Convergence, Diagnostic, Severity, Solution, Status
 from ...core.tolerances import DEFAULT_TOLERANCES, ToleranceSet
+from ._mach_range import within_mach_range
 from .equations import (
     MODEL_ISENTROPIC,
     REL_AREA_RATIO,
@@ -537,14 +538,15 @@ def mach_from_area_ratio(
     else:
         low, high = _supersonic_bracket(ratio, gas, tolerances, residual)
 
-    root, report = brent(
-        residual,
-        low,
-        high,
-        xtol=tolerances.mach_abs_tol,
-        rtol=tolerances.mach_rel_tol,
-        max_iter=tolerances.max_iter,
-    )
+    with within_mach_range(residual, low, high, "A/A*", ratio):
+        root, report = brent(
+            residual,
+            low,
+            high,
+            xtol=tolerances.mach_abs_tol,
+            rtol=tolerances.mach_rel_tol,
+            max_iter=tolerances.max_iter,
+        )
 
     diagnostics = _near_sonic_diagnostic(root, tolerances, gas.gamma)
     if report.converged:

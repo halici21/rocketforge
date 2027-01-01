@@ -51,17 +51,18 @@ MANIFEST_DIRECTORIES = (ACCEPTANCE, FLUIDS_ACCEPTANCE, LINE_ACCEPTANCE, COMPRESS
 #: accepted, and is checked below as *history*; v1.1 is what must match now.
 #: LIQ-13 extended the fluid domain and the CoolProp provider the same way. The
 #: audit of 2026-12 corrected condensed products in the CEA provider (v1.2) and the
-#: thermochemistry domain (v1.1).
+#: thermochemistry domain (v1.1), then the CoolProp provider's phases (v1.2) and the
+#: refusals of the Mach inversions (compressible v1.1).
 MANIFEST_STEMS = [
     "freeze_thermochemistry_api_v1_1",
     "freeze_rocket_performance_api_v1",
     "freeze_trade_study_api_v1",
     "freeze_cea_provider_v1_2",
     "freeze_fluid_properties_api_v1_1",
-    "freeze_coolprop_provider_v1_1",
+    "freeze_coolprop_provider_v1_2",
     "freeze_propellant_metrics_api_v1",
     "freeze_line_api_v1",
-    "freeze_compressible_api_v1",
+    "freeze_compressible_api_v1_1",
 ]
 
 #: Superseded manifests: internally consistent, publicly recorded, and no
@@ -72,6 +73,8 @@ HISTORICAL_MANIFESTS = {
     "freeze_thermochemistry_api_v1": "freeze_thermochemistry_api_v1_1",
     "freeze_fluid_properties_api_v1": "freeze_fluid_properties_api_v1_1",
     "freeze_coolprop_provider_v1": "freeze_coolprop_provider_v1_1",
+    "freeze_coolprop_provider_v1_1": "freeze_coolprop_provider_v1_2",
+    "freeze_compressible_api_v1": "freeze_compressible_api_v1_1",
 }
 
 
@@ -234,7 +237,7 @@ def test_each_manifest_covers_its_whole_package():
         "freeze_trade_study_api_v1": ["rocketforge/engine/studies"],
         "freeze_cea_provider_v1_2": ["rocketforge/providers/cea"],
         "freeze_fluid_properties_api_v1_1": ["rocketforge/physics/fluids"],
-        "freeze_coolprop_provider_v1_1": ["rocketforge/providers/fluid_properties"],
+        "freeze_coolprop_provider_v1_2": ["rocketforge/providers/fluid_properties"],
         "freeze_propellant_metrics_api_v1": ["rocketforge/engineering/propellants"],
         "freeze_line_api_v1": ["rocketforge/engineering/line"],
     }
@@ -256,7 +259,7 @@ def test_the_frozen_compressible_manifest_is_still_valid():
 
     Phase 4G recorded it as 16-hex prefixes in a Markdown table under the
     untracked ``acceptance/``; it is now a full manifest, verified like the
-    others by the reproducibility tests above, and still the same 22 files.
+    others by the reproducibility tests above. v1.1 has the same 22 files and one private helper.
     """
     manifest = load_manifest("freeze_compressible_api_v1")
     paths = [entry["path"] for entry in manifest["files"]]
@@ -265,6 +268,9 @@ def test_the_frozen_compressible_manifest_is_still_valid():
                for path in paths)
     assert "rocketforge/core/freeze.py" not in paths
     assert manifest["migrated_from"]["record"].endswith("phase_4g/ACCEPTANCE_MANIFEST.md")
+    current = [entry["path"] for entry in load_manifest("freeze_compressible_api_v1_1")["files"]]
+    assert set(current) - set(paths) == {"rocketforge/physics/compressible/_mach_range.py"}
+    assert set(paths) <= set(current)
 
 
 # ===========================================================================
@@ -823,9 +829,13 @@ def test_the_migration_record_proves_every_migrated_file():
     proven = {m["stem"]: {f["path"]: f["algorithm_2"] for f in m.get("files", [])}
               for m in record["manifests"]}
     younger = {s for s in MANIFEST_STEMS if "migrated_from" not in load_manifest(s)}
-    assert younger == {"freeze_fluid_properties_api_v1_1", "freeze_coolprop_provider_v1_1",
+    assert younger == {"freeze_fluid_properties_api_v1_1", "freeze_coolprop_provider_v1_2",
+                       "freeze_compressible_api_v1_1",
                        "freeze_cea_provider_v1_2", "freeze_thermochemistry_api_v1_1"}
     replaced = {load_manifest(s)["supersedes"] for s in younger}
+    # a predecessor that was itself frozen under algorithm 2 leads on to its own
+    while late := {s for s in replaced if s not in proven}:
+        replaced = (replaced - late) | {load_manifest(s)["supersedes"] for s in late}
     for stem in (set(MANIFEST_STEMS) - younger) | replaced:
         manifest = load_manifest(stem)
         assert {e["path"]: e["sha256"] for e in manifest["files"]} == proven[stem], stem

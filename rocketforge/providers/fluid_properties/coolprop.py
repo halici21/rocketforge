@@ -78,12 +78,19 @@ _PROPS_KEY: Mapping[FluidProperty, str] = MappingProxyType({
 #: That band is exactly the two-phase-ambiguous region, so it is the band used.
 SATURATION_RELATIVE_BAND = 1.0e-6
 
+#: A fluid is supercritical when it is above its critical temperature **and** its
+#: critical pressure. CoolProp's two other names say which one it is above:
+#: "supercritical_gas" is above the critical temperature only (oxygen at 200 K
+#: and 3 bar: a gas), "supercritical_liquid" above the critical pressure only
+#: (oxygen at 90 K and 100 bar, hydrogen at 21 K and 14 bar: compressed liquids,
+#: with no boundary between them and the same liquid at a lower pressure). The
+#: NIST WebBook names the three regions the same way: vapor, liquid, supercritical.
 _PHASE_NAMES: Mapping[str, FluidPhase | None] = MappingProxyType({
     "liquid": FluidPhase.LIQUID,
     "gas": FluidPhase.GAS,
     "supercritical": FluidPhase.SUPERCRITICAL,
-    "supercritical_gas": FluidPhase.SUPERCRITICAL,
-    "supercritical_liquid": FluidPhase.SUPERCRITICAL,
+    "supercritical_gas": FluidPhase.GAS,
+    "supercritical_liquid": FluidPhase.LIQUID,
     "twophase": FluidPhase.TWO_PHASE,
     # The critical point itself is neither, and calling it either would be a
     # claim. Unknown, and therefore refused by anything that requires a phase.

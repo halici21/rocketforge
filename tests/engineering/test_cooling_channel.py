@@ -16,6 +16,7 @@ from rocketforge.engineering.heat_transfer import (
     Throat,
     adiabatic_wall_temperature,
     contour_heat,
+    coolant_equation,
     coolant_fluid,
     heat_flux,
 )
@@ -25,10 +26,13 @@ from rocketforge.engineering.heat_transfer.channel import (
     ChannelPass,
     ChannelWall,
     ConstantCoolant,
+    CoolantEquation,
     CoolantState,
     FluidCoolant,
     channel_width,
+    colburn_coefficient,
     fin_efficiency,
+    heated_tube_coefficient,
     march_channel,
     sound_speed,
 )
@@ -187,11 +191,12 @@ def test_friction_alone_is_darcy_weisbach():
     assert bare.pressure_loss == pytest.approx(result.pressure_loss, rel=1e-6)
 
 
-def test_against_an_independent_integration():
+@pytest.mark.parametrize("equation", CoolantEquation)
+def test_against_an_independent_integration(equation):
     """An ideal gas in a heated pipe: dp/ds and dh0/ds by a fourth-order scheme."""
     gas, length, ratio = IdealGas(), 0.4, 3.0
     flow = dict(coolant_flow=3.0, inlet_temperature=150.0, inlet_pressure=1.2e7)
-    result = march((pipe(40, length),), coolant=gas, **flow)
+    result = march((pipe(40, length),), coolant=gas, equation=equation, **flow)
     radius = 0.1 * math.sqrt(ratio)
     w = channel_width(radius, 240, WALL)
     d, pitch = 2.0e-3, 2.0 * math.pi * radius / 240
@@ -202,8 +207,14 @@ def test_against_an_independent_integration():
     re = g * diameter / gas.MU
     f = colebrook(re, 1.0e-5 / diameter)
     h = 0.023 * gas.K / diameter * (gas.CP * gas.MU / gas.K) ** 0.4 * re ** 0.8
-    md = math.sqrt(2.0 * h / 0.3) * d
-    resistance = pitch / (h * (w + 2.0 * d * math.tanh(md) / md)) + 0.8e-3 / 300.0
+
+    def resistance(wall_to_bulk: float, s: float) -> tuple[float, float]:
+        """Coolant side and metal, m^2 K/W; TN D-4332's factor for hydrogen's equation."""
+        side = h
+        if equation is CoolantEquation.HEATED_TUBE:
+            side *= wall_to_bulk ** (1.59 / max(s / diameter, 3.4) - 0.57)
+        md = math.sqrt(2.0 * side / 0.3) * d
+        return pitch / (side * (w + 2.0 * d * math.tanh(md) / md)), 0.8e-3 / 300.0
 
     def static(total: float, p: float) -> tuple[float, float]:
         """T and u of an ideal gas with this stagnation enthalpy: a quadratic in T."""
@@ -211,18 +222,21 @@ def test_against_an_independent_integration():
         t = (-gas.CP + math.sqrt(gas.CP ** 2 + 4.0 * a * total)) / (2.0 * a)
         return t, g * gas.R * t / p
 
-    def flux(t: float) -> float:
+    def flux(t: float, s: float) -> float:
+        """Bisection on the coolant-side wall."""
         low, high = t, 3400.0
         for _ in range(80):
             middle = 0.5 * (low + high)
-            low, high = ((middle, high) if heat_flux(mach, GAS, THROAT, middle)
-                         > (middle - t) / resistance else (low, middle))
-        return (low - t) / resistance
+            side, metal = resistance(middle / t, s)
+            taken = (middle - t) / side
+            low, high = ((middle, high) if heat_flux(mach, GAS, THROAT, middle + taken * metal) > taken
+                         else (low, middle))
+        return (low - t) / resistance(low / t, s)[0]
 
-    def slopes(y):
+    def slopes(y, s):
         total, p = y
         t, u = static(total, p)
-        rise = flux(t) * pitch / (g * w * d)
+        rise = flux(t, s) * pitch / (g * w * d)
         # dp = -G du - friction, with u = G R T/p and cp dT + u du = dh0
         friction = f * g * u / (2.0 * diameter)
         matrix = np.array([[1.0, g, 0.0], [u / p, 1.0, -u / t], [0.0, u, gas.CP]])
@@ -236,11 +250,12 @@ def test_against_an_independent_integration():
         p = 1.2e7 - 0.5 * g * u
     y, n = np.array([total, p]), 400
     step = length / n
-    for _ in range(n):
-        k1 = slopes(y)
-        k2 = slopes(y + 0.5 * step * k1)
-        k3 = slopes(y + 0.5 * step * k2)
-        k4 = slopes(y + step * k3)
+    for i in range(n):
+        s = i * step
+        k1 = slopes(y, s)
+        k2 = slopes(y + 0.5 * step * k1, s + 0.5 * step)
+        k3 = slopes(y + 0.5 * step * k2, s + 0.5 * step)
+        k4 = slopes(y + step * k3, s + step)
         y = y + step / 6.0 * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
     t, u = static(*y)
     assert result.heat == pytest.approx(3.0 * (y[0] - total), rel=2e-4)
@@ -248,6 +263,69 @@ def test_against_an_independent_integration():
     assert result.stations[-1].coolant_temperature == pytest.approx(t, rel=2e-4)
     assert t > 200.0                                       # it did heat, and it did speed up
     assert u > 1.2 * result.stations[0].velocity
+
+
+def test_hydrogens_equation_by_hand():
+    """TN D-4332 p. 12, Eq. (20): Re = 60 000, Pr = 0.7; 0.023 x 6645.4 x 0.86704 = 132.52 before the ratio."""
+    bulk = CoolantState(20.0, 0.0, 14000.0, 8.0e-6, 0.16)
+    plain = 0.16 / 0.002 * 0.023 * math.exp(0.8 * math.log(60000.0) + 0.4 * math.log(0.7))
+    assert plain == pytest.approx(132.52 * 80.0, rel=1e-4)
+    for lengths, exponent in ((0.5, 0.57 - 1.59 / 3.4), (3.4, 0.57 - 1.59 / 3.4), (10.0, 0.411), (50.0, 0.5382),
+                              (200.0, 0.56205)):
+        got = heated_tube_coefficient(bulk, 240.0, 0.002, 5.0, lengths)
+        assert got == pytest.approx(plain / 5.0 ** exponent, rel=1e-12)
+        assert heated_tube_coefficient(bulk, 240.0, 0.002, 1.0, lengths) == pytest.approx(plain, rel=1e-12)
+        assert colburn_coefficient(bulk, 240.0, 0.002) == pytest.approx(plain, rel=1e-12)
+
+
+def test_the_distance_from_the_inlet_is_summed_over_the_passes():
+    """Every station's own coefficient, from its own numbers: ``x/D`` goes on through the turn."""
+    result = march(lay(ChannelRoute.TWO_PASS, depths=WIDE), equation=CoolantEquation.HEATED_TUBE)
+    passes = lay(ChannelRoute.TWO_PASS, depths=WIDE)
+    cells = [(p.channels, c) for p in passes for c in p.cells]
+    assert len(cells) == len(result.stations) and result.stations[-1].passage == 2
+    lengths = 0.0
+    for (_n, cell), s in zip(cells, result.stations):
+        diameter = 2.0 * s.width * cell.depth / (s.width + cell.depth)
+        pitch = 2.0 * math.pi * 0.1 * math.sqrt(cell.area_ratio) / cell.channels_around
+        length = cell.area / cell.channels_around / pitch
+        middle = lengths + 0.5 * length / diameter
+        assert s.coefficient == pytest.approx(heated_tube_coefficient(
+            WATERY.state(300.0, 1.0e7), s.density * s.velocity, diameter,
+            s.coolant_wall / s.coolant_temperature, middle), rel=1e-6)
+        lengths += length / diameter
+    assert lengths > 200.0
+
+
+def test_which_coolant_has_which_equation():
+    assert {coolant_equation(name) for name in ("LH2", "LCH4")} == {CoolantEquation.HEATED_TUBE}
+    assert {coolant_equation(name) for name in ("RP-1", "LOX")} == {CoolantEquation.FILM}
+    film = march()
+    assert march(equation=CoolantEquation.FILM) == film
+    hydrogen = march(equation=CoolantEquation.HEATED_TUBE)
+    assert max(s.gas_wall for s in hydrogen.stations) != max(s.gas_wall for s in film.stations)
+
+
+def test_a_boiling_wall_is_refused_with_either_equation():
+    pytest.importorskip("CoolProp.CoolProp")
+    from rocketforge.application.analysis.fluid_property_provider import property_provider
+    with pytest.raises(ChannelError, match="would boil"):
+        march(coolant=FluidCoolant(property_provider(), coolant_fluid("LH2")), inlet_temperature=22.0,
+              inlet_pressure=1.0e6, coolant_flow=1.0, equation=CoolantEquation.HEATED_TUBE)
+
+
+def test_a_liquid_above_its_critical_pressure_does_not_boil():
+    """Methane at 120 K, critical pressure 46 bar; the fluid model ends at 625 K."""
+    pytest.importorskip("CoolProp.CoolProp")
+    from rocketforge.application.analysis.fluid_property_provider import property_provider
+    from rocketforge.engineering.heat_transfer.channel import _boils
+    methane = FluidCoolant(property_provider(), coolant_fluid("LCH4"))
+    assert methane.state(645.0, 2.5e7) is None
+    for wall in (180.0, 300.0, 645.0):
+        assert not _boils(methane, 120.0, wall, 2.5e7)
+        assert not _boils(methane, 120.0, wall, 4.7e6)
+    assert not _boils(methane, 120.0, 180.0, 4.0e6)             # the liquid boils at 186 K there
+    assert _boils(methane, 120.0, 200.0, 4.0e6) and _boils(methane, 120.0, 645.0, 4.0e6)
 
 
 def test_energy_and_area_close():

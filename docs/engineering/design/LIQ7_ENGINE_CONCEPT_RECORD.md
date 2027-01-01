@@ -5,8 +5,8 @@ not merged.** The implementation and its checks are in §11. §1–§5 were
 accepted by the owner section by section (2026-12-13). On 2026-12-13 the
 owner delegated the remaining decisions ("kararları sen alıp iteratif
 ilerle"); §6–§9 were accepted under that delegation on 2026-12-14, and each
-decision taken is recorded in §10. §5's Sutton citation is still to be
-confirmed (§5.1).
+decision taken is recorded in §10. §5's Sutton citation was confirmed on
+2026-12-27 (§5.1).
 
 LIQ-7 reads the accepted results of the Liquid Engine chain and records them
 as one engine concept at its design point. It keeps one ledger in which every
@@ -253,16 +253,14 @@ stated factors express that (D7):
 
 The product follows from Isp = c\*·CF/g0, which LIQ-4 already uses.
 
-**Source status: to confirm.** D7 requires the definitions to be confirmed
-from Sutton & Biblarz, 9th ed., with chapter and equation. That has not been
-done: no copy of the book was available when this section was written.
-Sutton's own treatment of real nozzles uses correction factors written ζ
-(velocity, discharge and thrust corrections) rather than the η_c\*/η_CF
-split; the mapping between the two, if it holds, would make
-η_c\*·η_CF the velocity correction factor. Both the chapter and equation
-numbers and that mapping are unconfirmed here and must be confirmed before
-implementation. Until then this subsection states the definitions above as
-the project's own, not as quotations.
+**Source, confirmed for V3 (2026-12-27).** Sutton & Biblarz, 9th ed., section
+3.5, pp. 86-87, defines both factors: the c\* efficiency, written ζ_c\*, and
+the C_F efficiency, written ζ_CF, each the ratio of the measured to the ideal
+value. The mapping holds. Eq. 3-40 (p. 87) prints the effective exhaust
+velocity correction factor ζ_v = ζ_F/ζ_d = ζ_c\*·ζ_CF, and Eq. 3-41 the actual
+specific impulse as (I_s)_i·ζ_v, which is the product above. The book adds that
+well-designed chambers have ζ_c\* over 95 % and nozzles ζ_CF above 90 %; the
+program shows neither as a default.
 
 Accepted by the owner (2026-12-13): the owner opens the book's section on
 real nozzles and supplies the page and equation numbers, which are then

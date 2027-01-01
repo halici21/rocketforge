@@ -179,6 +179,30 @@ def test_the_same_oxygen_at_95_kelvin_is_a_liquid_at_three_bar(provider):
 
 
 @requires_coolprop
+@pytest.mark.parametrize("fluid,temperature,pressure,phase", [
+    (OXYGEN, 200.0, 3.0e5, FluidPhase.GAS),                 # above Tc, below pc
+    (METHANE, 300.0, ATM, FluidPhase.GAS),
+    (OXYGEN, 90.0, 120.0e5, FluidPhase.LIQUID),             # below Tc, above pc
+    (HYDROGEN, 21.0, 14.0e5, FluidPhase.LIQUID),
+    (METHANE, 111.0, 100.0e5, FluidPhase.LIQUID),
+    (OXYGEN, 200.0, 80.0e5, FluidPhase.SUPERCRITICAL),      # above both
+    (HYDROGEN, 40.0, 14.0e5, FluidPhase.SUPERCRITICAL),
+])
+def test_supercritical_means_above_both_critical_values(provider, fluid, temperature, pressure,
+                                                        phase):
+    assert provider.evaluate(at(fluid, temperature, pressure)).value.phase is phase
+
+
+@requires_coolprop
+def test_nothing_happens_to_a_cold_liquid_at_its_critical_pressure(provider):
+    """Hydrogen at 21 K, 0.05 % either side of 12.858 bar: one liquid, one density."""
+    below = provider.evaluate(at(HYDROGEN, 21.0, 12.85e5)).value
+    above = provider.evaluate(at(HYDROGEN, 21.0, 12.87e5)).value
+    assert below.phase is above.phase is FluidPhase.LIQUID
+    assert above.density == pytest.approx(below.density, rel=1.0e-4)
+
+
+@requires_coolprop
 def test_a_phase_mismatch_refusal_says_how_to_fix_itself(provider):
     solution = provider.evaluate(
         at(OXYGEN, 95.0, ATM, required_phase=FluidPhase.LIQUID))

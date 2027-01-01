@@ -18,12 +18,15 @@ from __future__ import annotations
 
 import math
 
+from rocketforge.core._scimeta import scientific_method, source
 from rocketforge.physics.compressible import FlowBranch, PerfectGas
 from rocketforge.physics.compressible.isentropic import mach_from_area_ratio
 
 __all__ = ["combustion_pressure_ratio"]
 
 
+@scientific_method("rocketforge.chamber.combustion_pressure_ratio", operation="chamber.pressure_loss")
+@source("REF-NASA-TM-100785", where="p. 3, eq. (4)", review="equation_read")
 def combustion_pressure_ratio(gamma: float, contraction_ratio: float) -> float:
     """Nozzle total pressure over injector-face pressure, in a constant-area chamber."""
     if not (math.isfinite(contraction_ratio) and contraction_ratio >= 1.0):

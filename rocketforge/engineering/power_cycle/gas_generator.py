@@ -34,6 +34,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from rocketforge.core._scimeta import scientific_method, source
 from rocketforge.core.constants import STANDARD_GRAVITY
 from rocketforge.physics.compressible import PerfectGas
 from rocketforge.physics.compressible.isentropic import mach_from_pressure_ratio, temperature_ratio
@@ -117,6 +118,8 @@ class TurbineGas:
         _efficiency(self.turbine_efficiency, "turbine efficiency")
 
 
+@scientific_method("rocketforge.power_cycle.turbine_expansion", operation="turbine.specific_work")
+@source("REF-SUTTON-BIBLARZ-9", where="p. 389, eq. (10-18)", review="equation_read")
 def turbine_expansion(gas: TurbineGas) -> tuple[float, float, float]:
     """``(specific work [J/kg], exit temperature [K], exit pressure [Pa])``."""
     perfect = PerfectGas(gas.gamma)

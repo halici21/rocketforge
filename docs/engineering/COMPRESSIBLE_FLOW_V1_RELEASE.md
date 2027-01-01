@@ -88,6 +88,9 @@ algorithm `rocketforge-freeze-manifest/2`, digest
 `1467d94b1dfc36f8dc2228418ece9b837d99802713601c050858fc569cd2196b`, checked by
 `tests/acceptance/test_propulsion_freeze.py` on every run.
 
+**v1.1 (2026-12-31)** supersedes it: an inversion at the end of its Mach range is refused with the name of the quantity.
+No equation changed. The current manifest is `freeze_compressible_api_v1_1.json` beside it; v1.0 stays as the record.
+
 ## Known limits
 
 Documented in `COMPRESSIBLE_NUMERICAL_LIMITS.md`. In short: most of these

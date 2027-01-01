@@ -182,14 +182,18 @@ values are shown beside them, as a comparison only.
 model, the equilibrium assumption and the frozen composition. These lines are
 not in a tooltip.
 
-### 3.6 Source status: to confirm
+### 3.6 Source: Sutton & Biblarz, 9th ed., ch. 10
 
-The scope names Sutton & Biblarz, 9th ed., ch. 10, for the pump and turbine
-relations. No copy was available when this was written, so the equation
-numbers are unconfirmed and the relations above are stated as the project's
-own. They follow from the steady-flow energy balance for an incompressible
-pump and an ideal-gas turbine with constant cp. This joins the open LIQ-7
-§5.1 citation.
+Confirmed from the book for V3 (2026-12-27):
+
+| Relation | Place |
+| --- | --- |
+| turbine power equals the pump powers and the losses | p. 376, Eq. 10-3 |
+| pump efficiency = ρ Q ΔH / P_p, in consistent units with g₀ | p. 386, Eq. 10-16 |
+| turbine power = η ṁ cp T₁ [1 − (p₂/p₁)^((k−1)/k)] | p. 389, Eqs. 10-17, 10-18 |
+
+The relations also follow from the steady-flow energy balance for an
+incompressible pump and an ideal-gas turbine with constant cp.
 
 ## 4. Ledger rows
 

@@ -16,12 +16,16 @@ for the real propellant and sets them beside the power balance's own.
 | | Source | Used for |
 | --- | --- | --- |
 | [8109] | NASA SP-8109, *Liquid Rocket Engine Centrifugal Flow Turbopumps*, December 1973 (NTRS 19740020848): pp. 6-8, 11, 63, 65, 88-89 | specific speed (Eq. 1), head coefficient (Eq. 7), suction specific speed (Eq. 8), NPSH, flight experience, design limits |
-| [8052] | NASA SP-8052, *Liquid Rocket Engine Turbopump Inducers*, May 1971 (NTRS 19710025474): p. 13 | units of the suction relations; thermodynamic suppression head |
+| [8052] | NASA SP-8052, *Liquid Rocket Engine Turbopump Inducers*, May 1971 (NTRS 19710025474): pp. 12-13 | units of the suction relations; thermodynamic suppression head |
 | [8107] | NASA SP-8107, *Turbopump Systems for Liquid Rocket Engines*, 1974 (NTRS 19750012398): pp. 44, 46, 111 | turbine velocity ratio (Eq. 24), turbine types by velocity ratio, pitch-line velocity limit |
 | [RL10] | NASA TM-107318, January 1997 (NTRS 19970010379): pp. 4-5 (Tables 2.2.1, 2.3.1), 37 (Table 6.1.1) | the engine compared in §10 |
 
-The pages were read as images of the scanned reports. Sutton & Biblarz chapter 10 has still not been read, and is not
-cited.
+The pages were read as images of the scanned reports. [8052] p. 13 names gpm and rpm but not the unit of the head; the
+constant 8147 of its Eq. (3) on p. 12 fits feet only.
+
+Sutton & Biblarz, 9th ed., chapter 10, was read later, for V3 (2026-12-27). It is a second source for the specific speeds
+(p. 381, Eqs. 10-9, 10-10), the tip speed (p. 382, Eq. 10-11), and the suction specific speed and suction head (p. 383,
+Eqs. 10-14, 10-15). Its factor 21.2 belongs to ft³/s; the text beside it says gal/min.
 
 ## 2. Inputs
 
@@ -66,7 +70,7 @@ saturation call to that (§11).
 ### 3.2 Suction
 
     NPSH = (p_in − p_v) / (ρ_in g₀)                                     [8109] p. 88
-    S_s  = N Q^½ / NPSH^¾,   N in rpm, Q in gpm, NPSH in ft             [8109] Eq. (8), p. 11; units [8052] p. 13
+    S_s  = N Q^½ / NPSH^¾,   N in rpm, Q in gpm, NPSH in ft             [8109] Eq. (8), p. 11; units [8052] pp. 12-13
     N_max = S_lim NPSH^¾ / Q^½
 
 Q = ṁ/ρ_in at the inlet, with ṁ the record's pump flow. An inlet at or below its vapour pressure has no positive
@@ -241,7 +245,7 @@ From the recorded concept, which reaches the same pressures:
 | Fuel pump exit temperature, two stages from the inlet | 57.63 R | 57.44 R | -0.33 % |
 | Oxidiser exit temperature | 178.6 R | 178.55 R | -0.03 % |
 | Oxidiser pump torque (from the power balance) | 529.1 lbf·in | 520.8 lbf·in | -1.57 % |
-| Turbine torque, with the LIQ-15 channel | 1577.8 lbf·in | 1533.1 lbf·in | -2.83 % |
+| Turbine torque, with the LIQ-15 channel *(1533.1 before the hydrogen equation of 2026-12-27)* | 1577.8 lbf·in | 1516.8 lbf·in | -3.87 % |
 
 Without the channel the record's expander does not close (VAL-1, LIQ-15 §10), so its turbine torque and velocity ratio
 are Unresolved and say so.
@@ -317,4 +321,4 @@ the field calling the power slot) are caught by the page test.
 - **Efficiency from N_s**, through [8109]'s figures; it stays stated.
 - **The animation and the schematic.** The Engine Animation scenes and the cycle schematic do not show the turbopump
   rows; their owner decides whether they should.
-- **Sutton & Biblarz ch. 10** is not cited: it was not read.
+- **Sutton & Biblarz ch. 10**: done in V3, see §1.

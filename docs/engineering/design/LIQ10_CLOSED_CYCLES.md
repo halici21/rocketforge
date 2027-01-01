@@ -304,8 +304,8 @@ and cooling; start transients and stability; preburner sizing; the effect of
 the gas on LIQ-6's main injector.
 
 **For the owner.** [L25] and [SP] now give a source for the pump and turbine
-relations that LIQ-8 §3.6 left to Sutton ch. 10. The Sutton citation itself
-stays open. The two questions of LIQ-8 §10 (cycle schematic, Engine Design
+relations that LIQ-8 §3.6 left to Sutton ch. 10. The Sutton citation
+was closed by V3 (2026-12-27; LIQ-8 §3.6). The two questions of LIQ-8 §10 (cycle schematic, Engine Design
 canvas) are still open.
 
 ## 11. Implementation (2026-12-15)

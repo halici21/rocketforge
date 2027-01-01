@@ -46,8 +46,14 @@ valve".
 
     p_gas − Δp_gas = p1 + Δp(piping, valves) + Δp_inj + Δp_j + ½ρv² − Laρ
 
-The text adds: "a good design should provide extra pressure drop margins"
-for calibration orifices.
+The sign of Laρ is ours. The book prints **+Laρ** in both equations, while its
+own text on the same page says that the static head "acts to augment the gas
+pressure". A head that helps the gas belongs on the other side, so it is
+subtracted here. The ledger does not use the term, so no number depends
+on it. *(Page opened again for V3, 2026-12-27.)*
+
+The next page (p. 424) adds: "A good design should provide extra pressure drop
+margins" for calibration orifices.
 
 ### The §8.9 worked example is √2 off its own Eq. 8-2
 
@@ -111,11 +117,15 @@ Density is never read from the CEA chamber state. There are two sources:
   version, state and phase are recorded with the result.
 
 The binding is validated for the **liquid** phase, and a state in any other
-phase is refused, not converted. At typical injector inlet pressures this
-matters. For example, LOX at 90 K and 12 MPa is above oxygen's critical
-pressure (5.04 MPa), and CoolProp classes it as supercritical. In that case
-the fluid model refuses the branch, gives the provider's reason, and asks for
-a stated density. Below the critical pressure it evaluates.
+phase is refused, not converted, with the provider's reason and a request for
+a stated density.
+
+A cold propellant above its critical pressure is a liquid. LOX at 90 K and
+12 MPa is above oxygen's critical pressure (5.04 MPa) but far below its
+critical temperature (154.6 K), so it is a compressed liquid and evaluates.
+Until 2026-12-31 the program refused it: it read CoolProp's name for that
+region, `supercritical_liquid`, as supercritical. A state above both critical
+values is supercritical and is still refused here.
 
 A branch heated before the injector, such as a regenerative coolant, is not at
 the LIQ-3 temperature, so its density should be stated. The provider is

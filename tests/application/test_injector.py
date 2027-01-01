@@ -490,15 +490,15 @@ def test_fluid_model_density_is_at_the_stream_temperature_and_injector_inlet(stu
 
 
 @pytest.mark.skipif(not _coolprop(), reason="CoolProp not installed in this environment")
-def test_above_the_critical_pressure_the_liquid_binding_refuses_rather_than_guess(stub_gateway):
-    """At 10 MPa + dp, LOX at 90 K is above oxygen's critical pressure. The
-    validated binding is for the liquid phase, so the density is refused and
-    the branch asks for a stated one; the fuel branch is unaffected."""
+def test_cold_oxygen_above_its_critical_pressure_is_still_a_liquid(stub_gateway):
+    """At 10 MPa + dp, LOX at 90 K is above oxygen's critical pressure (5.04 MPa)
+    but far below its critical temperature: a compressed liquid, so it has a density."""
     ox = replace(OX, density_source=DensitySource.FLUID_MODEL, density=None)
     result = study(sizing(), ox)
-    assert not result.oxidiser.ok and result.fuel.ok
-    assert "supercritical" in result.oxidiser.message
-    assert "State the density instead" in result.oxidiser.message
+    assert result.oxidiser.ok and result.fuel.ok
+    assert result.oxidiser.density_provenance["phase"] == "liquid"
+    assert float(result.oxidiser.density_provenance["pressure_Pa"]) > 5.05e6
+    assert 1140 < result.oxidiser.value("density") < 1190      # 1142 at 1 atm, and compressed
 
 
 # ===========================================================================

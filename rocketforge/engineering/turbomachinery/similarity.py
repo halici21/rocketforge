@@ -2,7 +2,7 @@
 
 NASA SP-8109 defines the pump's specific speed (Eq. 1), head coefficient
 (Eq. 7) and suction specific speed (Eq. 8) in rpm, US gallons per minute and
-feet; NASA SP-8052 p. 13 states those units. NASA SP-8107 Eq. (24) gives the
+feet; NASA SP-8052 pp. 12-13 fix those units. NASA SP-8107 Eq. (24) gives the
 turbine's velocity ratio. Everything here takes SI and returns SI, except the
 two specific speeds, which return the number in those units as the sources
 print it; :func:`specific_speed_si` is the same quantity without units.
@@ -77,6 +77,8 @@ def specific_speed(speed: float, volume_flow: float, head: float) -> float:
     return _us(speed, volume_flow, head)
 
 
+@scientific_method("rocketforge.turbopump.specific_speed_si", operation="pump.specific_speed_si")
+@source("REF-SUTTON-BIBLARZ-9", where="p. 381, eq. (10-9)", review="equation_read")
 def specific_speed_si(speed: float, volume_flow: float, head: float) -> float:
     """``ω Q^½ / (g₀ H)^¾``, without units."""
     return (_positive(speed, "speed") * math.sqrt(_positive(volume_flow, "volume flow"))

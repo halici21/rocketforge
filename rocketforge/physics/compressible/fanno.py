@@ -50,6 +50,7 @@ from ...core.numerics.arrays import (
 from ...core.numerics.roots import brent
 from ...core.result import Convergence, Diagnostic, Severity, Solution, Status
 from ...core.tolerances import DEFAULT_TOLERANCES, ToleranceSet
+from ._mach_range import within_mach_range
 from .equations import MODEL_FANNO, REL_FANNO_FRICTION, REL_FANNO_RATIOS
 from .gas import PerfectGas
 from .types import FannoDuctResult, FannoState, FlowBranch
@@ -417,12 +418,13 @@ def mach_from_friction_parameter(
     def residual(mach: float) -> float:
         return float(friction_parameter(mach, gas)) - target
 
-    root, report = brent(
-        residual, low, high,
-        xtol=tolerances.mach_abs_tol,
-        rtol=tolerances.mach_rel_tol,
-        max_iter=tolerances.max_iter,
-    )
+    with within_mach_range(residual, low, high, "4 f L*/D", target):
+        root, report = brent(
+            residual, low, high,
+            xtol=tolerances.mach_abs_tol,
+            rtol=tolerances.mach_rel_tol,
+            max_iter=tolerances.max_iter,
+        )
 
     diagnostics = _near_sonic_diagnostic(root, tolerances)
     if report.converged:

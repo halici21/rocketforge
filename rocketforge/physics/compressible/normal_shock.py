@@ -51,6 +51,7 @@ from ...core.numerics.arrays import (
 from ...core.numerics.roots import brent
 from ...core.result import Convergence, Diagnostic, Severity, Solution, Status
 from ...core.tolerances import DEFAULT_TOLERANCES, ToleranceSet
+from ._mach_range import within_mach_range
 from .equations import MODEL_NORMAL_SHOCK, REL_NORMAL_SHOCK
 from .gas import PerfectGas
 from . import isentropic as iso
@@ -401,14 +402,15 @@ def mach_upstream_from_stagnation_pressure_ratio(
     while residual(high) > 0.0 and high < 1.0e5:
         high *= 4.0
 
-    root, report = brent(
-        residual,
-        low,
-        high,
-        xtol=tolerances.mach_abs_tol,
-        rtol=tolerances.mach_rel_tol,
-        max_iter=tolerances.max_iter,
-    )
+    with within_mach_range(residual, low, high, "p02/p01", value):
+        root, report = brent(
+            residual,
+            low,
+            high,
+            xtol=tolerances.mach_abs_tol,
+            rtol=tolerances.mach_rel_tol,
+            max_iter=tolerances.max_iter,
+        )
 
     diagnostics: tuple[Diagnostic, ...] = ()
     if report.converged:
