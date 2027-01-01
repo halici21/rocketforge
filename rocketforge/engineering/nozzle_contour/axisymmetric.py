@@ -43,8 +43,9 @@ __all__ = ["CELLS", "START_MACH", "AxisymmetricFlow", "FlowError", "march_nozzle
 
 #: A sonic start has vertical characteristics. At this Mach number the flow is 0.008 % below choked.
 START_MACH: Final = 1.01
-#: Cells from axis to wall. Doubling them moves the efficiency by less than 0.0001 (§9).
-CELLS: Final = 60
+#: Cells from axis to wall. Doubling them moves the efficiency by less than 0.0001 (§9). The wall
+#: pressure near a weak shock needs a second grid to show whether it is resolved (``V4_NUMERICS.md``).
+CELLS: Final = 120
 _COURANT: Final = 0.45
 
 Inlet = Callable[[np.ndarray], tuple[np.ndarray, np.ndarray]]

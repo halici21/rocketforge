@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from rocketforge.engine.concept import (
@@ -41,6 +42,7 @@ from rocketforge.engineering.nozzle_contour import (
     converging_wall,
     march_nozzle,
 )
+from rocketforge.engineering.nozzle_contour.axisymmetric import CELLS
 from rocketforge.physics.compressible import PerfectGas
 
 from .engine_power_service import ConceptWarning, Ledger
@@ -63,6 +65,9 @@ NO_NOZZLE_WALL = "no such nozzle wall; the contour's nozzle wall-area row says w
 EFFICIENCY_RADII = (0.6, 1.5)
 #: The wall pressure's resolution on the solver's grid (§7).
 PRESSURE_RISE = 0.01
+#: A wall pressure on half the cells may differ by this much; beyond it the row is Unresolved. Unflagged
+#: pressures of 100 cones drawn afterwards were within 0.8 % of a grid twice as fine (``V4_NUMERICS.md``).
+PRESSURE_AGREEMENT = 0.005
 #: Two statements of one radius; a smaller difference is rounding.
 RADIUS_TOLERANCE = 1.0e-9
 
@@ -155,11 +160,12 @@ def build_contour(basis: "ConceptBasis", inputs: ConceptInputs) -> Contour | Non
     return Contour(ahead, behind, ahead_why, behind_why, ahead_refusal, behind_refusal)
 
 
-def nozzle_flow(gamma: float, wall: DivergingWall) -> AxisymmetricFlow:
+@lru_cache(maxsize=16)
+def nozzle_flow(gamma: float, wall: DivergingWall, cells: int = CELLS) -> AxisymmetricFlow:
     """The two-dimensional flow along this wall, in throat radii. Raises ``FlowError``."""
     scale = wall.throat_radius
     return march_nozzle(PerfectGas(gamma), lambda x: wall.radius(x * scale) / scale,
-                        lambda x: wall.slope(x * scale), wall.length / scale)
+                        lambda x: wall.slope(x * scale), wall.length / scale, cells=cells)
 
 
 def _flow(basis: "ConceptBasis", wall: DivergingWall) -> tuple[AxisymmetricFlow | None, str]:
@@ -171,6 +177,14 @@ def _flow(basis: "ConceptBasis", wall: DivergingWall) -> tuple[AxisymmetricFlow 
         return nozzle_flow(gamma, wall), ""
     except FlowError as error:
         return None, str(error)
+
+
+def _unresolved(fine: float, coarse: float, place: str) -> str:
+    """Why a wall pressure is not given, or nothing where the two grids agree. Pressures in Pa."""
+    if abs(coarse / fine - 1.0) <= PRESSURE_AGREEMENT:
+        return ""
+    return (f"not resolved: a weak shock meets the wall {place}, and the pressure there follows the grid "
+            f"({coarse / 1.0e5:.3g} bar on {CELLS // 2} cells, {fine / 1.0e5:.3g} bar on {CELLS})")
 
 
 def _efficiency_note(basis: "ConceptBasis", inputs: ConceptInputs, flow: AxisymmetricFlow) -> str:
@@ -230,12 +244,19 @@ def contour_rows(basis: "ConceptBasis", inputs: ConceptInputs,
     ledger.computed("other_cf_efficiency", None if missing else inputs.eta_cf / efficiency,
                     "; ".join(missing), note="stated η_CF over the divergence efficiency")
     pressure = basis.sizing.definition.point.chamber_pressure
-    lowest = None if flow is None else flow.lowest_wall_pressure
-    ledger.computed("lowest_wall_pressure", None if lowest is None else lowest[0] * pressure, why,
-                    note="" if lowest is None else f"at A/At {lowest[1]:.4g}")
-    ledger.computed("exit_wall_pressure",
-                    None if flow is None else flow.exit_wall_pressure * pressure, why,
-                    note="at the lip; the exit pressure of LIQ-4 is a mean over the exit")
+    if flow is None or behind is None:
+        ledger.computed("lowest_wall_pressure", None, why)
+        ledger.computed("exit_wall_pressure", None, why)
+        return ledger.rows()
+    half = nozzle_flow(basis.candidate.metrics[f"gamma_{basis.sizing.definition.point.gamma_basis}"],
+                       behind, CELLS // 2)
+    for key, fine, coarse, place, note in (
+            ("lowest_wall_pressure", flow.lowest_wall_pressure[0], half.lowest_wall_pressure[0],
+             "where it is lowest", f"at A/At {flow.lowest_wall_pressure[1]:.4g}"),
+            ("exit_wall_pressure", flow.exit_wall_pressure, half.exit_wall_pressure, "near the lip",
+             "at the lip; the exit pressure of LIQ-4 is a mean over the exit")):
+        open_ = _unresolved(fine * pressure, coarse * pressure, place)
+        ledger.computed(key, None if open_ else fine * pressure, open_, note=note)
     return ledger.rows()
 
 
