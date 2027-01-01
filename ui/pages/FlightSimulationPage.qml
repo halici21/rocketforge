@@ -458,11 +458,13 @@ Item {
                             Layout.preferredWidth: 3
                             clip: true
                             readonly property real pad: 34
+                            // room beside the path for the longest event label, "Maximum q", on either side
+                            readonly property real padX: 76
                             readonly property real spanX: Math.max(1, (page.traj.xMax || 0) - (page.traj.xMin || 0))
                             readonly property real spanZ: Math.max(1, page.traj.zMax || 1)
-                            readonly property real k: Math.min((width - 2 * pad) / spanX, (height - 2 * pad) / spanZ)
+                            readonly property real k: Math.min((width - 2 * padX) / spanX, (height - 2 * pad) / spanZ)
                             // one scale both ways unless the reader stretches the downrange axis
-                            readonly property real kx: page.stretch ? (width - 2 * pad) / spanX : k
+                            readonly property real kx: page.stretch ? (width - 2 * padX) / spanX : k
                             readonly property real kz: page.stretch ? (height - 2 * pad) / spanZ : k
                             readonly property real ox: (width - kx * spanX) / 2 - kx * (page.traj.xMin || 0)
                             readonly property real oy: height - pad
@@ -524,6 +526,7 @@ Item {
                                         border.color: Theme.textSecondary
                                     }
                                     Text {
+                                        objectName: "flightEventLabel"
                                         x: modelData.left ? -width - 7 : 7
                                         y: -height / 2
                                         text: modelData.label
