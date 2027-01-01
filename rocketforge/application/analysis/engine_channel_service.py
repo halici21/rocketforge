@@ -17,6 +17,7 @@ It runs only from the page's Record action, through
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
@@ -267,6 +268,14 @@ def _place(station: ChannelStation, passes: int) -> str:
     return f"at A/At {station.area_ratio:.4g}{side}{number}"
 
 
+def _two_walls(stations: Sequence[ChannelStation]) -> str:
+    """What the note says where the search met two wall temperatures that balance the heat."""
+    gaps = [s.gas_wall - s.other_wall for s in stations if s.other_wall is not None]
+    return "" if not gaps else (
+        "; near the coolant's critical point a second wall temperature, up to "
+        f"{max(gaps):,.0f} K cooler, also balances the heat, and the hotter one is used")
+
+
 def _throat_width(basis: "ConceptBasis", channel: ChannelInputs) -> tuple[float | None, str]:
     missing = [f"{name} not stated" for key, name in _NEEDED
                if key in ("channels", "rib", "wall_thickness") and getattr(channel, key) is None]
@@ -337,7 +346,7 @@ def channel_rows(basis: "ConceptBasis", inputs: ConceptInputs, channel: Channel 
                         note=EQUATION_NOTES[channel.equation])
         gas_side = max(stations, key=lambda s: s.gas_wall)
         ledger.computed("highest_gas_wall", gas_side.gas_wall, "",
-                        note=_place(gas_side, passes) + "; NASA TM-107318 puts such predictions at "
+                        note=_place(gas_side, passes) + _two_walls(stations) + "; NASA TM-107318 puts such predictions at "
                         "10 to 20 %, and the tube curvature that cools a throat better is left out")
         wet = max(stations, key=lambda s: s.coolant_wall)
         ledger.computed("highest_coolant_wall", wet.coolant_wall, "", note=_place(wet, passes))
@@ -370,6 +379,11 @@ def profile(channel: Channel | None) -> tuple[ProfilePoint, ...]:
 # from a record's own rows
 # =============================================================================
 
+def _loss_text(loss: float) -> str:
+    """Three digits, as the row: more than that is the grid's (``V4_NUMERICS.md``)."""
+    return f"{loss / 1.0e5:.3g} bar"
+
+
 def channel_warnings(record: ConceptRecord) -> tuple[ConceptWarning, ...]:
     """What the designer should look at. Nothing here stops a record."""
     def value(row_id: str) -> float | None:
@@ -390,13 +404,13 @@ def channel_warnings(record: ConceptRecord) -> tuple[ConceptWarning, ...]:
     coolant = record.inputs.cooling.coolant
     if loss is not None and stated is None:
         out.append(ConceptWarning("JACKET_LOSS_DIFFERS",
-                                  f"The channel loses {bar_text(loss)} and LIQ-6 has no jacket loss "
+                                  f"The channel loses {_loss_text(loss)} and LIQ-6 has no jacket loss "
                                   f"for the {coolant} branch, so its required pressure leaves the "
                                   "channel out."))
     elif (loss is not None and stated is not None
           and abs(loss - stated) > LOSS_AGREEMENT * max(loss, stated)):
         out.append(ConceptWarning("JACKET_LOSS_DIFFERS",
-                                  f"The channel loses {bar_text(loss)}. LIQ-6 states "
+                                  f"The channel loses {_loss_text(loss)}. LIQ-6 states "
                                   f"{bar_text(stated)} for the {coolant} jacket, and its required "
                                   "pressure is built on that."))
     velocity, mach = value("channel.highest_velocity"), value("channel.highest_mach")
