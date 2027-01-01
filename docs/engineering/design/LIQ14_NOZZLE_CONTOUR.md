@@ -177,7 +177,9 @@ A record with LIQ-14 rows is **version 7**. Versions 1 to 6 are written and read
 | `WALL_PRESSURE_RISES` | the wall pressure at the exit is more than 1 % above its lowest value ([SP] p. 68) |
 | `THROAT_RADIUS_DIFFERS_FROM_COOLING` | LIQ-9's throat curvature is neither one of the contour's two wall radii nor between them |
 
-1 % is the resolution of the wall pressure on this grid, not a design margin. LIQ-9's source asks for one radius of
+1 % is the resolution of the wall pressure on this grid, not a design margin. Since V4 the flow has 120 cells and is also
+solved on 60. A wall pressure that differs by more than 0.5 % between the two is Unresolved, and its row says why
+([V4_NUMERICS.md](V4_NUMERICS.md) section 4). LIQ-9's source asks for one radius of
 curvature and a real throat has two, so any value from the one to the other is accepted.
 
 ## 8. Decisions
@@ -224,7 +226,7 @@ rounded corner between cylinder and cone, a nozzle extension, and a drawing.
 The two larger differences with Fig. 7 are not explained. They are not the grid: four times the cells move λ there by
 2e-4 only, one of them away from the print. The figure is a small print of a calculation from before 1976.
 
-A contour costs about 0.4 s in a Record action.
+A contour costs about 0.4 s in a Record action, and since V4 about 2 s the first time. The same wall and γ are solved once.
 
 ## 12. The RL10A-3-3A, before and after
 

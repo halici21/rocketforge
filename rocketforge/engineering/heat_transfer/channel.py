@@ -27,10 +27,10 @@ Design record: ``docs/engineering/design/LIQ15_COOLING_CHANNEL.md``. SI.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Final, Protocol
+from typing import Any, Final, Protocol
 
 from rocketforge.core._scimeta import scientific_method, source
 from rocketforge.core.numerics.roots import brent
@@ -80,7 +80,11 @@ _RATIO_EXPONENT, _RATIO_ENTRANCE, _SHORTEST_ENTRANCE = 0.57, 1.59, 3.4
 _PRESSURE_AGREEMENT, _TEMPERATURE_AGREEMENT, _WALL_AGREEMENT = 1.0e-7, 1.0e-7, 1.0e-7
 _PASSES = 60
 #: Smallest step of the wall search before the fluid model's range is the limit, K.
-_SMALLEST_STEP = 0.1
+_SMALLEST_STEP = 1.0e-3
+#: Ratio of two walls in the search for a second, hotter wall temperature.
+_HOTTER_STEP = 1.03
+#: Film over bulk density. Below it the film is a gas already, and a hotter wall only takes more heat.
+_GAS_FILM = 0.1
 #: Relative steps of the two density derivatives in the speed of sound.
 _SOUND_STEP = 1.0e-3
 
@@ -233,6 +237,7 @@ class ChannelStation:
     reynolds: float                      # at the bulk state
     coefficient: float                   # W/(m^2 K), coolant side
     width: float                         # m
+    other_wall: float | None = None      # K, gas side: a cooler balance the search met
 
 
 @dataclass(frozen=True, slots=True)
@@ -386,15 +391,21 @@ def _boils(coolant: Coolant, temperature: float, wall: float, pressure: float) -
 def _wall(section: _Section, gas: HotGas, throat: Throat, wall: ChannelWall, coolant: Coolant,
           factor: float, temperature: float, bulk: CoolantState, pressure: float,
           guess: float | None, equation: CoolantEquation,
-          lengths_from_inlet: float) -> tuple[float, float, float, float]:
-    """``(flux, gas-side wall, coolant-side wall, coolant-side coefficient)``."""
+          lengths_from_inlet: float) -> tuple[float, float, float, float, float | None]:
+    """``(flux, gas-side wall, coolant-side wall, coolant-side coefficient, other gas-side wall)``.
+
+    With properties at the film temperature a near-critical coolant can take less heat from a hotter
+    wall, and then more than one wall balances the heat. The hottest is given. A cooler one is named
+    when the search meets it; that it meets none does not show that there is none.
+    """
     cell, where = section.cell, _where(section.cell)
     if temperature >= section.recovery:
         raise ChannelError(f"the coolant ({temperature:,.0f} K) is not below the adiabatic wall "
                            f"temperature ({section.recovery:,.0f} K) {where}")
 
-    def sides(coolant_wall: float) -> tuple[float, float, float] | None:
-        """``(flux, gas-side wall, coefficient)`` the coolant takes from this wall."""
+    def sides(coolant_wall: float) -> tuple[float, float, float, float] | None:
+        """``(flux, gas-side wall, coefficient, film density)``: what the coolant takes from this wall."""
+        density = bulk.density
         if equation is CoolantEquation.HEATED_TUBE:
             h = heated_tube_coefficient(bulk, section.mass_flux, section.diameter,
                                      coolant_wall / temperature, lengths_from_inlet)
@@ -402,10 +413,10 @@ def _wall(section: _Section, gas: HotGas, throat: Throat, wall: ChannelWall, coo
             film = coolant.state(0.5 * (temperature + coolant_wall), pressure)
             if film is None:
                 return None
-            h = colburn_coefficient(film, section.mass_flux, section.diameter)
+            h, density = colburn_coefficient(film, section.mass_flux, section.diameter), film.density
         wetted = section.width + 2.0 * cell.depth * fin_efficiency(h, cell.depth, wall)
         flux = h * (coolant_wall - temperature) * wetted / section.pitch
-        return flux, coolant_wall + flux * wall.thickness / wall.conductivity, h
+        return flux, coolant_wall + flux * wall.thickness / wall.conductivity, h, density
 
     def given(gas_wall: float) -> float:
         return (factor * heat_transfer_coefficient(section.mach, gas, throat, gas_wall)
@@ -452,16 +463,56 @@ def _wall(section: _Section, gas: HotGas, throat: Throat, wall: ChannelWall, coo
 
     root, _report = brent(objective, low, high, xtol=_WALL_AGREEMENT * high, rtol=1.0e-12,
                           max_iter=200)
+    cooler = None
+    if equation is CoolantEquation.FILM and bulk.phase is not None:
+        def probe(coolant_wall: float) -> tuple[float, bool] | None:
+            """The excess, and whether the film is a gas already."""
+            side = sides(coolant_wall)
+            return None if side is None else (given(side[1]) - side[0],
+                                              side[3] <= _GAS_FILM * bulk.density)
+
+        hottest = _hottest(probe, objective, root, section.recovery)
+        # a hotter wall behind a vapour film is not an answer of this model
+        if hottest > root and not (bulk.phase is FluidPhase.LIQUID
+                                   and _boils(coolant, temperature, hottest, pressure)):
+            cooler, root = sides(root), hottest
     found = sides(root)
     assert found is not None
-    _taken, gas_wall, h = found
+    _taken, gas_wall, h, _density = found
     if bulk.phase is FluidPhase.LIQUID and _boils(coolant, temperature, root, pressure):
         raise ChannelError(
             f"the coolant would boil on its wall {where}: it is a liquid at "
             f"{pressure / 1.0e5:.4g} bar and the wall is at {root:,.0f} K. There is no "
             "boiling model")
     # the gas side: the weaker resistance is the one that magnifies a temperature's last digit
-    return given(gas_wall), gas_wall, root, h
+    return given(gas_wall), gas_wall, root, h, None if cooler is None else cooler[1]
+
+
+def _hottest(probe: Callable[[float], tuple[float, bool] | None], objective: Callable[[float], float],
+             root: float, recovery: float) -> float:
+    """The highest wall temperature with a balance, looked for from ``root`` up.
+
+    The heat that the coolant takes falls only while the film turns from liquid-like to gas-like. Behind
+    that the gas's excess falls for good, so the search ends at the first gas film without one.
+    """
+    below, rising = root, False
+    wall = root * _HOTTER_STEP
+    while wall < recovery:
+        found = probe(wall)
+        if found is None:                # beyond the fluid model
+            break
+        value, gas_film = found
+        if value > 0.0:
+            rising = True
+        else:
+            if rising:
+                root, _report = brent(objective, below, wall, xtol=_WALL_AGREEMENT * wall, rtol=1.0e-12,
+                                      max_iter=200)
+                rising = False
+            if gas_film:
+                break
+        below, wall = wall, wall * _HOTTER_STEP
+    return root
 
 
 def _friction(section: _Section, wall: ChannelWall, bulk: CoolantState) -> tuple[float, float]:
@@ -516,7 +567,7 @@ def march_channel(gas: HotGas, throat: Throat, passes: Sequence[ChannelPass], wa
             share = cell.area * passage.channels / cell.channels_around
             lengths = section.length / section.diameter
 
-            def station(half_heat: float) -> tuple[float, ...]:
+            def station(half_heat: float) -> tuple[Any, ...]:
                 p, t = pressure, temperature
                 for _ in range(_PASSES):
                     t, bulk = _bulk(coolant, enthalpy + half_heat / coolant_flow,
@@ -541,13 +592,13 @@ def march_channel(gas: HotGas, throat: Throat, passes: Sequence[ChannelPass], wa
                 flux = station(0.0)[6]
             found = station(0.5 * flux * share)
             pressure, temperature, velocity, half_loss, reynolds, density = found[:6]
-            flux, gas_wall, hot, coefficient = found[6:]
+            flux, gas_wall, hot, coefficient, other = found[6:]
             mass_flux = section.mass_flux
             travelled += lengths
             enthalpy += flux * share / coolant_flow
             stations.append(ChannelStation(
                 number, cell.x, cell.area_ratio, share, flux, gas_wall, hot, temperature, pressure,
-                velocity, density, reynolds, coefficient, section.width))
+                velocity, density, reynolds, coefficient, section.width, other))
         manifold = pressure - half_loss + 0.5 * mass_flux * velocity
     heat = math.fsum(s.heat_flux * s.area for s in stations)
     return ChannelResult(tuple(stations), heat, enthalpy - inlet.enthalpy, inlet_pressure, manifold)

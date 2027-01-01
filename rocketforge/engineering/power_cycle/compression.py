@@ -43,7 +43,7 @@ __all__ = ["NOT_PUMPED", "CompressionError", "FluidCompression", "PumpCurve", "R
 NOT_PUMPED = "the propellant reaches the pump as"
 
 _STEPS = 24
-_NEWTON_STEPS = 40
+_NEWTON_STEPS = 80
 _ENTHALPY_TOLERANCE = 1.0e-10          # relative to cp T
 _PROPERTIES = (FluidProperty.SPECIFIC_ENTHALPY, FluidProperty.DENSITY,
                FluidProperty.SPECIFIC_HEAT_CP)
@@ -86,14 +86,20 @@ def fluid_compression(provider: FluidPropertyProvider, fluid: FluidDefinition, *
         return found
 
     def at(enthalpy: float, pressure: float, guess: float) -> tuple[float, FluidState]:
-        temperature = guess
+        temperature, low, high = guess, 0.0, math.inf
         for _ in range(_NEWTON_STEPS):
             found = state(temperature, pressure)
             cp = found.values[FluidProperty.SPECIFIC_HEAT_CP]
             miss = enthalpy - found.values[FluidProperty.SPECIFIC_ENTHALPY]
             if abs(miss) <= _ENTHALPY_TOLERANCE * cp * temperature:
                 return temperature, found
+            if miss > 0.0:
+                low = temperature
+            else:
+                high = temperature
             temperature += max(-0.2 * temperature, min(0.2 * temperature, miss / cp))
+            if not low < temperature < high:     # as in ``expansion``: cp peaks near the critical pressure
+                temperature = 0.5 * (low + high)
         raise CompressionError(f"no temperature found for the pumped state near {temperature:,.2f} K "
                                f"at {pressure / 1.0e5:.4g} bar")
 

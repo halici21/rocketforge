@@ -857,7 +857,7 @@ def test_the_channel_section_follows_its_route_and_draws_its_record(run):
     assert run["wall_field"] == [True, False]
     assert run["channel_typed_calls"] == [0, 0, 0]
     assert run["channel_record"] == [1, 8, ""]
-    assert run["channel_wall_text"] == format(run["channel_wall"], ",.1f")
+    assert run["channel_wall_text"] == format(run["channel_wall"], ",.0f")
     assert sum("above the stated limit of 300 K" in t for t in run["channel_warning"]) == 1
     assert run["channel_tabs"] == [["Ledger", "Cycle", "Sensitivity"],
                                    ["Ledger", "Cycle", "Channel", "Sensitivity"]]

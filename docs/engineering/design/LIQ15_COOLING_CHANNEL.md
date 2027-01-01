@@ -141,8 +141,13 @@ station without area sits on the throat and one at the end of the cylinder, wher
 
 Each pass also starts and ends with a station without area *(settled in the code)*. Without them the exit velocity was
 that of the last cell's middle, and the loss converged only with the first power of the cell size. With them it
-converges with the second. 16 points per piece of wall are used; 48 move the RL10's heat by 0.005 % and its loss by
-0.3 %. One channel adds about 1 s to a Record action.
+converges with the second. 32 points per piece of wall are used since V4 (16 before), and each row shows no more digits
+than that grid carries ([V4_NUMERICS.md](V4_NUMERICS.md)). One channel adds 1 to 3 s to a Record action, and one cooled
+with oxygen 5 to 10 s.
+
+"Monotonic" holds for the heated-tube equation and for stated properties. With properties at the film temperature a coolant
+near its critical pressure, here oxygen, can take less heat from a hotter wall, and then up to three walls balance the heat.
+The hottest is used, and the highest wall's note says so when the search met a cooler one (V4 section 3).
 
 ## 4. What the channel refuses
 

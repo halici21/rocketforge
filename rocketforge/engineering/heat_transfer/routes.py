@@ -21,7 +21,7 @@ from .channel import ChannelCell, ChannelError, ChannelPass
 __all__ = ["CHANNEL_NODES", "ChannelDepths", "ChannelRoute", "channel_passes"]
 
 #: Gauss points per arc, cone, parabola and cylinder (§3.6).
-CHANNEL_NODES: Final = 16
+CHANNEL_NODES: Final = 32
 
 
 class ChannelRoute(StrEnum):

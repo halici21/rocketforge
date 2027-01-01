@@ -46,7 +46,8 @@ UNITS: dict[str, tuple[float, str]] = {
     "kg/m³": (1.0, "kg/m³"), "kg/mol": (1.0, "kg/mol"), "g/mol": (1.0e-3, "kg/mol"),
     "W": (1.0, "W"), "kW": (1.0e3, "W"), "MW": (1.0e6, "W"), "W/m²": (1.0, "W/m²"), "MW/m²": (1.0e6, "W/m²"),
     "J/(kg·K)": (1.0, "J/(kg·K)"), "J/kg": (1.0, "J/kg"), "kJ/kg": (1.0e3, "J/kg"),
-    "W/(m²·K)": (1.0, "W/(m²·K)"), "W/(m·K)": (1.0, "W/(m·K)"), "Pa·s": (1.0, "Pa·s"), "µPa·s": (1.0e-6, "Pa·s"),
+    "W/(m²·K)": (1.0, "W/(m²·K)"), "kW/(m²·K)": (1.0e3, "W/(m²·K)"),
+    "W/(m·K)": (1.0, "W/(m·K)"), "Pa·s": (1.0, "Pa·s"), "µPa·s": (1.0e-6, "Pa·s"),
     "rad/s": (1.0, "1/s"), "rpm": (2.0 * math.pi / 60.0, "1/s"), "N·m": (1.0, "N·m"),
     "m³/s": (1.0, "m³/s"), "L/s": (1.0e-3, "m³/s"), "rpm, gpm, ft": (1.0, ""),
 }
@@ -54,7 +55,8 @@ SHOWN = {
     "LIQ-3": propellant_trade_service.DISPLAY, "LIQ-4": chamber_sizing_service.DISPLAY,
     "LIQ-5": chamber_geometry_service.DISPLAY,
     "LIQ-6": injector_service.DISPLAY, "ledger, by unit": engine_concept_service._UNIT_DISPLAY,
-    "ledger, by row": engine_concept_service._KEY_DISPLAY, "LIQ-6 budget": {"": injector_service.LEDGER_UNIT},
+    "ledger, by row": engine_concept_service._KEY_DISPLAY,
+    "ledger, computed": engine_concept_service._COMPUTED_DISPLAY, "LIQ-6 budget": {"": injector_service.LEDGER_UNIT},
 }
 TYPED = {
     "power": engine_power_service.FIELD_DISPLAY, "turbopump": engine_turbopump_service.TURBOPUMP_FIELD_DISPLAY,
